@@ -36,15 +36,17 @@ the signing identity is that shared workflow; the certificate also names this re
 tag.
 
 **Downloads.** `checksums.txt` is signed; it lists the digest of every archive. Verify the
-signature, then the archives against it:
+signature, then the archives against it. A release is built by a workflow running on `main`
+(release-please merges and tags, then calls it), so the certificate names `main` as its ref and
+the release's commit as its SHA: pin the SHA, which ties the signature to exactly that tag.
 
 ```sh
-VERSION=v0.1.0
+VERSION=v0.0.0
 cosign verify-blob \
   --certificate-identity-regexp '^https://github\.com/blairham/\.github/\.github/workflows/go-release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository blairham/kind-compose \
-  --certificate-github-workflow-ref "refs/tags/$VERSION" \
+  --certificate-github-workflow-sha "$(gh api "repos/blairham/kind-compose/commits/$VERSION" --jq .sha)" \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```
