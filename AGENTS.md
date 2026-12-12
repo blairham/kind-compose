@@ -84,6 +84,9 @@ name other targets (remote clusters through an explicit kube context — not imp
   `initial-version: 0.0.0` makes release-please's first release `v0.0.0`. Every commit on `main` is a
   squash-merged Conventional Commit PR title; `pr-title.yml` enforces it, and on a release PR
   re-checks every commit since the last tag (the whole of `main` before `v0.0.0`).
+- The release notes are the tag's `## [X.Y.Z]` section of `CHANGELOG.md` (go-release.yml). release-please
+  writes that form only when an earlier tag exists to link from; for 0.0.0 it wrote `## 0.0.0 (date)`,
+  the release job found no section, and v0.0.0 was re-cut on 2026-12-12 after the heading was fixed.
 - Merging release-please's PR tags and calls `release.yml` → GoReleaser (blairham/goreleaser's
   `homebrew_bottles`): signed archives, provenance, and the `kind-compose` formula in
   blairham/homebrew-tap, which also links `kcompose`.
