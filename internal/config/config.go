@@ -62,7 +62,23 @@ type KindTarget struct {
 	Name string `json:"name,omitempty"`
 	// NodeImage pins the kindest/node image (the Kubernetes version).
 	NodeImage string `json:"nodeImage,omitempty"`
+	// Create says whether up may create the cluster when it does not
+	// exist: CreateIfMissing (the default) or CreateNever.
+	Create string `json:"create,omitempty"`
+	// Shared marks a cluster other projects and tools use too, such as
+	// kind-k8s. kind-compose may create it but never stops or deletes it;
+	// each project keeps to its own namespace. Requires Name.
+	Shared bool `json:"shared,omitempty"`
 }
+
+// Values of KindTarget.Create.
+const (
+	CreateIfMissing = "if-missing"
+	CreateNever     = "never"
+)
+
+// ValidCreate reports whether v is a KindTarget.Create value.
+func ValidCreate(v string) bool { return v == CreateIfMissing || v == CreateNever }
 
 // StringList accepts either a single string or a list of strings.
 type StringList []string
@@ -204,10 +220,31 @@ func (f *File) normalizeTargets() error {
 		}
 		if t.Kubeconfig != "" && !filepath.IsAbs(t.Kubeconfig) {
 			t.Kubeconfig = filepath.Join(f.Dir, t.Kubeconfig)
-			f.Targets[name] = t
 		}
+		if t.Kind != nil {
+			k, err := normalizeKind(name, *t.Kind)
+			if err != nil {
+				return err
+			}
+			t.Kind = &k
+		}
+		f.Targets[name] = t
 	}
 	return nil
+}
+
+// normalizeKind checks a kind target and fills in its defaults.
+func normalizeKind(target string, k KindTarget) (KindTarget, error) {
+	if k.Shared && k.Name == "" {
+		return k, fmt.Errorf("target %q: a shared kind cluster needs a name (e.g. name: k8s)", target)
+	}
+	if k.Create == "" {
+		k.Create = CreateIfMissing
+	}
+	if !ValidCreate(k.Create) {
+		return k, fmt.Errorf("target %q: create must be %s or %s, not %q", target, CreateIfMissing, CreateNever, k.Create)
+	}
+	return k, nil
 }
 
 // Select returns the named target, or the default one when name is "".

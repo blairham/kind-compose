@@ -43,6 +43,9 @@ type UpOptions struct {
 	OnlyMissing   bool
 	onlyCluster   bool
 	Detach        bool
+	// CreateCluster overrides the target's create setting:
+	// config.CreateIfMissing or config.CreateNever; "" keeps it.
+	CreateCluster string
 }
 
 // Up is `kind-compose up`.
@@ -58,7 +61,7 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	if perr := e.prepare(ctx, out, imageSel, o); perr != nil {
 		return perr
 	}
-	cl, err := e.Target.Up(ctx, e.Err, target.Requirements{Binds: out.Binds})
+	cl, err := e.Target.Up(ctx, e.Err, target.Requirements{Binds: out.Binds, Create: o.CreateCluster})
 	if err != nil {
 		return err
 	}

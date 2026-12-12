@@ -187,6 +187,11 @@ func projectSelector(project string) string {
 
 // ensureNamespace creates the project's namespace when missing.
 func ensureNamespace(ctx context.Context, cs *kubernetes.Clientset, ns string) error {
+	// A namespace still terminating from a down that just ran accepts no
+	// new objects: wait it out, then create it afresh.
+	if err := waitNamespaceGone(ctx, cs, ns, true); err != nil {
+		return err
+	}
 	_, err := cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{Name: ns, Labels: map[string]string{render.LabelManaged: render.ManagedBy}},
 	}, metav1.CreateOptions{})
@@ -194,6 +199,31 @@ func ensureNamespace(ctx context.Context, cs *kubernetes.Clientset, ns string) e
 		return nil
 	}
 	return err
+}
+
+// waitNamespaceGone waits until a namespace no longer exists. With
+// onlyTerminating it returns at once for a namespace that exists and is not
+// being deleted.
+func waitNamespaceGone(ctx context.Context, cs *kubernetes.Clientset, name string, onlyTerminating bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	for {
+		ns, err := cs.CoreV1().Namespaces().Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if onlyTerminating && ns.DeletionTimestamp == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("namespace %s is still being deleted: %w", name, ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func resourceFor(o render.Object) string {

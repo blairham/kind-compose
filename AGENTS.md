@@ -52,10 +52,20 @@ name other targets (remote clusters through an explicit kube context — not imp
 - **Named volumes live on the node** (`/var/lib/kind-compose/volumes/<name>`), not on the host: host
   directories through a VM share break databases that `chown` their data. So `down` **stops** the node
   container (volumes survive, as with docker), and `down -v` deletes the cluster.
+- **Owned and shared kind clusters.** By default a project owns its cluster (`kind-compose-<project>`):
+  `up` creates it, `down` stops its node, `down -v` deletes it. `shared: true` (with `name:`, e.g. `k8s`)
+  is a cluster other projects and tools use too: `up` creates it only if missing (`create: if-missing`,
+  the default; `create: never` or `up -create-cluster=never` refuses instead), and otherwise uses it as
+  it is. On a shared cluster each project keeps to its own namespace and its own port proxy
+  (`<cluster>-<project>-ports`); `down` never stops it and `down -v` removes only the project's volumes.
+  It is never recreated, so when kind-compose creates one it mounts the home directory for every later
+  project's binds, and a bind outside what it mounts is an error naming the path.
 - **Never touch what kind-compose did not create.** The kubeconfig is written to the state dir
-  (`$XDG_DATA_HOME/kind-compose/<project>`, or `KIND_COMPOSE_STATE_DIR`), never `~/.kube/config`, and
-  the current context is never changed. A kind cluster with the project's name but no state file is
-  refused, never deleted or recreated.
+  (`$XDG_DATA_HOME/kind-compose/<project>`, or `KIND_COMPOSE_STATE_DIR`), and the current context is
+  never changed. The one exception is creating a shared cluster: its `kind-<name>` context is merged into
+  the user's kubeconfig (kubectl's own choice of file), adding that context only, never switching the
+  current one, written through a rename. An owned-cluster name with no state file is refused, never
+  deleted or recreated; `down` deletes only namespaces kind-compose labeled as its own.
 - **Readiness after a restart:** a stopped node comes back with the API server first and stale pod
   statuses. `up` waits until every kube-system pod has become Ready *since the node container started*,
   compared on the node's own clock, or services start before CoreDNS and cannot resolve each other.

@@ -32,6 +32,20 @@ targets:
 ```
 
 Without it, kind-compose reads `compose.yaml` / `docker-compose.yml` and uses a local kind cluster.
+
+To run on a cluster you share with other projects and tools, such as `kind-k8s`, name it and mark it
+shared. The first `up` creates it if it does not exist, adds its context to your kubeconfig (without
+switching your current context), and mounts your home directory for bind mounts; every later `up`, from
+any project, uses it as it is. `down` never stops or deletes a shared cluster.
+
+```yaml
+targets:
+  local:
+    kind:
+      name: k8s          # kind context kind-k8s
+      shared: true
+      # create: never    # fail instead of creating it (or: up -create-cluster=never)
+```
 Remote clusters (`context:` with `namespace:` and `registry:`) are planned; the target seam is there.
 
 ## How compose maps onto Kubernetes
