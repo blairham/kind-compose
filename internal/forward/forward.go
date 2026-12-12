@@ -358,6 +358,7 @@ type forwarder struct {
 	done   chan struct{}
 	ns     string
 	pod    string
+	uid    string // the pod's UID: a recreated pod keeps its name
 	port   Port
 	local  int
 	mu     sync.Mutex
@@ -416,7 +417,7 @@ func (f *forwarder) ensure(ctx context.Context, rebuild bool) (int, error) {
 	if f.cancel != nil {
 		f.cancel()
 	}
-	pod, err := f.readyPod(ctx)
+	pod, uid, err := f.readyPod(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -445,11 +446,12 @@ func (f *forwarder) ensure(ctx context.Context, rebuild bool) (int, error) {
 		cancel()
 		return 0, fmt.Errorf("forwarding to pod %s: no local port", pod)
 	}
-	f.cancel, f.done, f.pod, f.local = cancel, done, pod, int(ports[0].Local)
+	f.cancel, f.done, f.pod, f.uid, f.local = cancel, done, pod, uid, int(ports[0].Local)
 	return f.local, nil
 }
 
-// alive: the forward has not ended and its pod is still running.
+// alive: the forward has not ended and its pod — the same pod, by UID, not
+// a recreated one of the same name — is still running.
 func (f *forwarder) alive(ctx context.Context) bool {
 	select {
 	case <-f.done:
@@ -457,21 +459,21 @@ func (f *forwarder) alive(ctx context.Context) bool {
 	default:
 	}
 	p, err := f.cs.CoreV1().Pods(f.ns).Get(ctx, f.pod, metav1.GetOptions{})
-	return err == nil && p.DeletionTimestamp == nil && p.Status.Phase == corev1.PodRunning
+	return err == nil && string(p.UID) == f.uid && p.DeletionTimestamp == nil && p.Status.Phase == corev1.PodRunning
 }
 
-func (f *forwarder) readyPod(ctx context.Context) (string, error) {
+func (f *forwarder) readyPod(ctx context.Context) (name, uid string, err error) {
 	pods, err := f.cs.CoreV1().Pods(f.ns).List(ctx, metav1.ListOptions{LabelSelector: f.port.Selector})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for i := range pods.Items {
 		p := &pods.Items[i]
 		if p.DeletionTimestamp == nil && p.Status.Phase == corev1.PodRunning {
-			return p.Name, nil
+			return p.Name, string(p.UID), nil
 		}
 	}
-	return "", fmt.Errorf("no running pod for %s yet", f.port.Service)
+	return "", "", fmt.Errorf("no running pod for %s yet", f.port.Service)
 }
 
 // dialer prefers port-forward over WebSocket and falls back to SPDY for API
