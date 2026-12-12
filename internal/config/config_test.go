@@ -151,3 +151,21 @@ func TestKindTargetOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestContextTargetOptions(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "compose.yaml", "services: {}\n")
+	write(t, dir, "kind-compose.yml", "targets: {dev: {context: eks-dev, registry: 123.dkr.ecr.us-east-1.amazonaws.com/}}")
+	f, err := config.Load("", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := f.Targets["dev"]
+	if tg.VolumeSize != config.DefaultVolumeSize || tg.Registry != "123.dkr.ecr.us-east-1.amazonaws.com" {
+		t.Fatalf("got %+v", tg)
+	}
+	write(t, dir, "kind-compose.yml", "targets: {dev: {context: eks-dev, volumeSize: lots}}")
+	if _, err := config.Load("", dir); err == nil || !strings.Contains(err.Error(), "volumeSize") {
+		t.Fatalf("err = %v, want a volumeSize error", err)
+	}
+}

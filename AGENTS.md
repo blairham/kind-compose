@@ -2,7 +2,8 @@
 
 `kind-compose` (alias `kcompose`) runs an unchanged docker-compose project on Kubernetes, with docker
 compose's commands and flags. By default it creates a kind cluster per project; kind-compose.yml can
-name other targets (remote clusters through an explicit kube context — not implemented yet).
+name other targets: a shared kind cluster, or any existing cluster (EKS, GKE, ...) through an explicit kube
+context.
 
 ## Quick reference
 
@@ -26,7 +27,10 @@ name other targets (remote clusters through an explicit kube context — not imp
   interpolation, `.env`, profiles, extends and overrides behave identically.
 - `internal/render/` — compose project → Kubernetes objects. Pure: everything target-specific comes in
   through `render.Options`. Tested without a cluster.
-- `internal/target/` — where a project runs. `Target` is the seam; `Kind` is the only implementation.
+- `internal/target/` — where a project runs. `Target` is the seam; `Kind` (kind clusters) and `Remote`
+  (`context:` targets) implement it.
+- `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
+  `port-forward-daemon` command.
 - `internal/docker/` — the docker CLI: builds, image lookup/export, the port proxy.
 - `internal/engine/` — the compose commands against a target: `up` (build, load, apply, converge in
   `depends_on` order), `down`, `ps`, `logs`, `exec`, `run`, ...
@@ -60,6 +64,16 @@ name other targets (remote clusters through an explicit kube context — not imp
   (`<cluster>-<project>-ports`); `down` never stops it and `down -v` removes only the project's volumes.
   It is never recreated, so when kind-compose creates one it mounts the home directory for every later
   project's binds, and a bind outside what it mounts is an error naming the path.
+- **Remote (`context:`) targets** reach an existing cluster through an explicit kube context — never the
+  current one — and never create, stop or delete it. Built images are pushed to `registry:` under a
+  content tag (`<registry>/<name>:kc-<image id>`), so a rebuild is always a new reference; they are built
+  for the nodes' architecture (an arm64 laptop's image would not run on amd64 EKS nodes), and on mixed
+  nodes pods of built images get a `kubernetes.io/arch` selector. Named volumes are PVCs (`volumeSize`,
+  `storageClass`); `down` keeps the namespace that holds them, `down -v` deletes them. Bind mounts are
+  refused. Published ports are served by a background process (`internal/forward`) that `up` starts and
+  `down` stops: it binds the host ports itself, relays each connection to a client-go port-forward to a
+  running pod, and rebuilds that forward when the pod changes; TCP only. Credential plugins (EKS's
+  `aws eks get-token`) run through client-go, in the forwarder too.
 - **Never touch what kind-compose did not create.** The kubeconfig is written to the state dir
   (`$XDG_DATA_HOME/kind-compose/<project>`, or `KIND_COMPOSE_STATE_DIR`), and the current context is
   never changed. The one exception is creating a shared cluster: its `kind-<name>` context is merged into
@@ -106,3 +120,7 @@ name other targets (remote clusters through an explicit kube context — not imp
 - `go test -race ./...` needs no cluster: render is pure and the command tests stop short of one.
 - An end-to-end check needs a real kind cluster: run `examples/basic` with `KIND_COMPOSE_STATE_DIR`
   pointed at a scratch directory, then `down -v`. It creates `kind-compose-basic` and nothing else.
+- A remote target is tested the same way with a scratch kind cluster standing in for EKS: create it with
+  `kind create cluster --kubeconfig <scratch file>`, run a `registry:2` container on the kind network,
+  map it in the node (`/etc/containerd/certs.d/localhost:<port>/hosts.toml`), and point a `context:`
+  target with `kubeconfig:` and `registry: localhost:<port>` at it. Never use a real shared context.

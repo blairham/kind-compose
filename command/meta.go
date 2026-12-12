@@ -142,7 +142,7 @@ var valueFlags = map[string]bool{
 	"-c": true, "--config": true, "-f": true, "--file": true, "-p": true, "--project-name": true,
 	"--project-directory": true, "--target": true, "--profile": true, "--env-file": true,
 	"-e": true, "--env": true, "-u": true, "--user": true, "-w": true, "--workdir": true,
-	"--index": true, "--name": true,
+	"--index": true, "--name": true, "--state": true,
 }
 
 func isFlagValue(out []string) bool {

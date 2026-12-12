@@ -107,7 +107,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 }
 
 // Namespace is where the project's objects live.
-func (e *Engine) Namespace() string { return compose.DNSName(e.Project.Name) }
+func (e *Engine) Namespace() string { return e.Target.Namespace() }
 
 func (e *Engine) progress(format string, args ...any) {
 	e.mu.Lock()
@@ -195,10 +195,32 @@ func ensureNamespace(ctx context.Context, cs *kubernetes.Clientset, ns string) e
 	_, err := cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{Name: ns, Labels: map[string]string{render.LabelManaged: render.ManagedBy}},
 	}, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		return nil
+	if err != nil && !apierrors.IsAlreadyExists(err) {
+		return err
 	}
-	return err
+	return waitDefaultServiceAccount(ctx, cs, ns)
+}
+
+// waitDefaultServiceAccount waits for a namespace's default service account,
+// which Kubernetes creates a moment after the namespace: a pod created before
+// it exists is refused ("serviceaccount default not found").
+func waitDefaultServiceAccount(ctx context.Context, cs *kubernetes.Clientset, ns string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for {
+		_, err := cs.CoreV1().ServiceAccounts(ns).Get(ctx, "default", metav1.GetOptions{})
+		if err == nil {
+			return nil
+		}
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("namespace %s has no default service account yet: %w", ns, ctx.Err())
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // waitNamespaceGone waits until a namespace no longer exists. With
@@ -234,6 +256,8 @@ func resourceFor(o render.Object) string {
 		return "configmaps"
 	case *corev1.Secret:
 		return "secrets"
+	case *corev1.PersistentVolumeClaim:
+		return "persistentvolumeclaims"
 	}
 	return ""
 }
@@ -332,6 +356,13 @@ func (e *Engine) publish(ctx context.Context, cs *kubernetes.Clientset, out *ren
 			continue
 		}
 		svc, err := cs.CoreV1().Services(e.Namespace()).Get(ctx, render.PublishedServiceName(s.DNSName), metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			// No NodePort Service: the target forwards to the pods itself.
+			for _, p := range s.Published {
+				ports = append(ports, target.Port{PublishedPort: p})
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}

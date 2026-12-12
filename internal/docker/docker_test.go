@@ -42,6 +42,15 @@ func TestBuildArgsResolveDockerfileAgainstContext(t *testing.T) {
 	}
 }
 
+func TestBuildPlatformDefersToTheService(t *testing.T) {
+	// Build applies the cluster's platform only when the build: section has
+	// none of its own; the args are what reach docker.
+	own := &types.BuildConfig{Context: ".", Platforms: types.StringList{"linux/arm64"}}
+	if got := strings.Join(buildArgs("app", own, false, false), " "); !strings.Contains(got, "--platform linux/arm64") {
+		t.Fatalf("args = %s", got)
+	}
+}
+
 func TestBuildArgsAreStable(t *testing.T) {
 	v := "1"
 	b := &types.BuildConfig{

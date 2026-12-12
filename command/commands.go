@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"github.com/hashicorp/cli"
+
+	"github.com/blairham/kind-compose/internal/forward"
 )
 
 // Version is stamped via -ldflags at build time.
@@ -102,6 +104,8 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 		cmdLs:         func() (cli.Command, error) { return &LsCommand{Meta: m()}, nil },
 		cmdKubeconfig: func() (cli.Command, error) { return &KubeconfigCommand{Meta: m()}, nil },
 		cmdVersion:    func() (cli.Command, error) { return &VersionCommand{Meta: m()}, nil },
+
+		forward.DaemonCommand: func() (cli.Command, error) { return &ForwardDaemonCommand{Meta: m()}, nil },
 	}
 }
 
@@ -117,13 +121,14 @@ func RunCustom(args []string, in io.Reader, out, errOut io.Writer) int {
 	meta := Meta{UI: &cli.BasicUi{Reader: in, Writer: out, ErrorWriter: errOut}, Out: out, Err: errOut}
 	args = hoistGlobals(args)
 	c := &cli.CLI{
-		Name:        appName,
-		Version:     Version,
-		Args:        args,
-		Commands:    Commands(meta),
-		HelpFunc:    helpFunc(),
-		HelpWriter:  out,
-		ErrorWriter: errOut,
+		Name:           appName,
+		Version:        Version,
+		Args:           args,
+		Commands:       Commands(meta),
+		HelpFunc:       helpFunc(),
+		HiddenCommands: hiddenCommands,
+		HelpWriter:     out,
+		ErrorWriter:    errOut,
 	}
 	code, err := c.Run()
 	if err != nil {
@@ -165,6 +170,19 @@ func hoistGlobals(args []string) []string {
 	return append(out, args[i+1:]...)
 }
 
+// hiddenCommands run but are never listed: they are kind-compose's own
+// plumbing, not commands for people.
+var hiddenCommands = []string{forward.DaemonCommand}
+
+func hidden(name string) bool {
+	for _, h := range hiddenCommands {
+		if h == name {
+			return true
+		}
+	}
+	return false
+}
+
 // commonCommands lead the top-level help, in the order a session uses them.
 var commonCommands = []string{cmdUp, cmdDown, cmdPs, cmdLogs, cmdExec, cmdRun, cmdBuild}
 
@@ -180,7 +198,7 @@ func helpFunc() cli.HelpFunc {
 		}
 		var other []string
 		for n := range commands {
-			if !common[n] {
+			if !common[n] && !hidden(n) {
 				other = append(other, n)
 			}
 		}

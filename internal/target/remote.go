@@ -1,0 +1,364 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package target
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/blairham/kind-compose/internal/compose"
+	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/docker"
+	"github.com/blairham/kind-compose/internal/forward"
+	"github.com/blairham/kind-compose/internal/output"
+	"github.com/blairham/kind-compose/internal/render"
+)
+
+// archLabel is the well-known node label naming its CPU architecture.
+const archLabel = "kubernetes.io/arch"
+
+// Remote is an existing cluster reached through an explicit kube context —
+// EKS, GKE, a colleague's kind, anything kubectl can reach. kind-compose
+// never creates, stops or deletes it, and never uses the current context.
+//
+// What differs from kind: built images are pushed to a registry, for the
+// nodes' architecture; named volumes are PersistentVolumeClaims; bind
+// mounts cannot work; published ports are forwarded by a background
+// process (package forward).
+type Remote struct {
+	project      string
+	kubeContext  string
+	kubeconfig   string
+	namespace    string
+	registry     string
+	volumeSize   string
+	storageClass string
+	dir          string
+	arch         string // the nodes' architecture, once Platform has run
+	mixed        bool   // nodes of more than one architecture
+}
+
+// NewRemote returns the target for a context: entry.
+func NewRemote(project string, t config.Target) (*Remote, error) {
+	base, err := StateDir()
+	if err != nil {
+		return nil, err
+	}
+	ns := t.Namespace
+	if ns == "" {
+		ns = compose.DNSName(project)
+	}
+	size := t.VolumeSize
+	if size == "" {
+		size = config.DefaultVolumeSize
+	}
+	return &Remote{
+		project:      project,
+		kubeContext:  t.Context,
+		kubeconfig:   t.Kubeconfig,
+		namespace:    ns,
+		registry:     t.Registry,
+		volumeSize:   size,
+		storageClass: t.StorageClass,
+		// Per context too: one project on two clusters keeps two
+		// forwarders.
+		dir: filepath.Join(base, compose.DNSName(project), "context-"+compose.DNSName(t.Context)),
+	}, nil
+}
+
+// Describe implements Target.
+func (r *Remote) Describe() string { return "context " + r.kubeContext }
+
+// Namespace implements Target.
+func (r *Remote) Namespace() string { return r.namespace }
+
+// NamespaceHoldsVolumes implements Target: volumes are claims in it.
+func (r *Remote) NamespaceHoldsVolumes() bool { return true }
+
+// Up implements Target: the cluster must exist; it is only reached.
+func (r *Remote) Up(ctx context.Context, _ io.Writer, _ Requirements) (*Cluster, error) {
+	return r.Connect(ctx)
+}
+
+// Connect implements Target.
+func (r *Remote) Connect(ctx context.Context) (*Cluster, error) {
+	cfg, err := forward.RestConfig(r.kubeconfig, r.kubeContext)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := cs.Discovery().ServerVersion(); err != nil {
+		return nil, fmt.Errorf("reaching context %s: %w%s", r.kubeContext, err, credentialHint(err))
+	}
+	path := r.kubeconfig
+	if path == "" {
+		path = userKubeconfig()
+	}
+	return &Cluster{Config: cfg, Namespace: r.namespace, Kubeconfig: path, Context: r.kubeContext}, ctx.Err()
+}
+
+// credentialHint explains the usual cause when a kubeconfig's credential
+// plugin (aws eks get-token, gke-gcloud-auth-plugin, ...) fails.
+func credentialHint(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "getting credentials") || strings.Contains(msg, "exec"):
+		return " (the context's credential plugin failed: for EKS, log in with `aws sso login` or set AWS_PROFILE)"
+	case strings.Contains(msg, "Unauthorized") || strings.Contains(msg, "Forbidden"):
+		return " (the context's credentials were refused)"
+	default:
+		return ""
+	}
+}
+
+// Platform implements Target: the architecture of the cluster's nodes. A
+// cluster of mixed nodes gets the most common one, and pods of built images
+// are kept on nodes of that architecture (RenderOptions).
+func (r *Remote) Platform(ctx context.Context) (string, error) {
+	cfg, err := forward.RestConfig(r.kubeconfig, r.kubeContext)
+	if err != nil {
+		return "", err
+	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return "", err
+	}
+	nodes, err := cs.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", fmt.Errorf("reading the nodes' architecture: %w", err)
+	}
+	counts := map[string]int{}
+	for i := range nodes.Items {
+		n := &nodes.Items[i]
+		arch := n.Labels[archLabel]
+		if arch == "" {
+			arch = n.Status.NodeInfo.Architecture
+		}
+		if arch != "" {
+			counts[arch]++
+		}
+	}
+	r.arch, r.mixed = pickArch(counts)
+	if r.arch == "" {
+		return "", nil
+	}
+	return "linux/" + r.arch, nil
+}
+
+// pickArch is the most common architecture (ties: alphabetical), and
+// whether the nodes disagree.
+func pickArch(counts map[string]int) (arch string, mixed bool) {
+	names := make([]string, 0, len(counts))
+	for a := range counts {
+		names = append(names, a)
+	}
+	sort.Strings(names)
+	for _, a := range names {
+		if arch == "" || counts[a] > counts[arch] {
+			arch = a
+		}
+	}
+	return arch, len(names) > 1
+}
+
+// RenderOptions implements Target.
+func (r *Remote) RenderOptions(o *render.Options) {
+	o.BindMounts = false
+	o.ClaimVolumes = true
+	o.ClaimSize = r.volumeSize
+	o.StorageClass = r.storageClass
+	o.NoNodePorts = true
+	o.ImageRef = func(image string, built bool) string {
+		if !built {
+			return image
+		}
+		return r.builtRef(image)
+	}
+	if r.mixed && r.arch != "" {
+		o.BuiltNodeSelector = map[string]string{archLabel: r.arch}
+	}
+}
+
+// builtRef is where a built image is pushed and pulled from:
+// <registry>/<name>:<content tag>. The tag is the image's own ID, so every
+// rebuild is a new reference and nodes never run a stale image cached under
+// a reused tag. A name that already names a registry host is kept as is.
+func (r *Remote) builtRef(image string) string {
+	repo := image
+	if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
+		repo = repo[:i]
+	}
+	switch {
+	case hasRegistryHost(repo):
+	case r.registry != "":
+		repo = r.registry + "/" + repo
+	default:
+		return image // nowhere to push it: LoadImages says so
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tag := "latest"
+	if id := strings.TrimPrefix(docker.ImageID(ctx, image), "sha256:"); len(id) >= 12 {
+		tag = "kc-" + id[:12]
+	}
+	return repo + ":" + tag
+}
+
+func hasRegistryHost(repo string) bool {
+	first, _, found := strings.Cut(repo, "/")
+	return found && (strings.ContainsAny(first, ".:") || first == "localhost")
+}
+
+// LoadImages implements Target: built images are tagged and pushed; every
+// other image the cluster pulls from where its name says.
+func (r *Remote) LoadImages(ctx context.Context, w io.Writer, images []Image) error {
+	pushed := r.readPushed()
+	for _, im := range images {
+		if !im.Built {
+			continue
+		}
+		if im.Ref == im.Source || !strings.Contains(im.Ref, "/") {
+			return fmt.Errorf(
+				"%s builds %s, but target context %s names no registry to push it to: set registry: in kind-compose.yml",
+				r.project,
+				im.Source,
+				r.kubeContext,
+			)
+		}
+		if pushed[im.Ref] {
+			continue
+		}
+		if err := docker.Tag(ctx, im.Source, im.Ref); err != nil {
+			return err
+		}
+		output.Progress(w, "Pushing image %s", im.Ref)
+		if err := docker.Push(ctx, w, im.Ref); err != nil {
+			return fmt.Errorf("pushing %s: %w%s", im.Ref, err, pushHint(im.Ref))
+		}
+		pushed[im.Ref] = true
+		if err := r.writePushed(pushed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pushHint explains the usual causes of a failed push to ECR.
+func pushHint(ref string) string {
+	host, _, _ := strings.Cut(ref, "/")
+	if !strings.Contains(host, ".dkr.ecr.") {
+		return ""
+	}
+	region := ""
+	if parts := strings.Split(host, "."); len(parts) >= 4 {
+		region = parts[3]
+	}
+	return fmt.Sprintf(
+		" (ECR: log docker in with `aws ecr get-login-password --region %s | docker login --username AWS --password-stdin %s`, and create the repository first: ECR does not create one on push)",
+		region,
+		host,
+	)
+}
+
+func (r *Remote) pushedPath() string { return filepath.Join(r.dir, "pushed.json") }
+
+func (r *Remote) readPushed() map[string]bool {
+	m := map[string]bool{}
+	b, err := os.ReadFile(r.pushedPath()) //nolint:gosec // our own state folder
+	if err != nil {
+		return m
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return map[string]bool{}
+	}
+	return m
+}
+
+func (r *Remote) writePushed(m map[string]bool) error {
+	if err := os.MkdirAll(r.dir, 0o700); err != nil {
+		return err
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(r.pushedPath(), b, 0o600)
+}
+
+// Publish implements Target: the background forwarder (package forward),
+// replaced only when the set of ports changes.
+func (r *Remote) Publish(ctx context.Context, ports []Port) error {
+	spec := forward.Spec{Kubeconfig: r.kubeconfig, Context: r.kubeContext, Namespace: r.namespace}
+	for _, p := range ports {
+		if p.Protocol != "tcp" {
+			output.Progress(
+				os.Stderr,
+				"WARN service %s: %d/%s is not published: port-forwarding carries TCP only",
+				p.Service,
+				p.Target,
+				p.Protocol,
+			)
+			continue
+		}
+		spec.Ports = append(spec.Ports, forward.Port{
+			Service:   p.Service,
+			Target:    p.Target,
+			HostIP:    p.HostIP,
+			Published: p.Published,
+			Selector: render.LabelProject + "=" + compose.DNSName(r.project) + "," +
+				render.LabelService + "=" + compose.DNSName(p.Service) + ",!" + render.LabelOneOff,
+		})
+	}
+	sort.Slice(spec.Ports, func(i, j int) bool {
+		if spec.Ports[i].Service != spec.Ports[j].Service {
+			return spec.Ports[i].Service < spec.Ports[j].Service
+		}
+		return spec.Ports[i].Target < spec.Ports[j].Target
+	})
+	return forward.Start(ctx, r.dir, spec)
+}
+
+// Bindings implements Target.
+func (r *Remote) Bindings(ctx context.Context) ([]Binding, error) {
+	rec, ok := forward.Running(ctx, r.dir)
+	if !ok {
+		return nil, nil
+	}
+	out := make([]Binding, 0, len(rec.Bindings))
+	for _, b := range rec.Bindings {
+		out = append(
+			out,
+			Binding{Service: b.Service, Target: b.Target, Protocol: "tcp", HostIP: b.HostIP, HostPort: b.HostPort},
+		)
+	}
+	return out, nil
+}
+
+// Down implements Target: stop forwarding. The cluster is never touched;
+// the engine deletes the project's objects (and, with Volumes, its claims).
+func (r *Remote) Down(ctx context.Context, _ io.Writer, req DownRequest) error {
+	if err := forward.Stop(ctx, r.dir); err != nil {
+		return err
+	}
+	if req.Volumes {
+		if err := os.RemoveAll(r.dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}

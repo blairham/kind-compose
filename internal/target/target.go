@@ -13,7 +13,6 @@ package target
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -53,6 +52,14 @@ type DownRequest struct {
 	Volumes bool
 }
 
+// Image is one service's image, as docker knows it and as the cluster pulls
+// it.
+type Image struct {
+	Source string // docker's name
+	Ref    string // what the pods pull
+	Built  bool   // built here, by a build: section
+}
+
 // Port is a published port with the NodePort Kubernetes assigned it.
 type Port struct {
 	render.PublishedPort
@@ -76,10 +83,18 @@ type Target interface {
 	Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error)
 	// Connect connects to the running cluster, or returns ErrNotRunning.
 	Connect(ctx context.Context) (*Cluster, error)
+	// Namespace is where the project's objects live.
+	Namespace() string
+	// Platform is the os/arch images are built for ("linux/amd64"), or ""
+	// for docker's default. Only valid after Up.
+	Platform(ctx context.Context) (string, error)
 	// RenderOptions fills the target-specific half of render.Options.
 	RenderOptions(o *render.Options)
-	// LoadImages makes locally available images available to the cluster.
-	LoadImages(ctx context.Context, w io.Writer, images []string) error
+	// LoadImages makes the project's images available to the cluster.
+	LoadImages(ctx context.Context, w io.Writer, images []Image) error
+	// NamespaceHoldsVolumes: named volumes live in the namespace (as
+	// claims), so down keeps the namespace unless it removes volumes too.
+	NamespaceHoldsVolumes() bool
 	// Publish makes ports reachable from this machine, replacing any
 	// previously published set.
 	Publish(ctx context.Context, ports []Port) error
@@ -95,7 +110,7 @@ func New(project string, t config.Target) (Target, error) {
 	if t.Kind != nil {
 		return NewKind(project, t.Kind)
 	}
-	return nil, fmt.Errorf("remote targets (context: %s) are not supported yet; only kind targets are", t.Context)
+	return NewRemote(project, t)
 }
 
 // StateDir is where kind-compose keeps per-project state:

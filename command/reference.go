@@ -19,7 +19,9 @@ func Reference() string {
 	cmds := Commands(Meta{UI: cli.NewMockUi()})
 	names := make([]string, 0, len(cmds))
 	for n := range cmds {
-		names = append(names, n)
+		if !hidden(n) {
+			names = append(names, n)
+		}
 	}
 	rank := map[string]int{}
 	for i, n := range commonCommands {

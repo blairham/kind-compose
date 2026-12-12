@@ -109,7 +109,22 @@ func ServerArch(ctx context.Context) string {
 }
 
 // Build builds one compose service's image, as `docker compose build` would.
-func Build(ctx context.Context, w io.Writer, image string, b *types.BuildConfig, noCache, pull bool) error {
+//
+// platform ("linux/amd64"), when set, is the cluster's: a build: section's
+// own single platform wins over it, and "" leaves docker's default.
+func Build(
+	ctx context.Context,
+	w io.Writer,
+	image string,
+	b *types.BuildConfig,
+	noCache, pull bool,
+	platform string,
+) error {
+	if len(b.Platforms) == 0 && platform != "" {
+		bc := *b
+		bc.Platforms = types.StringList{platform}
+		b = &bc
+	}
 	cmd := exec.CommandContext(ctx, Binary, buildArgs(image, b, noCache, pull)...)
 	cmd.Stdout, cmd.Stderr = w, w
 	cmd.Env = append(os.Environ(), "DOCKER_BUILDKIT=1")
@@ -310,6 +325,38 @@ func BindSources(ctx context.Context, name string) ([]string, error) {
 		}
 	}
 	return paths, nil
+}
+
+// ImagePlatform is a local image's os/arch ("linux/amd64"), or "".
+func ImagePlatform(ctx context.Context, ref string) string {
+	out, err := Output(ctx, "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", ref)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// Tag gives a local image another name.
+func Tag(ctx context.Context, src, dst string) error {
+	_, err := Output(ctx, "tag", src, dst)
+	return err
+}
+
+// Push pushes an image, streaming docker's progress to w and returning
+// docker's own message when it fails.
+func Push(ctx context.Context, w io.Writer, ref string) error {
+	cmd := exec.CommandContext(ctx, Binary, "push", ref)
+	var stderr bytes.Buffer
+	cmd.Stdout = w
+	cmd.Stderr = io.MultiWriter(w, &stderr)
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return errors.New(msg)
+	}
+	return nil
 }
 
 // PortBinding is one published port of a container.

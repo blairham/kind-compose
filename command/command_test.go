@@ -36,6 +36,8 @@ var optionsOf = map[string]any{
 	"port":    PortOptions{},
 	"config":  ConfigOptions{},
 	"ls":      LsOptions{},
+
+	"port-forward-daemon": ForwardDaemonOptions{},
 }
 
 func command(t *testing.T, name string) cli.Command {

@@ -85,6 +85,9 @@ func (r *renderer) volumeSource(service string, v types.ServiceVolumeConfig) (co
 			name = cfg.Name
 		}
 		r.volumes[name] = true
+		if r.o.ClaimVolumes {
+			return r.claim(name), true, nil
+		}
 		return r.o.NamedVolume(name), true, nil
 	case types.VolumeTypeTmpfs:
 		ed := &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}
@@ -262,4 +265,41 @@ func (r *renderer) fileObject(
 	return corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{
 		LocalObjectReference: corev1.LocalObjectReference{Name: name}, DefaultMode: mode,
 	}}, hash, nil
+}
+
+// ClaimName is the PersistentVolumeClaim a named volume becomes.
+func ClaimName(volume string) string { return compose.DNSName(volume) }
+
+// claim emits a named volume's PersistentVolumeClaim, once however many
+// services mount it, and returns the source that mounts it.
+func (r *renderer) claim(volume string) corev1.VolumeSource {
+	name := ClaimName(volume)
+	if !r.objects["PersistentVolumeClaim/"+name] {
+		r.objects["PersistentVolumeClaim/"+name] = true
+		pvc := &corev1.PersistentVolumeClaim{
+			TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"},
+			ObjectMeta: r.meta(name, map[string]string{LabelVolume: name}),
+			Spec: corev1.PersistentVolumeClaimSpec{
+				AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+				Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{
+					corev1.ResourceStorage: claimSize(r.o.ClaimSize),
+				}},
+			},
+		}
+		if r.o.StorageClass != "" {
+			pvc.Spec.StorageClassName = &r.o.StorageClass
+		}
+		r.objs = append(r.objs, pvc)
+	}
+	return corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name}}
+}
+
+// claimSize parses a claim size, defaulting to 1Gi (config validates sizes
+// before they get here).
+func claimSize(s string) resource.Quantity {
+	q, err := resource.ParseQuantity(s)
+	if err != nil {
+		return resource.MustParse("1Gi")
+	}
+	return q
 }
