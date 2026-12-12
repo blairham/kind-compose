@@ -29,6 +29,7 @@ type UpOptions struct {
 	Wait          bool     `long:"wait"`
 	NoLogPrefix   bool     `long:"no-log-prefix"`
 	Timestamps    bool     `long:"timestamps"`
+	CreateCluster string   `long:"create-cluster"           choice:"if-missing" choice:"never"`
 }
 
 // Name is the command's name.
@@ -88,6 +89,11 @@ Up Options:
   -timestamps
     Show timestamps in the log output.
 
+  -create-cluster=<if-missing|never>
+    Whether up may create the target's kind cluster when it does not exist,
+    overriding create: in kind-compose.yml (default if-missing). never fails
+    instead, for CI or a cluster that must already be there.
+
   -scale=<SERVICE=NUM>
     Run NUM containers of SERVICE, overriding scale: in the compose file.
     Repeatable.
@@ -121,6 +127,7 @@ func (c *UpCommand) Run(args []string) int {
 		WaitTimeout:   time.Duration(opts.WaitTimeout) * time.Second,
 		NoLogPrefix:   opts.NoLogPrefix,
 		Timestamps:    opts.Timestamps,
+		CreateCluster: opts.CreateCluster,
 	}))
 }
 

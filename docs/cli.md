@@ -114,6 +114,11 @@ Up Options:
   -timestamps
     Show timestamps in the log output.
 
+  -create-cluster=<if-missing|never>
+    Whether up may create the target's kind cluster when it does not exist,
+    overriding create: in kind-compose.yml (default if-missing). never fails
+    instead, for CI or a cluster that must already be there.
+
   -scale=<SERVICE=NUM>
     Run NUM containers of SERVICE, overriding scale: in the compose file.
     Repeatable.

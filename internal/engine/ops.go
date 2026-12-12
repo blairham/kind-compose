@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
@@ -139,7 +140,7 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 			return err
 		}
 	}
-	if err := e.Target.Down(ctx, e.Err, o.Volumes); err != nil {
+	if err := e.Target.Down(ctx, e.Err, target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames()}); err != nil {
 		return err
 	}
 	if o.RemoveImages != "" {
@@ -175,7 +176,55 @@ func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeou
 	if err := deletePods(ctx, cs, ns, names, timeout); err != nil {
 		return err
 	}
-	return e.apply(ctx, cs, nil)
+	if err := e.apply(ctx, cs, nil); err != nil {
+		return err
+	}
+	return e.deleteNamespace(ctx, cs)
+}
+
+// deleteNamespace removes the project's namespace, as compose removes its
+// network — but only one kind-compose created: a project named after a
+// namespace that already existed (default, say) must not take it with it.
+func (e *Engine) deleteNamespace(ctx context.Context, cs *kubernetes.Clientset) error {
+	ns, err := cs.CoreV1().Namespaces().Get(ctx, e.Namespace(), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if ns.Labels[render.LabelManaged] != render.ManagedBy {
+		return nil
+	}
+	err = cs.CoreV1().Namespaces().Delete(ctx, ns.Name, metav1.DeleteOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// down is synchronous, as compose's is: an up straight after it must
+	// not find the namespace half deleted.
+	return waitNamespaceGone(ctx, cs, ns.Name, false)
+}
+
+// volumeNames are the project's own named volumes, by resolved name;
+// external ones belong to somebody else, and down -v leaves them, as
+// compose does.
+func (e *Engine) volumeNames() []string {
+	var names []string
+	for key, v := range e.Project.Volumes {
+		if bool(v.External) {
+			continue
+		}
+		name := v.Name
+		if name == "" {
+			name = key
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // Port is `kind-compose port`.

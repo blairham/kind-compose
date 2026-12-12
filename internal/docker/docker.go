@@ -293,6 +293,25 @@ func Inspect(ctx context.Context, name string) (*Container, error) {
 	}, nil
 }
 
+// BindSources returns the host paths bind-mounted into a container.
+func BindSources(ctx context.Context, name string) ([]string, error) {
+	out, err := Output(ctx, "container", "inspect", "--format", "{{json .Mounts}}", name)
+	if err != nil {
+		return nil, err
+	}
+	var mounts []struct{ Type, Source string }
+	if err := json.Unmarshal(out, &mounts); err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, m := range mounts {
+		if m.Type == "bind" {
+			paths = append(paths, m.Source)
+		}
+	}
+	return paths, nil
+}
+
 // PortBinding is one published port of a container.
 type PortBinding struct {
 	ContainerPort string // e.g. "30001/tcp"

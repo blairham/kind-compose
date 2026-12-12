@@ -37,8 +37,20 @@ type Cluster struct {
 
 // Requirements are what the project needs from the cluster's nodes.
 type Requirements struct {
+	// Create overrides the target's create setting for this run
+	// (config.CreateIfMissing or config.CreateNever); "" keeps it.
+	Create string
 	// Binds are host paths bind-mounted into services.
 	Binds []string
+}
+
+// DownRequest is what `down` asks of a target.
+type DownRequest struct {
+	// VolumeNames are the project's own named volumes (resolved names,
+	// external ones excluded), removed when Volumes is set.
+	VolumeNames []string
+	// Volumes removes named volumes as well (`down -v`).
+	Volumes bool
 }
 
 // Port is a published port with the NodePort Kubernetes assigned it.
@@ -73,8 +85,9 @@ type Target interface {
 	Publish(ctx context.Context, ports []Port) error
 	// Bindings reports what is published.
 	Bindings(ctx context.Context) ([]Binding, error)
-	// Down stops the cluster, keeping named volumes unless volumes is set.
-	Down(ctx context.Context, w io.Writer, volumes bool) error
+	// Down releases what the project holds on the target: an owned cluster
+	// is stopped (deleted with Volumes); a shared one keeps running.
+	Down(ctx context.Context, w io.Writer, req DownRequest) error
 }
 
 // New returns the target for a kind-compose.yml target entry.

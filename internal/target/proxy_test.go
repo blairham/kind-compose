@@ -61,3 +61,26 @@ func TestProxyPlan(t *testing.T) {
 		t.Fatalf("forwards = %v", fa)
 	}
 }
+
+func TestProxyNamePerProjectOnSharedClusters(t *testing.T) {
+	owned := &Kind{name: "kind-compose-app", project: "app"}
+	a := &Kind{name: "k8s", project: "app", shared: true}
+	b := &Kind{name: "k8s", project: "my_api", shared: true}
+	if owned.proxy() != "kind-compose-app-ports" {
+		t.Errorf("owned proxy = %s", owned.proxy())
+	}
+	if a.proxy() == b.proxy() || a.proxy() != "k8s-app-ports" || b.proxy() != "k8s-my-api-ports" {
+		t.Errorf("shared proxies must differ per project: %s %s", a.proxy(), b.proxy())
+	}
+}
+
+func TestSafeVolumeName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"app_data": true, "app-data.1": true,
+		"": false, ".": false, "..": false, "../etc": false, "a/b": false, "a\\b": false, "a\x00b": false,
+	} {
+		if got := safeVolumeName(name); got != want {
+			t.Errorf("safeVolumeName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

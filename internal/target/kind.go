@@ -68,12 +68,15 @@ type Kind struct {
 	name         string
 	nodeImage    string
 	dir          string
+	createPolicy string
 	providerOnce sync.Once
+	shared       bool
 }
 
 type kindState struct {
 	Cluster string   `json:"cluster"`
 	Mounts  []string `json:"mounts"`
+	Shared  bool     `json:"shared,omitempty"`
 }
 
 // NewKind returns the kind target for a project.
@@ -86,11 +89,17 @@ func NewKind(project string, cfg *config.KindTarget) (*Kind, error) {
 	if name == "" {
 		name = "kind-compose-" + compose.DNSName(project)
 	}
+	create := cfg.Create
+	if create == "" {
+		create = config.CreateIfMissing
+	}
 	return &Kind{
-		project:   project,
-		name:      name,
-		nodeImage: cfg.NodeImage,
-		dir:       filepath.Join(base, compose.DNSName(project)),
+		project:      project,
+		name:         name,
+		nodeImage:    cfg.NodeImage,
+		dir:          filepath.Join(base, compose.DNSName(project)),
+		createPolicy: create,
+		shared:       cfg.Shared,
 	}, nil
 }
 
@@ -111,8 +120,16 @@ func (k *Kind) clusters() (*cluster.Provider, error) {
 // Describe implements Target.
 func (k *Kind) Describe() string { return "kind cluster " + k.name }
 
-func (k *Kind) node() string       { return k.name + "-control-plane" }
-func (k *Kind) proxy() string      { return k.name + "-ports" }
+func (k *Kind) node() string { return k.name + "-control-plane" }
+
+// proxy names the port proxy. On a shared cluster each project has its own,
+// so one project's up or down never touches another's ports.
+func (k *Kind) proxy() string {
+	if k.shared {
+		return k.name + "-" + compose.DNSName(k.project) + "-ports"
+	}
+	return k.name + "-ports"
+}
 func (k *Kind) kubeconfig() string { return filepath.Join(k.dir, "kubeconfig") }
 func (k *Kind) statePath() string  { return filepath.Join(k.dir, "state.json") }
 
@@ -146,36 +163,117 @@ func (k *Kind) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster,
 	if err != nil && !errors.Is(err, docker.ErrNotFound) {
 		return nil, err
 	}
-	state, stateErr := k.readState()
-
+	create := k.createPolicy
+	if req.Create != "" {
+		create = req.Create
+	}
 	switch {
-	case node == nil:
-		if err := k.create(w, roots); err != nil {
-			return nil, err
-		}
-	case stateErr != nil || state.Cluster != k.name:
-		// Never touch a cluster kind-compose did not create: it is
-		// somebody's, and it may hold work.
+	case node == nil && create == config.CreateNever:
 		return nil, fmt.Errorf(
-			"kind cluster %s already exists and was not created by kind-compose for this project; set kind.name in kind-compose.yml to use another name",
-			k.name,
+			"kind cluster %s does not exist, and create is %s: create it, or run up -create-cluster=%s",
+			k.name, config.CreateNever, config.CreateIfMissing,
 		)
+	case node == nil:
+		err = k.createCluster(ctx, w, roots)
+	case k.shared:
+		err = k.useShared(ctx, w, node, roots)
 	default:
-		if node.State != docker.StateRunning {
-			output.Progress(w, "Starting %s", k.Describe())
-			if _, err := docker.Output(ctx, "start", k.node()); err != nil {
-				return nil, err
-			}
-		}
-		if !Covers(state.Mounts, roots) {
-			if err := k.recreate(ctx, w, MountRoots(append(state.Mounts, roots...))); err != nil {
-				return nil, err
-			}
-		}
+		err = k.useOwned(ctx, w, node, roots)
+	}
+	if err != nil {
+		return nil, err
 	}
 	// A stopped port proxy needs nothing here: Publish replaces any proxy
 	// that is not running.
 	return k.connect(ctx, true)
+}
+
+// createCluster creates the missing cluster. A shared one also mounts the
+// home directory, so later projects' bind mounts work without a rebuild it
+// will never get, and its context is added to the user's kubeconfig, where
+// kubectl and k9s look for it.
+func (k *Kind) createCluster(ctx context.Context, w io.Writer, roots []string) error {
+	if !k.shared {
+		return k.create(w, roots)
+	}
+	mounts := roots
+	if home, err := os.UserHomeDir(); err == nil {
+		mounts = MountRoots(append(append([]string{}, roots...), home))
+	}
+	if err := k.create(w, mounts); err != nil {
+		return err
+	}
+	p, err := k.clusters()
+	if err != nil {
+		return err
+	}
+	raw, err := p.KubeConfig(k.name, false)
+	if err != nil {
+		return err
+	}
+	dest := userKubeconfig()
+	name, err := exportContext([]byte(raw), dest)
+	if err != nil {
+		return fmt.Errorf("adding the %s context to %s: %w", k.name, dest, err)
+	}
+	output.Progress(w, "Added context %s to %s (current context unchanged)", name, dest)
+	return ctx.Err()
+}
+
+// useShared uses an existing shared cluster as it is: started if stopped,
+// never recreated, so a bind mount outside the paths it already mounts is an
+// error rather than a rebuild of somebody else's cluster.
+func (k *Kind) useShared(ctx context.Context, w io.Writer, node *docker.Container, roots []string) error {
+	if node.State != docker.StateRunning {
+		output.Progress(w, "Starting %s", k.Describe())
+		if _, err := docker.Output(ctx, "start", k.node()); err != nil {
+			return err
+		}
+	}
+	mounted, err := docker.BindSources(ctx, k.node())
+	if err != nil {
+		return err
+	}
+	var missing []string
+	for _, r := range roots {
+		if !Covers(mounted, []string{r}) {
+			missing = append(missing, r)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf(
+			"shared kind cluster %s does not mount %s, and kind-compose never recreates a shared cluster: move the bind mount under a path it mounts (%s), or recreate %s with that path in extraMounts",
+			k.name,
+			strings.Join(missing, ", "),
+			strings.Join(mounted, ", "),
+			k.name,
+		)
+	}
+	return k.writeState(&kindState{Cluster: k.name, Mounts: mounted, Shared: true})
+}
+
+// useOwned starts the project's own cluster, recreating it for bind mounts
+// it does not cover. It refuses a cluster of that name it did not create.
+func (k *Kind) useOwned(ctx context.Context, w io.Writer, node *docker.Container, roots []string) error {
+	state, stateErr := k.readState()
+	if stateErr != nil || state.Cluster != k.name || state.Shared {
+		// Never touch a cluster kind-compose did not create: it is
+		// somebody's, and it may hold work.
+		return fmt.Errorf(
+			"kind cluster %s already exists and was not created by kind-compose for this project; set kind.name in kind-compose.yml to use another name, or shared: true to use it alongside its other users",
+			k.name,
+		)
+	}
+	if node.State != docker.StateRunning {
+		output.Progress(w, "Starting %s", k.Describe())
+		if _, err := docker.Output(ctx, "start", k.node()); err != nil {
+			return err
+		}
+	}
+	if !Covers(state.Mounts, roots) {
+		return k.recreate(ctx, w, MountRoots(append(state.Mounts, roots...)))
+	}
+	return nil
 }
 
 func (k *Kind) create(w io.Writer, mounts []string) error {
@@ -213,7 +311,7 @@ func (k *Kind) create(w io.Writer, mounts []string) error {
 	if err := os.Remove(k.loadedPath()); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return k.writeState(&kindState{Cluster: k.name, Mounts: mounts})
+	return k.writeState(&kindState{Cluster: k.name, Mounts: mounts, Shared: k.shared})
 }
 
 // recreate rebuilds the cluster with more host mounts, which kind can only
@@ -638,38 +736,77 @@ func (k *Kind) Bindings(ctx context.Context) ([]Binding, error) {
 }
 
 // Down implements Target.
-func (k *Kind) Down(ctx context.Context, w io.Writer, volumes bool) error {
+func (k *Kind) Down(ctx context.Context, w io.Writer, req DownRequest) error {
 	if _, err := docker.Output(ctx, "rm", "--force", k.proxy()); err != nil && !strings.Contains(err.Error(), "No such") {
 		return err
 	}
-	state, stateErr := k.readState()
 	node, err := docker.Inspect(ctx, k.node())
 	if err != nil && !errors.Is(err, docker.ErrNotFound) {
 		return err
 	}
-	if node != nil && (stateErr != nil || state.Cluster != k.name) {
+	if k.shared {
+		return k.downShared(ctx, w, node, req)
+	}
+	return k.downOwned(ctx, w, node, req)
+}
+
+// downOwned stops the project's own cluster, or deletes it with Volumes.
+func (k *Kind) downOwned(ctx context.Context, w io.Writer, node *docker.Container, req DownRequest) error {
+	state, stateErr := k.readState()
+	if node != nil && (stateErr != nil || state.Cluster != k.name || state.Shared) {
 		return fmt.Errorf("kind cluster %s was not created by kind-compose for this project; leaving it alone", k.name)
 	}
-	if volumes {
-		if node != nil {
-			output.Progress(w, "Deleting %s", k.Describe())
-			p, perr := k.clusters()
-			if perr != nil {
-				return perr
+	switch {
+	case req.Volumes && node != nil:
+		output.Progress(w, "Deleting %s", k.Describe())
+		p, err := k.clusters()
+		if err != nil {
+			return err
+		}
+		if err := p.Delete(k.name, k.kubeconfig()); err != nil {
+			return err
+		}
+		return os.RemoveAll(k.dir)
+	case req.Volumes:
+		return os.RemoveAll(k.dir)
+	case node != nil && node.State == docker.StateRunning:
+		output.Progress(w, "Stopping %s", k.Describe())
+		_, err := docker.Output(ctx, "stop", k.node())
+		return err
+	default:
+		return nil
+	}
+}
+
+// downShared leaves a shared cluster running. With Volumes it removes only
+// this project's named volumes from the node, and the project's state.
+func (k *Kind) downShared(ctx context.Context, w io.Writer, node *docker.Container, req DownRequest) error {
+	if !req.Volumes {
+		return nil
+	}
+	if node != nil && node.State == docker.StateRunning {
+		for _, v := range req.VolumeNames {
+			if !safeVolumeName(v) {
+				return fmt.Errorf("refusing to remove volume %q: not a plain name", v)
 			}
-			if err := p.Delete(k.name, k.kubeconfig()); err != nil {
+			output.Progress(w, " ✔ Volume %s  Removed", v)
+			if _, err := docker.Output(ctx, "exec", k.node(), "rm", "-rf", nodeVolumes+"/"+v); err != nil {
 				return err
 			}
 		}
-		return os.RemoveAll(k.dir)
+	} else if len(req.VolumeNames) > 0 && node != nil {
+		return fmt.Errorf(
+			"shared kind cluster %s is stopped, so its volumes cannot be removed; start it and run down -v again",
+			k.name,
+		)
 	}
-	if node != nil && node.State == docker.StateRunning {
-		output.Progress(w, "Stopping %s", k.Describe())
-		if _, err := docker.Output(ctx, "stop", k.node()); err != nil {
-			return err
-		}
-	}
-	return nil
+	return os.RemoveAll(k.dir)
+}
+
+// safeVolumeName: a volume name becomes a path on the node, so it must be
+// one path element.
+func safeVolumeName(v string) bool {
+	return v != "" && v != "." && v != ".." && !strings.ContainsAny(v, "/\\\x00")
 }
 
 // MountRoots reduces host paths to the smallest set of directories covering

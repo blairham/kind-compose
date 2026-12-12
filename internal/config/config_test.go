@@ -114,3 +114,40 @@ func FuzzLoad(f *testing.F) {
 		}
 	})
 }
+
+func TestKindTargetOptions(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "compose.yaml", "services: {}\n")
+	cases := []struct {
+		body, err, create string
+		shared            bool
+	}{
+		{body: "targets: {local: {kind: {}}}", create: config.CreateIfMissing},
+		{body: "targets: {local: {kind: {name: k8s, shared: true}}}", create: config.CreateIfMissing, shared: true},
+		{
+			body:   "targets: {local: {kind: {name: k8s, shared: true, create: never}}}",
+			create: config.CreateNever,
+			shared: true,
+		},
+		{body: "targets: {local: {kind: {shared: true}}}", err: "needs a name"},
+		{body: "targets: {local: {kind: {create: always}}}", err: `not "always"`},
+	}
+	for _, c := range cases {
+		write(t, dir, "kind-compose.yml", c.body)
+		f, err := config.Load("", dir)
+		if c.err != "" {
+			if err == nil || !strings.Contains(err.Error(), c.err) {
+				t.Errorf("%q: err = %v, want %q", c.body, err, c.err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%q: %v", c.body, err)
+			continue
+		}
+		k := f.Targets["local"].Kind
+		if k.Create != c.create || k.Shared != c.shared {
+			t.Errorf("%q: create=%q shared=%v, want %q %v", c.body, k.Create, k.Shared, c.create, c.shared)
+		}
+	}
+}
