@@ -120,6 +120,16 @@ func (k *Kind) clusters() (*cluster.Provider, error) {
 // Describe implements Target.
 func (k *Kind) Describe() string { return "kind cluster " + k.name }
 
+// Namespace implements Target: the project's name.
+func (k *Kind) Namespace() string { return compose.DNSName(k.project) }
+
+// Platform implements Target: kind runs on this docker, whose default
+// platform is the node's.
+func (k *Kind) Platform(context.Context) (string, error) { return "", nil }
+
+// NamespaceHoldsVolumes implements Target: volumes live on the node.
+func (k *Kind) NamespaceHoldsVolumes() bool { return false }
+
 func (k *Kind) node() string { return k.name + "-control-plane" }
 
 // proxy names the port proxy. On a shared cluster each project has its own,
@@ -501,7 +511,11 @@ func (k *Kind) RenderOptions(o *render.Options) {
 // the node: under docker's containerd image store, docker reports the
 // manifest-list digest while the node reports the config digest, so the two
 // never match and every up would reload every image.
-func (k *Kind) LoadImages(ctx context.Context, w io.Writer, images []string) error {
+func (k *Kind) LoadImages(ctx context.Context, w io.Writer, imgs []Image) error {
+	images := make([]string, 0, len(imgs))
+	for _, im := range imgs {
+		images = append(images, im.Source)
+	}
 	p, err := k.clusters()
 	if err != nil {
 		return err

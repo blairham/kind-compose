@@ -136,7 +136,7 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 		if err := e.Stop(ctx, nil, o.Timeout); err != nil {
 			return err
 		}
-		if err := e.removeAll(ctx, cs, o.Timeout); err != nil {
+		if err := e.removeAll(ctx, cs, o.Timeout, o.Volumes); err != nil {
 			return err
 		}
 	}
@@ -162,7 +162,7 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 }
 
 // removeAll deletes every object of the project, orphans and one-offs included.
-func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeout *int64) error {
+func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeout *int64, volumes bool) error {
 	ns := e.Namespace()
 	list := metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name)}
 	pods, err := cs.CoreV1().Pods(ns).List(ctx, list)
@@ -178,6 +178,28 @@ func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeou
 	}
 	if err := e.apply(ctx, cs, nil); err != nil {
 		return err
+	}
+	if volumes {
+		claims := cs.CoreV1().PersistentVolumeClaims(ns)
+		pvcs, err := claims.List(ctx, list)
+		if err != nil {
+			return err
+		}
+		for i := range pvcs.Items {
+			e.progress(" ✔ Volume %s  Removed", pvcs.Items[i].Name)
+			if derr := claims.Delete(
+				ctx,
+				pvcs.Items[i].Name,
+				metav1.DeleteOptions{},
+			); derr != nil &&
+				!apierrors.IsNotFound(derr) {
+				return derr
+			}
+		}
+	} else if e.Target.NamespaceHoldsVolumes() {
+		// The project's volumes are claims in its namespace: keep it, as
+		// compose keeps volumes on down.
+		return nil
 	}
 	return e.deleteNamespace(ctx, cs)
 }
@@ -292,7 +314,7 @@ func (e *Engine) Build(ctx context.Context, services []string, noCache, pull boo
 			continue
 		}
 		e.progress("[+] Building %s", n)
-		if err := docker.Build(ctx, e.Err, render.ImageName(e.Project, &s), s.Build, noCache, pull); err != nil {
+		if err := docker.Build(ctx, e.Err, render.ImageName(e.Project, &s), s.Build, noCache, pull, s.Platform); err != nil {
 			return err
 		}
 	}

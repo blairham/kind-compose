@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
+	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 )
 
@@ -52,9 +54,19 @@ type Target struct {
 	Kubeconfig string `json:"kubeconfig,omitempty"`
 	// Namespace defaults to the project name.
 	Namespace string `json:"namespace,omitempty"`
-	// Registry is where images built for a remote cluster are pushed.
+	// Registry is where images built for a remote cluster are pushed, e.g.
+	// ghcr.io/me or <account>.dkr.ecr.<region>.amazonaws.com. Required only
+	// when the project builds an image.
 	Registry string `json:"registry,omitempty"`
+	// VolumeSize is the size of each named volume's PersistentVolumeClaim on
+	// a remote cluster; default 1Gi.
+	VolumeSize string `json:"volumeSize,omitempty"`
+	// StorageClass for those claims; default the cluster's default class.
+	StorageClass string `json:"storageClass,omitempty"`
 }
+
+// DefaultVolumeSize is a remote named volume's size when none is given.
+const DefaultVolumeSize = "1Gi"
 
 // KindTarget configures the kind cluster.
 type KindTarget struct {
@@ -220,6 +232,15 @@ func (f *File) normalizeTargets() error {
 		}
 		if t.Kubeconfig != "" && !filepath.IsAbs(t.Kubeconfig) {
 			t.Kubeconfig = filepath.Join(f.Dir, t.Kubeconfig)
+		}
+		if t.Context != "" {
+			if t.VolumeSize == "" {
+				t.VolumeSize = DefaultVolumeSize
+			}
+			if _, err := resource.ParseQuantity(t.VolumeSize); err != nil {
+				return fmt.Errorf("target %q: volumeSize %q is not a quantity such as 1Gi", name, t.VolumeSize)
+			}
+			t.Registry = strings.TrimSuffix(t.Registry, "/")
 		}
 		if t.Kind != nil {
 			k, err := normalizeKind(name, *t.Kind)

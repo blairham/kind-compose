@@ -289,3 +289,47 @@ services:
 		t.Fatalf("expected a rename warning, got %v", out.Warnings)
 	}
 }
+
+func TestRemoteVolumesAndPorts(t *testing.T) {
+	p := load(t, `
+services:
+  db: {image: postgres, volumes: [data:/var/lib/postgresql/data]}
+  replica: {image: postgres, volumes: [data:/backup]}
+  web: {image: nginx, ports: ["8080:80"]}
+volumes:
+  data: {}
+`)
+	o := opts()
+	o.ClaimVolumes, o.ClaimSize, o.StorageClass, o.NoNodePorts = true, "5Gi", "gp3", true
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pvc, _ := object(out, "PersistentVolumeClaim", "demo-data").(*corev1.PersistentVolumeClaim)
+	if pvc == nil {
+		t.Fatalf("no claim rendered: %v", out.Objects)
+	}
+	n := 0
+	for _, obj := range out.Objects {
+		if obj.GetObjectKind().GroupVersionKind().Kind == "PersistentVolumeClaim" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d claims for one volume mounted by two services, want 1", n)
+	}
+	if q := pvc.Spec.Resources.Requests[corev1.ResourceStorage]; q.String() != "5Gi" ||
+		*pvc.Spec.StorageClassName != "gp3" {
+		t.Fatalf("claim spec = %+v", pvc.Spec)
+	}
+	if src := service(t, out, "db").Pods[0].Spec.Volumes[0].PersistentVolumeClaim; src == nil ||
+		src.ClaimName != "demo-data" {
+		t.Fatalf("db does not mount the claim: %+v", service(t, out, "db").Pods[0].Spec.Volumes)
+	}
+	if object(out, "Service", "web-published") != nil {
+		t.Fatal("NoNodePorts must leave out the NodePort Service")
+	}
+	if len(service(t, out, "web").Published) != 1 {
+		t.Fatal("published ports must still be reported for forwarding")
+	}
+}

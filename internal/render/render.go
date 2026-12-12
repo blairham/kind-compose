@@ -54,6 +54,7 @@ const (
 	LabelService    = "kind-compose/service"
 	LabelReplica    = "kind-compose/replica"
 	LabelOneOff     = "kind-compose/oneoff"
+	LabelVolume     = "kind-compose/volume"
 	AnnotationHash  = "kind-compose/config-hash"
 	AnnotationImage = "kind-compose/image"
 )
@@ -80,6 +81,8 @@ const (
 
 // Options carry everything that depends on the target.
 type Options struct {
+	// NamedVolume returns the volume source for a named volume when
+	// ClaimVolumes is off.
 	NamedVolume      func(name string) corev1.VolumeSource
 	PathKind         func(path string) PathKind
 	ReadFile         func(path string) ([]byte, error)
@@ -87,7 +90,21 @@ type Options struct {
 	ImageHealthcheck func(image string) *types.HealthCheckConfig
 	Namespace        string
 	HostGateway      string
-	BindMounts       bool
+	// ClaimSize and StorageClass size the PersistentVolumeClaims made when
+	// ClaimVolumes is set ("" storage class: the cluster's default).
+	ClaimSize    string
+	StorageClass string
+	BindMounts   bool
+	// ClaimVolumes makes each named volume a PersistentVolumeClaim, for a
+	// cluster whose nodes kind-compose does not control.
+	ClaimVolumes bool
+	// NoNodePorts leaves out the NodePort Service for published ports, for a
+	// target that forwards to the pods directly.
+	NoNodePorts bool
+	// BuiltNodeSelector is added to pods of built images: on a cluster of
+	// mixed architectures, it keeps them on nodes that can run what was
+	// built.
+	BuiltNodeSelector map[string]string
 }
 
 // PublishedPort is one compose `ports:` entry that is published on the host.
@@ -478,6 +495,9 @@ func (r *renderer) podSpec(s *types.ServiceConfig, image string) (corev1.PodSpec
 
 	r.unsupported(s)
 	spec.Containers = []corev1.Container{c}
+	if s.Build != nil && len(r.o.BuiltNodeSelector) > 0 {
+		spec.NodeSelector = r.o.BuiltNodeSelector
+	}
 	return spec, hashParts, nil
 }
 
@@ -664,8 +684,8 @@ func (r *renderer) published(s *types.ServiceConfig, dns string) []PublishedPort
 			})
 		}
 	}
-	if len(ports) == 0 {
-		return nil
+	if len(ports) == 0 || r.o.NoNodePorts {
+		return out
 	}
 	name := PublishedServiceName(dns)
 	r.objs = append(r.objs, &corev1.Service{

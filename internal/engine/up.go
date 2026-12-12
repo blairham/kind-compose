@@ -58,7 +58,7 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	if err != nil {
 		return err
 	}
-	if perr := e.prepare(ctx, out, imageSel, o); perr != nil {
+	if perr := e.prepare(out); perr != nil {
 		return perr
 	}
 	cl, err := e.Target.Up(ctx, e.Err, target.Requirements{Binds: out.Binds, Create: o.CreateCluster})
@@ -69,11 +69,30 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	if err != nil {
 		return err
 	}
+	// Images are built for the cluster's nodes, which on a remote cluster
+	// may not share this machine's architecture.
+	platform, err := e.Target.Platform(ctx)
+	if err != nil {
+		return err
+	}
+	if !o.NoBuild {
+		if berr := e.buildMissing(ctx, out, imageSel, o.Build, platform); berr != nil {
+			return berr
+		}
+	}
+	// Render again: built images' references and the nodes' architecture
+	// are known only now.
+	if out, err = e.Render(ctx); err != nil {
+		return err
+	}
 	if derr := e.deploy(ctx, cs, out, imageSel, o); derr != nil {
 		return derr
 	}
 	if cerr := e.converge(ctx, cs, out, sel, o); cerr != nil {
 		return cerr
+	}
+	if perr := e.publish(ctx, cs, out); perr != nil {
+		return perr
 	}
 	switch {
 	case o.Detach && o.Wait:
@@ -108,16 +127,11 @@ func (e *Engine) upSelection(o UpOptions) (sel, imageSel map[string]bool, err er
 	return sel, imageSel, nil
 }
 
-// prepare does what needs no cluster: warnings, builds, and the bind-mount
-// sources compose would create.
-func (e *Engine) prepare(ctx context.Context, out *render.Output, imageSel map[string]bool, o UpOptions) error {
+// prepare does what needs no cluster: warnings, and the bind-mount sources
+// compose would create.
+func (e *Engine) prepare(out *render.Output) error {
 	for _, w := range out.Warnings {
 		e.progress("WARN %s", w)
-	}
-	if !o.NoBuild {
-		if err := e.buildMissing(ctx, out, imageSel, o.Build); err != nil {
-			return err
-		}
 	}
 	for _, b := range out.Binds {
 		if _, err := os.Stat(b); !os.IsNotExist(err) {
@@ -132,7 +146,7 @@ func (e *Engine) prepare(ctx context.Context, out *render.Output, imageSel map[s
 }
 
 // deploy puts everything but the containers in place: images, the
-// namespace, Services, ConfigMaps and Secrets, published ports, and orphans.
+// namespace, Services, ConfigMaps, Secrets and claims, and orphans.
 func (e *Engine) deploy(
 	ctx context.Context,
 	cs *kubernetes.Clientset,
@@ -140,10 +154,10 @@ func (e *Engine) deploy(
 	imageSel map[string]bool,
 	o UpOptions,
 ) error {
-	var images []string
+	var images []target.Image
 	for _, s := range out.Services {
 		if imageSel[s.Name] {
-			images = append(images, s.Source)
+			images = append(images, target.Image{Source: s.Source, Ref: s.Image, Built: s.Build != nil})
 		}
 	}
 	if err := e.Target.LoadImages(ctx, e.Err, images); err != nil {
@@ -155,29 +169,46 @@ func (e *Engine) deploy(
 	if err := e.apply(ctx, cs, out.Objects); err != nil {
 		return err
 	}
-	if err := e.publish(ctx, cs, out); err != nil {
-		return err
-	}
 	return e.orphans(ctx, cs, o.RemoveOrphans)
 }
 
-// buildMissing builds services whose image docker lacks, or all buildable
-// selected services with --build, as compose does.
-func (e *Engine) buildMissing(ctx context.Context, out *render.Output, sel map[string]bool, force bool) error {
+// buildMissing builds services whose image docker lacks (or has for another
+// platform), or all buildable selected services with --build, as compose
+// does.
+func (e *Engine) buildMissing(
+	ctx context.Context,
+	out *render.Output,
+	sel map[string]bool,
+	force bool,
+	platform string,
+) error {
 	for _, s := range out.Services {
 		if !sel[s.Name] || s.Build == nil {
 			continue
 		}
 		svc := e.Project.Services[s.Name]
-		if !force && svc.PullPolicy != types.PullPolicyBuild && docker.ImageID(ctx, s.Source) != "" {
+		want := platform
+		if svc.Platform != "" {
+			want = svc.Platform
+		}
+		if !force && svc.PullPolicy != types.PullPolicyBuild && !e.needsBuild(ctx, s.Source, want) {
 			continue
 		}
 		e.progress("[+] Building %s", s.Name)
-		if err := docker.Build(ctx, e.Err, s.Source, s.Build, false, false); err != nil {
+		if err := docker.Build(ctx, e.Err, s.Source, s.Build, false, false, want); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// needsBuild: the image is missing, or was built for another platform than
+// the one the cluster runs (an arm64 laptop's image for amd64 nodes).
+func (e *Engine) needsBuild(ctx context.Context, image, platform string) bool {
+	if docker.ImageID(ctx, image) == "" {
+		return true
+	}
+	return platform != "" && docker.ImagePlatform(ctx, image) != platform
 }
 
 func (e *Engine) orphans(ctx context.Context, cs *kubernetes.Clientset, remove bool) error {

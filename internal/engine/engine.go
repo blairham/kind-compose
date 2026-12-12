@@ -107,7 +107,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 }
 
 // Namespace is where the project's objects live.
-func (e *Engine) Namespace() string { return compose.DNSName(e.Project.Name) }
+func (e *Engine) Namespace() string { return e.Target.Namespace() }
 
 func (e *Engine) progress(format string, args ...any) {
 	e.mu.Lock()
@@ -234,6 +234,8 @@ func resourceFor(o render.Object) string {
 		return "configmaps"
 	case *corev1.Secret:
 		return "secrets"
+	case *corev1.PersistentVolumeClaim:
+		return "persistentvolumeclaims"
 	}
 	return ""
 }
@@ -332,6 +334,13 @@ func (e *Engine) publish(ctx context.Context, cs *kubernetes.Clientset, out *ren
 			continue
 		}
 		svc, err := cs.CoreV1().Services(e.Namespace()).Get(ctx, render.PublishedServiceName(s.DNSName), metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			// No NodePort Service: the target forwards to the pods itself.
+			for _, p := range s.Published {
+				ports = append(ports, target.Port{PublishedPort: p})
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}

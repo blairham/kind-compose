@@ -46,7 +46,26 @@ targets:
       shared: true
       # create: never    # fail instead of creating it (or: up -create-cluster=never)
 ```
-Remote clusters (`context:` with `namespace:` and `registry:`) are planned; the target seam is there.
+Any existing cluster — EKS, GKE, a colleague's kind — is a `context:` target. kind-compose uses the
+context you name, never your current one, and never creates or deletes the cluster:
+
+```yaml
+default: local
+targets:
+  local:
+    kind: {}
+  dev:
+    context: arn:aws:eks:us-east-1:123456789012:cluster/dev   # as `kubectl config get-contexts` shows it
+    namespace: my-app                  # default: the project name
+    registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com    # where built images are pushed
+    # volumeSize: 5Gi                  # named volumes become PVCs (default 1Gi)
+    # storageClass: gp3
+```
+
+`kind-compose -target dev up -d` builds images for the cluster's architecture, pushes them, and starts
+the project there; published ports are forwarded to this machine until `down`. Bind mounts cannot reach
+a remote cluster, so they are refused. For EKS, log in first (`aws sso login`), and log docker in to ECR
+(`aws ecr get-login-password | docker login …`); ECR repositories must exist before the first push.
 
 ## How compose maps onto Kubernetes
 
