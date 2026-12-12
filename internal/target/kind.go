@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -59,11 +60,15 @@ const (
 // cluster is created: adding a port to the compose file would otherwise mean
 // recreating the cluster.
 type Kind struct {
-	provider  *cluster.Provider
-	project   string
-	name      string
-	nodeImage string
-	dir       string
+	// provider is detected on first use, not at construction: config,
+	// convert and the like need no container runtime at all.
+	provider     *cluster.Provider
+	providerErr  error
+	project      string
+	name         string
+	nodeImage    string
+	dir          string
+	providerOnce sync.Once
 }
 
 type kindState struct {
@@ -81,17 +86,26 @@ func NewKind(project string, cfg *config.KindTarget) (*Kind, error) {
 	if name == "" {
 		name = "kind-compose-" + compose.DNSName(project)
 	}
-	opt, err := cluster.DetectNodeProvider()
-	if err != nil {
-		return nil, err
-	}
 	return &Kind{
 		project:   project,
 		name:      name,
 		nodeImage: cfg.NodeImage,
 		dir:       filepath.Join(base, compose.DNSName(project)),
-		provider:  cluster.NewProvider(opt, cluster.ProviderWithLogger(kindcmd.NewLogger())),
 	}, nil
+}
+
+// clusters returns kind's provider for the container runtime (docker,
+// podman or nerdctl), detecting it on first use.
+func (k *Kind) clusters() (*cluster.Provider, error) {
+	k.providerOnce.Do(func() {
+		opt, err := cluster.DetectNodeProvider()
+		if err != nil {
+			k.providerErr = fmt.Errorf("kind needs a container runtime (docker, podman or nerdctl): %w", err)
+			return
+		}
+		k.provider = cluster.NewProvider(opt, cluster.ProviderWithLogger(kindcmd.NewLogger()))
+	})
+	return k.provider, k.providerErr
 }
 
 // Describe implements Target.
@@ -188,7 +202,11 @@ func (k *Kind) create(w io.Writer, mounts []string) error {
 	if k.nodeImage != "" {
 		opts = append(opts, cluster.CreateWithNodeImage(k.nodeImage))
 	}
-	if err := k.provider.Create(k.name, opts...); err != nil {
+	p, err := k.clusters()
+	if err != nil {
+		return err
+	}
+	if err := p.Create(k.name, opts...); err != nil {
 		return fmt.Errorf("creating kind cluster %s: %w", k.name, err)
 	}
 	// A new cluster holds none of the images loaded into an earlier one.
@@ -217,7 +235,11 @@ func (k *Kind) recreate(ctx context.Context, w io.Writer, mounts []string) error
 	if runErr != nil {
 		return fmt.Errorf("saving named volumes before recreating the cluster: %w", runErr)
 	}
-	if derr := k.provider.Delete(k.name, k.kubeconfig()); derr != nil {
+	p, perr := k.clusters()
+	if perr != nil {
+		return perr
+	}
+	if derr := p.Delete(k.name, k.kubeconfig()); derr != nil {
 		return derr
 	}
 	if cerr := k.create(w, mounts); cerr != nil {
@@ -253,7 +275,11 @@ func (k *Kind) connect(ctx context.Context, wait bool) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := k.provider.KubeConfig(k.name, false)
+	p, err := k.clusters()
+	if err != nil {
+		return nil, err
+	}
+	raw, err := p.KubeConfig(k.name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +404,11 @@ func (k *Kind) RenderOptions(o *render.Options) {
 // manifest-list digest while the node reports the config digest, so the two
 // never match and every up would reload every image.
 func (k *Kind) LoadImages(ctx context.Context, w io.Writer, images []string) error {
-	nodeList, err := k.provider.ListInternalNodes(k.name)
+	p, err := k.clusters()
+	if err != nil {
+		return err
+	}
+	nodeList, err := p.ListInternalNodes(k.name)
 	if err != nil {
 		return err
 	}
@@ -623,7 +653,11 @@ func (k *Kind) Down(ctx context.Context, w io.Writer, volumes bool) error {
 	if volumes {
 		if node != nil {
 			output.Progress(w, "Deleting %s", k.Describe())
-			if err := k.provider.Delete(k.name, k.kubeconfig()); err != nil {
+			p, perr := k.clusters()
+			if perr != nil {
+				return perr
+			}
+			if err := p.Delete(k.name, k.kubeconfig()); err != nil {
 				return err
 			}
 		}

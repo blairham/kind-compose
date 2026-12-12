@@ -204,6 +204,9 @@ func run(t *testing.T, args ...string) result {
 func TestCommandsWithoutACluster(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("KIND_COMPOSE_STATE_DIR", filepath.Join(dir, "state"))
+	// No container runtime on PATH, as on CI's macOS runners: commands that
+	// need no cluster must still work.
+	t.Setenv("PATH", t.TempDir())
 	compose := filepath.Join(dir, "compose.yaml")
 	if err := os.WriteFile(
 		compose,
