@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// Package engine implements the compose commands against a target.
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/compose-spec/compose-go/v2/types"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ktypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/blairham/kind-compose/internal/compose"
+	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/docker"
+	"github.com/blairham/kind-compose/internal/output"
+	"github.com/blairham/kind-compose/internal/render"
+	"github.com/blairham/kind-compose/internal/target"
+)
+
+// FieldManager owns the fields kind-compose applies.
+const FieldManager = "kind-compose"
+
+// Options are the global flags.
+type Options struct {
+	ConfigFile   string   // kind-compose.yml (-c)
+	ComposeFiles []string // overrides the file's compose list (-f)
+	ProjectDir   string
+	ProjectName  string
+	Target       string
+	Profiles     []string
+	EnvFiles     []string
+}
+
+// Engine runs commands for one project on one target.
+type Engine struct {
+	Target     target.Target
+	Out        io.Writer
+	Err        io.Writer
+	File       *config.File
+	Project    *types.Project
+	TargetName string
+	mu         sync.Mutex
+}
+
+// New loads kind-compose.yml and the compose project, and picks the target.
+func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
+	wd := o.ProjectDir
+	if wd == "" {
+		var err error
+		if wd, err = os.Getwd(); err != nil {
+			return nil, err
+		}
+	}
+	f, err := config.Load(o.ConfigFile, wd)
+	if err != nil {
+		return nil, err
+	}
+	files := f.Compose
+	if len(o.ComposeFiles) > 0 {
+		files = nil
+		for _, c := range o.ComposeFiles {
+			abs, aerr := filepath.Abs(c)
+			if aerr != nil {
+				return nil, aerr
+			}
+			files = append(files, abs)
+		}
+	}
+	name := o.ProjectName
+	if name == "" {
+		name = f.Name
+	}
+	workDir := o.ProjectDir
+	if workDir == "" {
+		workDir = filepath.Dir(files[0])
+	}
+	p, err := compose.Load(ctx, compose.Options{
+		Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles,
+	})
+	if err != nil {
+		return nil, err
+	}
+	tname, tcfg, err := f.Select(o.Target)
+	if err != nil {
+		return nil, err
+	}
+	t, err := target.New(p.Name, tcfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Engine{File: f, Project: p, TargetName: tname, Target: t, Out: out, Err: errw}, nil
+}
+
+// Namespace is where the project's objects live.
+func (e *Engine) Namespace() string { return compose.DNSName(e.Project.Name) }
+
+func (e *Engine) progress(format string, args ...any) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	output.Progress(e.Err, format, args...)
+}
+
+// Render renders the project for the current target.
+func (e *Engine) Render(ctx context.Context) (*render.Output, error) {
+	return render.Render(e.Project, e.renderOptions(ctx))
+}
+
+func dnsName(s string) string { return compose.DNSName(s) }
+
+func (e *Engine) renderOptions(ctx context.Context) render.Options {
+	o := render.Options{
+		Namespace: e.Namespace(),
+		ReadFile:  os.ReadFile,
+		ImageHealthcheck: func(image string) *types.HealthCheckConfig {
+			return docker.Healthcheck(ctx, image)
+		},
+	}
+	e.Target.RenderOptions(&o)
+	return o
+}
+
+// connect returns a client for the running cluster.
+func (e *Engine) connect(ctx context.Context) (*target.Cluster, *kubernetes.Clientset, error) {
+	c, err := e.Target.Connect(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	cs, err := kubernetes.NewForConfig(c.Config)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, cs, nil
+}
+
+// selectServices validates service names; none means all.
+func (e *Engine) selectServices(names []string) (map[string]bool, error) {
+	sel := map[string]bool{}
+	if len(names) == 0 {
+		for _, n := range e.Project.ServiceNames() {
+			sel[n] = true
+		}
+		return sel, nil
+	}
+	for _, n := range names {
+		if _, ok := e.Project.Services[n]; !ok {
+			return nil, fmt.Errorf("no such service: %s", n)
+		}
+		sel[n] = true
+	}
+	return sel, nil
+}
+
+// withDependencies adds every service the selected ones depend on.
+func (e *Engine) withDependencies(sel map[string]bool) {
+	var add func(n string)
+	add = func(n string) {
+		sel[n] = true
+		for d := range e.Project.Services[n].DependsOn {
+			if _, ok := e.Project.Services[d]; ok && !sel[d] {
+				add(d)
+			}
+		}
+	}
+	for n := range sel {
+		add(n)
+	}
+}
+
+func projectSelector(project string) string {
+	return render.LabelProject + "=" + compose.DNSName(project)
+}
+
+// ensureNamespace creates the project's namespace when missing.
+func ensureNamespace(ctx context.Context, cs *kubernetes.Clientset, ns string) error {
+	_, err := cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{Name: ns, Labels: map[string]string{render.LabelManaged: render.ManagedBy}},
+	}, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		return nil
+	}
+	return err
+}
+
+func resourceFor(o render.Object) string {
+	switch o.(type) {
+	case *corev1.Service:
+		return "services"
+	case *corev1.ConfigMap:
+		return "configmaps"
+	case *corev1.Secret:
+		return "secrets"
+	}
+	return ""
+}
+
+// apply server-side-applies the rendered objects and deletes the project's
+// objects that are no longer rendered.
+func (e *Engine) apply(ctx context.Context, cs *kubernetes.Clientset, objs []render.Object) error {
+	want, err := e.applyObjects(ctx, cs, objs)
+	if err != nil {
+		return err
+	}
+	return e.prune(ctx, cs, want)
+}
+
+// applyObjects server-side-applies objs and returns their resource/name keys.
+func (e *Engine) applyObjects(
+	ctx context.Context,
+	cs *kubernetes.Clientset,
+	objs []render.Object,
+) (map[string]bool, error) {
+	want := map[string]bool{}
+	force := true
+	opts := &metav1.PatchOptions{FieldManager: FieldManager, Force: &force}
+	for _, o := range objs {
+		res := resourceFor(o)
+		body, err := json.Marshal(o)
+		if err != nil {
+			return nil, err
+		}
+		err = cs.CoreV1().RESTClient().Patch(ktypes.ApplyPatchType).
+			Namespace(e.Namespace()).Resource(res).Name(o.GetName()).
+			VersionedParams(opts, metav1.ParameterCodec).
+			Body(body).Do(ctx).Error()
+		if err != nil {
+			return nil, fmt.Errorf("applying %s/%s: %w", res, o.GetName(), err)
+		}
+		want[res+"/"+o.GetName()] = true
+	}
+	return want, nil
+}
+
+// prune deletes the project's Services, ConfigMaps and Secrets that are no
+// longer rendered, as compose removes what the file no longer names.
+func (e *Engine) prune(ctx context.Context, cs *kubernetes.Clientset, want map[string]bool) error {
+	ns := e.Namespace()
+	core := cs.CoreV1()
+	list := metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name)}
+	svcs, err := core.Services(ns).List(ctx, list)
+	if err != nil {
+		return err
+	}
+	cms, err := core.ConfigMaps(ns).List(ctx, list)
+	if err != nil {
+		return err
+	}
+	secrets, err := core.Secrets(ns).List(ctx, list)
+	if err != nil {
+		return err
+	}
+	stale := func(res string, names []string, del func(context.Context, string, metav1.DeleteOptions) error) error {
+		for _, n := range names {
+			if want[res+"/"+n] {
+				continue
+			}
+			if derr := del(ctx, n, metav1.DeleteOptions{}); derr != nil && !apierrors.IsNotFound(derr) {
+				return derr
+			}
+		}
+		return nil
+	}
+	var svcNames, cmNames, secretNames []string
+	for i := range svcs.Items {
+		svcNames = append(svcNames, svcs.Items[i].Name)
+	}
+	for i := range cms.Items {
+		cmNames = append(cmNames, cms.Items[i].Name)
+	}
+	for i := range secrets.Items {
+		secretNames = append(secretNames, secrets.Items[i].Name)
+	}
+	if err := stale("services", svcNames, core.Services(ns).Delete); err != nil {
+		return err
+	}
+	if err := stale("configmaps", cmNames, core.ConfigMaps(ns).Delete); err != nil {
+		return err
+	}
+	return stale("secrets", secretNames, core.Secrets(ns).Delete)
+}
+
+// publish reads back the NodePorts Kubernetes assigned and hands them to the
+// target.
+func (e *Engine) publish(ctx context.Context, cs *kubernetes.Clientset, out *render.Output) error {
+	var ports []target.Port
+	for _, s := range out.Services {
+		if len(s.Published) == 0 {
+			continue
+		}
+		svc, err := cs.CoreV1().Services(e.Namespace()).Get(ctx, render.PublishedServiceName(s.DNSName), metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		for _, p := range s.Published {
+			for _, sp := range svc.Spec.Ports {
+				if sp.Port == int32(p.Target) && strings.EqualFold(string(sp.Protocol), p.Protocol) {
+					ports = append(ports, target.Port{PublishedPort: p, NodePort: sp.NodePort})
+				}
+			}
+		}
+	}
+	return e.Target.Publish(ctx, ports)
+}
+
+// projectPods lists the project's pods, optionally only for some services.
+func (e *Engine) projectPods(
+	ctx context.Context,
+	cs *kubernetes.Clientset,
+	services map[string]bool,
+	oneOffs bool,
+) ([]corev1.Pod, error) {
+	list, err := cs.CoreV1().
+		Pods(e.Namespace()).
+		List(ctx, metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name)})
+	if err != nil {
+		return nil, err
+	}
+	dnsToName := map[string]string{}
+	for _, n := range e.Project.ServiceNames() {
+		dnsToName[compose.DNSName(n)] = n
+	}
+	var pods []corev1.Pod
+	for _, p := range list.Items {
+		if !oneOffs && p.Labels[render.LabelOneOff] == "true" {
+			continue
+		}
+		if services != nil {
+			if n, ok := dnsToName[p.Labels[render.LabelService]]; !ok || !services[n] {
+				continue
+			}
+		}
+		pods = append(pods, p)
+	}
+	sort.Slice(pods, func(i, j int) bool { return pods[i].Name < pods[j].Name })
+	return pods, nil
+}
+
+// deletePods deletes pods and waits until they are gone, honoring each one's
+// grace period unless timeout overrides it.
+func deletePods(ctx context.Context, cs *kubernetes.Clientset, ns string, names []string, timeout *int64) error {
+	for _, n := range names {
+		err := cs.CoreV1().Pods(ns).Delete(ctx, n, metav1.DeleteOptions{GracePeriodSeconds: timeout})
+		if err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	for _, n := range names {
+		if err := waitGone(ctx, cs, ns, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func waitGone(ctx context.Context, cs *kubernetes.Clientset, ns, name string) error {
+	for {
+		_, err := cs.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// ErrNoCluster reports a command that needs a running cluster.
+func (e *Engine) noCluster(err error) error {
+	if errors.Is(err, target.ErrNotRunning) {
+		return fmt.Errorf(
+			"project %s is not running on %s (run `kind-compose up` first)",
+			e.Project.Name,
+			e.Target.Describe(),
+		)
+	}
+	return err
+}

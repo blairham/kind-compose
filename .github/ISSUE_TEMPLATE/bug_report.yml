@@ -1,0 +1,57 @@
+name: Bug report
+description: Something kind-compose did differently from docker compose, or got wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **If kind-compose changed a cluster, kube
+        context or kubeconfig it did not create, or wrote outside its state
+        folder, that is a security issue** -- report it privately through
+        Security → Report a vulnerability, not here.
+
+        Compose files can hold secrets. Paste only what reproduces the
+        problem, and redact credentials, hostnames and paths.
+  - type: input
+    id: version
+    attributes:
+      label: kind-compose version or commit
+      description: The output of `kind-compose version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - up, start or restart
+        - down, stop, kill or rm
+        - ps, logs or port
+        - exec or run
+        - build, pull or push
+        - a compose field mapped wrongly (convert shows it)
+        - kind-compose.yml or targets
+        - the kind cluster itself
+        - Homebrew formula
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Operating system, container runtime and install method
+      description: e.g. macOS 15 / colima 0.9 / Homebrew; Ubuntu 24.04 / Docker 29 / go install
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did docker compose do instead?
+      description: The command you ran, and a minimal compose file that reproduces it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: The command's output; `kind-compose convert` helps for a mapping problem. Redact anything private.
+      render: shell

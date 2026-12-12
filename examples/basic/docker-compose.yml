@@ -1,0 +1,25 @@
+name: basic
+services:
+  db:
+    image: redis:7.0
+    volumes: [data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 10
+  migrate:
+    image: busybox:1.36
+    command: ["sh", "-c", "echo migrated; nc -z db 6379 && echo db-reachable-by-name"]
+    depends_on:
+      db: {condition: service_healthy}
+  web:
+    build: ./web
+    ports: ["127.0.0.1:18473:80"]
+    volumes: ["./site:/usr/share/nginx/html:ro"]
+    environment:
+      GREETING: hello
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+volumes:
+  data: {}

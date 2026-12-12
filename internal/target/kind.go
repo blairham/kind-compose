@@ -1,0 +1,679 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package target
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+	"sigs.k8s.io/kind/pkg/apis/config/v1alpha4"
+	"sigs.k8s.io/kind/pkg/cluster"
+	"sigs.k8s.io/kind/pkg/cluster/nodes"
+	"sigs.k8s.io/kind/pkg/cluster/nodeutils"
+	kindcmd "sigs.k8s.io/kind/pkg/cmd"
+
+	"github.com/blairham/kind-compose/internal/compose"
+	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/docker"
+	"github.com/blairham/kind-compose/internal/output"
+	"github.com/blairham/kind-compose/internal/render"
+)
+
+// Where things live on the kind node.
+const (
+	nodeVolumeRoot = "/var/lib/kind-compose"
+	nodeVolumes    = nodeVolumeRoot + "/volumes"
+	kindNetwork    = "kind"
+	// ProxyImage forwards published ports from the host to the node.
+	ProxyImage = "alpine/socat:1.8.0.3"
+
+	flagLabel      = "--label"
+	labelCluster   = "kind-compose/cluster"
+	labelPortsHash = "kind-compose/ports-hash"
+	labelPorts     = "kind-compose/ports"
+)
+
+// Kind is a kind cluster that belongs to one project.
+//
+// Its lifecycle mirrors a compose project's: `up` creates or starts it,
+// `down` stops its node container (named volumes live on the node, so they
+// survive, as docker volumes survive `docker compose down`), and `down -v`
+// deletes it.
+//
+// Published ports go through a small proxy container on the kind network
+// rather than the node's own port mappings, because those are fixed when the
+// cluster is created: adding a port to the compose file would otherwise mean
+// recreating the cluster.
+type Kind struct {
+	provider  *cluster.Provider
+	project   string
+	name      string
+	nodeImage string
+	dir       string
+}
+
+type kindState struct {
+	Cluster string   `json:"cluster"`
+	Mounts  []string `json:"mounts"`
+}
+
+// NewKind returns the kind target for a project.
+func NewKind(project string, cfg *config.KindTarget) (*Kind, error) {
+	base, err := StateDir()
+	if err != nil {
+		return nil, err
+	}
+	name := cfg.Name
+	if name == "" {
+		name = "kind-compose-" + compose.DNSName(project)
+	}
+	opt, err := cluster.DetectNodeProvider()
+	if err != nil {
+		return nil, err
+	}
+	return &Kind{
+		project:   project,
+		name:      name,
+		nodeImage: cfg.NodeImage,
+		dir:       filepath.Join(base, compose.DNSName(project)),
+		provider:  cluster.NewProvider(opt, cluster.ProviderWithLogger(kindcmd.NewLogger())),
+	}, nil
+}
+
+// Describe implements Target.
+func (k *Kind) Describe() string { return "kind cluster " + k.name }
+
+func (k *Kind) node() string       { return k.name + "-control-plane" }
+func (k *Kind) proxy() string      { return k.name + "-ports" }
+func (k *Kind) kubeconfig() string { return filepath.Join(k.dir, "kubeconfig") }
+func (k *Kind) statePath() string  { return filepath.Join(k.dir, "state.json") }
+
+func (k *Kind) readState() (*kindState, error) {
+	b, err := os.ReadFile(k.statePath()) //nolint:gosec // our own state file
+	if err != nil {
+		return nil, err
+	}
+	var s kindState
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (k *Kind) writeState(s *kindState) error {
+	if err := os.MkdirAll(k.dir, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(k.statePath(), b, 0o600)
+}
+
+// Up implements Target.
+func (k *Kind) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error) {
+	roots := MountRoots(req.Binds)
+	node, err := docker.Inspect(ctx, k.node())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return nil, err
+	}
+	state, stateErr := k.readState()
+
+	switch {
+	case node == nil:
+		if err := k.create(w, roots); err != nil {
+			return nil, err
+		}
+	case stateErr != nil || state.Cluster != k.name:
+		// Never touch a cluster kind-compose did not create: it is
+		// somebody's, and it may hold work.
+		return nil, fmt.Errorf(
+			"kind cluster %s already exists and was not created by kind-compose for this project; set kind.name in kind-compose.yml to use another name",
+			k.name,
+		)
+	default:
+		if node.State != docker.StateRunning {
+			output.Progress(w, "Starting %s", k.Describe())
+			if _, err := docker.Output(ctx, "start", k.node()); err != nil {
+				return nil, err
+			}
+		}
+		if !Covers(state.Mounts, roots) {
+			if err := k.recreate(ctx, w, MountRoots(append(state.Mounts, roots...))); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// A stopped port proxy needs nothing here: Publish replaces any proxy
+	// that is not running.
+	return k.connect(ctx, true)
+}
+
+func (k *Kind) create(w io.Writer, mounts []string) error {
+	output.Progress(w, "Creating %s", k.Describe())
+	cfg := &v1alpha4.Cluster{
+		TypeMeta: v1alpha4.TypeMeta{Kind: "Cluster", APIVersion: "kind.x-k8s.io/v1alpha4"},
+		Nodes:    []v1alpha4.Node{{Role: v1alpha4.ControlPlaneRole}},
+	}
+	for _, m := range mounts {
+		cfg.Nodes[0].ExtraMounts = append(cfg.Nodes[0].ExtraMounts, v1alpha4.Mount{HostPath: m, ContainerPath: m})
+	}
+	if err := os.MkdirAll(k.dir, 0o700); err != nil {
+		return err
+	}
+	opts := []cluster.CreateOption{
+		cluster.CreateWithV1Alpha4Config(cfg),
+		// An explicit kubeconfig path: kind would otherwise write its
+		// context into ~/.kube/config and make it current.
+		cluster.CreateWithKubeconfigPath(k.kubeconfig()),
+		cluster.CreateWithWaitForReady(3 * time.Minute),
+		cluster.CreateWithDisplayUsage(false),
+		cluster.CreateWithDisplaySalutation(false),
+	}
+	if k.nodeImage != "" {
+		opts = append(opts, cluster.CreateWithNodeImage(k.nodeImage))
+	}
+	if err := k.provider.Create(k.name, opts...); err != nil {
+		return fmt.Errorf("creating kind cluster %s: %w", k.name, err)
+	}
+	// A new cluster holds none of the images loaded into an earlier one.
+	if err := os.Remove(k.loadedPath()); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return k.writeState(&kindState{Cluster: k.name, Mounts: mounts})
+}
+
+// recreate rebuilds the cluster with more host mounts, which kind can only
+// set at creation, carrying the named volumes across.
+func (k *Kind) recreate(ctx context.Context, w io.Writer, mounts []string) error {
+	output.Progress(w, "Recreating %s to mount %s (named volumes are kept)", k.Describe(), strings.Join(mounts, ", "))
+	backup := filepath.Join(k.dir, "volumes.tar")
+	f, err := os.OpenFile(backup, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //nolint:gosec // our own state folder
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, docker.Binary, "exec", k.node(), "sh", "-c",
+		"mkdir -p "+nodeVolumes+" && tar -C "+nodeVolumeRoot+" -cf - volumes")
+	cmd.Stdout = f
+	runErr := cmd.Run()
+	if cerr := f.Close(); cerr != nil && runErr == nil {
+		runErr = cerr
+	}
+	if runErr != nil {
+		return fmt.Errorf("saving named volumes before recreating the cluster: %w", runErr)
+	}
+	if derr := k.provider.Delete(k.name, k.kubeconfig()); derr != nil {
+		return derr
+	}
+	if cerr := k.create(w, mounts); cerr != nil {
+		return fmt.Errorf("%w (named volumes are saved in %s)", cerr, backup)
+	}
+	in, err := os.Open(backup) //nolint:gosec // our own backup, written above
+	if err != nil {
+		return err
+	}
+	cmd = exec.CommandContext(ctx, docker.Binary, "exec", "-i", k.node(), "sh", "-c",
+		"mkdir -p "+nodeVolumeRoot+" && tar -C "+nodeVolumeRoot+" -xf -")
+	cmd.Stdin = in
+	out, restoreErr := cmd.CombinedOutput()
+	if cerr := in.Close(); cerr != nil && restoreErr == nil {
+		restoreErr = cerr
+	}
+	if restoreErr != nil {
+		return fmt.Errorf("restoring named volumes (saved in %s): %w: %s", backup, restoreErr, out)
+	}
+	return os.Remove(backup)
+}
+
+// Connect implements Target.
+func (k *Kind) Connect(ctx context.Context) (*Cluster, error) {
+	return k.connect(ctx, false)
+}
+
+func (k *Kind) connect(ctx context.Context, wait bool) (*Cluster, error) {
+	node, err := docker.Inspect(ctx, k.node())
+	if errors.Is(err, docker.ErrNotFound) || (node != nil && node.State != docker.StateRunning) {
+		return nil, ErrNotRunning
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := k.provider.KubeConfig(k.name, false)
+	if err != nil {
+		return nil, err
+	}
+	if merr := os.MkdirAll(k.dir, 0o700); merr != nil {
+		return nil, merr
+	}
+	// Write through a rename: a reader must never see a half-written file.
+	tmp := k.kubeconfig() + ".tmp"
+	if werr := os.WriteFile(tmp, []byte(raw), 0o600); werr != nil {
+		return nil, werr
+	}
+	if rerr := os.Rename(tmp, k.kubeconfig()); rerr != nil {
+		return nil, rerr
+	}
+	cfg, err := clientcmd.RESTConfigFromKubeConfig([]byte(raw))
+	if err != nil {
+		return nil, err
+	}
+	c := &Cluster{
+		Config:     cfg,
+		Namespace:  compose.DNSName(k.project),
+		Kubeconfig: k.kubeconfig(),
+		Context:    "kind-" + k.name,
+	}
+	if wait {
+		if err := k.waitReady(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// waitReady waits until the cluster can run the project: the API server
+// answers, and every kube-system pod (CoreDNS, kube-proxy, the CNI) has become
+// Ready since the node container last started. A node that was stopped comes
+// back with the API server first and stale pod statuses that still say Ready;
+// a service started then cannot resolve its dependencies by name. Comparing
+// against the node's own start time, from the same clock the kubelet uses,
+// keeps host/VM clock drift out of it.
+func (k *Kind) waitReady(ctx context.Context, c *Cluster) error {
+	cs, err := kubernetes.NewForConfig(c.Config)
+	if err != nil {
+		return err
+	}
+	node, err := docker.Inspect(ctx, k.node())
+	if err != nil {
+		return err
+	}
+	since := node.StartedAt.Truncate(time.Second)
+	deadline := time.Now().Add(3 * time.Minute)
+	last := errors.New("not ready")
+	for time.Now().Before(deadline) {
+		last = systemReady(ctx, cs, since)
+		if last == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("the cluster did not become ready: %w", last)
+}
+
+func systemReady(ctx context.Context, cs *kubernetes.Clientset, since time.Time) error {
+	if _, err := cs.Discovery().RESTClient().Get().AbsPath("/readyz").DoRaw(ctx); err != nil {
+		return err
+	}
+	pods, err := cs.CoreV1().Pods("kube-system").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return err
+	}
+	if len(pods.Items) == 0 {
+		return errors.New("no system pods yet")
+	}
+	for _, p := range pods.Items {
+		if p.Status.Phase == corev1.PodSucceeded {
+			continue
+		}
+		ready := false
+		for _, c := range p.Status.Conditions {
+			if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue && !c.LastTransitionTime.Time.Before(since) {
+				ready = true
+			}
+		}
+		if !ready {
+			return fmt.Errorf("%s is not ready", p.Name)
+		}
+	}
+	return nil
+}
+
+// RenderOptions implements Target.
+func (k *Kind) RenderOptions(o *render.Options) {
+	dirOrCreate := corev1.HostPathDirectoryOrCreate
+	o.NamedVolume = func(name string) corev1.VolumeSource {
+		return corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{
+			Path: nodeVolumes + "/" + name, Type: &dirOrCreate,
+		}}
+	}
+	o.BindMounts = true
+	o.PathKind = func(p string) render.PathKind {
+		fi, err := os.Stat(p)
+		switch {
+		case err != nil:
+			return render.PathMissing
+		case fi.IsDir():
+			return render.PathDir
+		default:
+			return render.PathFile
+		}
+	}
+}
+
+// LoadImages implements Target. Images docker has locally are copied into the
+// node, skipping any already loaded at the same docker image ID; anything
+// else the node pulls itself.
+//
+// The skip is keyed on a record of what was loaded, not on comparing IDs with
+// the node: under docker's containerd image store, docker reports the
+// manifest-list digest while the node reports the config digest, so the two
+// never match and every up would reload every image.
+func (k *Kind) LoadImages(ctx context.Context, w io.Writer, images []string) error {
+	nodeList, err := k.provider.ListInternalNodes(k.name)
+	if err != nil {
+		return err
+	}
+	arch := docker.ServerArch(ctx)
+	loaded := k.readLoaded()
+	for _, image := range images {
+		id := docker.ImageID(ctx, image)
+		if id == "" {
+			continue // not local: the node pulls it
+		}
+		for _, n := range nodeList {
+			if loaded[image] == id && nodeHas(n, image) {
+				continue
+			}
+			output.Progress(w, "Loading image %s into %s", image, k.Describe())
+			if lerr := loadInto(ctx, n, image, arch); lerr != nil {
+				return lerr
+			}
+			loaded[image] = id
+			if werr := k.writeLoaded(loaded); werr != nil {
+				return werr
+			}
+		}
+	}
+	return nil
+}
+
+// nodeHas reports whether a node holds an image (it may have been pruned).
+func nodeHas(n nodes.Node, image string) bool {
+	_, err := nodeutils.ImageID(n, image)
+	return err == nil
+}
+
+// loadInto streams one image from docker into a node.
+func loadInto(ctx context.Context, n nodes.Node, image, arch string) error {
+	r, wait, err := docker.Save(ctx, image, arch)
+	if err != nil {
+		return err
+	}
+	loadErr := nodeutils.LoadImageArchive(n, r)
+	// Close before waiting: if the load stopped early, docker save is
+	// blocked writing to this pipe and would never exit.
+	if cerr := r.Close(); cerr != nil && loadErr == nil {
+		loadErr = cerr
+	}
+	if werr := wait(); werr != nil {
+		return werr
+	}
+	if loadErr != nil {
+		return fmt.Errorf("loading %s into %s: %w", image, n, loadErr)
+	}
+	return nil
+}
+func (k *Kind) loadedPath() string { return filepath.Join(k.dir, "images.json") }
+
+// readLoaded returns image -> docker image ID last loaded into the node.
+func (k *Kind) readLoaded() map[string]string {
+	m := map[string]string{}
+	b, err := os.ReadFile(k.loadedPath()) //nolint:gosec // our own state file
+	if err != nil {
+		return m // none yet: load everything
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return map[string]string{} // unreadable: load everything again
+	}
+	return m
+}
+
+func (k *Kind) writeLoaded(m map[string]string) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(k.loadedPath(), b, 0o600)
+}
+
+type proxyPort struct {
+	Protocol string `json:"protocol"`
+	Service  string `json:"service"`
+	NodePort int32  `json:"nodePort"`
+	Target   uint32 `json:"target"`
+}
+
+// Publish implements Target: one proxy container, on the kind network,
+// publishing every port docker-style and forwarding it to the node's
+// NodePort. Its labels record the mapping for Bindings.
+func (k *Kind) Publish(ctx context.Context, ports []Port) error {
+	publish, forwards, record := proxyPlan(ports, k.node())
+	recordJSON, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	hash := shortHash(fmt.Sprintf("%x", publish))
+	existing, err := docker.Inspect(ctx, k.proxy())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return err
+	}
+	if existing != nil {
+		if existing.Labels[labelPortsHash] == hash && existing.State == docker.StateRunning && len(ports) > 0 {
+			return nil
+		}
+		if _, rerr := docker.Output(ctx, "rm", "--force", k.proxy()); rerr != nil {
+			return rerr
+		}
+	}
+	if len(ports) == 0 {
+		return nil
+	}
+	if _, rerr := docker.Output(ctx, k.proxyArgs(hash, string(recordJSON), publish, forwards)...); rerr != nil {
+		return fmt.Errorf("publishing ports: %w", rerr)
+	}
+	return nil
+}
+
+// proxyArgs is the `docker run` command line of the port proxy.
+func (k *Kind) proxyArgs(hash, record string, publish, forwards []string) []string {
+	args := make([]string, 0, 19+len(publish))
+	args = append(args,
+		"run", "--detach", "--name", k.proxy(),
+		"--network", kindNetwork,
+		"--restart", "unless-stopped",
+		flagLabel, labelCluster+"="+k.name,
+		flagLabel, labelPortsHash+"="+hash,
+		flagLabel, labelPorts+"="+record,
+		"--entrypoint", "/bin/sh",
+	)
+	args = append(args, publish...)
+	return append(args, ProxyImage, "-c", strings.Join(forwards, " & ")+" & wait")
+}
+
+// proxyPlan turns published ports into the proxy's docker --publish flags,
+// one socat forward per NodePort and protocol, and the record Bindings reads
+// back. The order is stable so an unchanged set hashes the same.
+func proxyPlan(ports []Port, node string) (publish, forwards []string, record []proxyPort) {
+	sort.Slice(ports, func(i, j int) bool {
+		if ports[i].NodePort != ports[j].NodePort {
+			return ports[i].NodePort < ports[j].NodePort
+		}
+		return ports[i].Published < ports[j].Published
+	})
+	seen := map[string]bool{}
+	for _, p := range ports {
+		publish = append(publish, "--publish", publishSpec(p))
+		key := fmt.Sprint(p.NodePort, p.Protocol)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		record = append(record, proxyPort{NodePort: p.NodePort, Protocol: p.Protocol, Service: p.Service, Target: p.Target})
+		proto := "TCP"
+		if p.Protocol == "udp" {
+			proto = "UDP"
+		}
+		forwards = append(forwards,
+			fmt.Sprintf("socat %[1]s-LISTEN:%[2]d,fork,reuseaddr %[1]s:%[3]s:%[2]d", proto, p.NodePort, node))
+	}
+	return publish, forwards, record
+}
+
+// publishSpec is docker's --publish value: [ip:][hostPort:]containerPort[/udp],
+// with ip:: for a random port on one address.
+func publishSpec(p Port) string {
+	spec := fmt.Sprint(p.NodePort)
+	if p.Protocol == "udp" {
+		spec += "/udp"
+	}
+	switch {
+	case p.HostIP != "" && p.Published != "":
+		return p.HostIP + ":" + p.Published + ":" + spec
+	case p.HostIP != "":
+		return p.HostIP + "::" + spec
+	case p.Published != "":
+		return p.Published + ":" + spec
+	default:
+		return spec
+	}
+}
+
+func shortHash(s string) string {
+	h := uint64(14695981039346656037)
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return fmt.Sprintf("%016x", h)
+}
+
+// Bindings implements Target.
+func (k *Kind) Bindings(ctx context.Context) ([]Binding, error) {
+	c, err := docker.Inspect(ctx, k.proxy())
+	if errors.Is(err, docker.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var record []proxyPort
+	if uerr := json.Unmarshal([]byte(c.Labels[labelPorts]), &record); uerr != nil {
+		return nil, uerr
+	}
+	bound, err := docker.Ports(ctx, k.proxy())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Binding, 0, len(record))
+	for _, r := range record {
+		key := fmt.Sprintf("%d/%s", r.NodePort, r.Protocol)
+		for _, b := range bound {
+			if b.ContainerPort == key {
+				out = append(
+					out,
+					Binding{Service: r.Service, Target: r.Target, Protocol: r.Protocol, HostIP: b.HostIP, HostPort: b.HostPort},
+				)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Service != out[j].Service {
+			return out[i].Service < out[j].Service
+		}
+		if out[i].Target != out[j].Target {
+			return out[i].Target < out[j].Target
+		}
+		return out[i].HostIP < out[j].HostIP
+	})
+	return out, nil
+}
+
+// Down implements Target.
+func (k *Kind) Down(ctx context.Context, w io.Writer, volumes bool) error {
+	if _, err := docker.Output(ctx, "rm", "--force", k.proxy()); err != nil && !strings.Contains(err.Error(), "No such") {
+		return err
+	}
+	state, stateErr := k.readState()
+	node, err := docker.Inspect(ctx, k.node())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return err
+	}
+	if node != nil && (stateErr != nil || state.Cluster != k.name) {
+		return fmt.Errorf("kind cluster %s was not created by kind-compose for this project; leaving it alone", k.name)
+	}
+	if volumes {
+		if node != nil {
+			output.Progress(w, "Deleting %s", k.Describe())
+			if err := k.provider.Delete(k.name, k.kubeconfig()); err != nil {
+				return err
+			}
+		}
+		return os.RemoveAll(k.dir)
+	}
+	if node != nil && node.State == docker.StateRunning {
+		output.Progress(w, "Stopping %s", k.Describe())
+		if _, err := docker.Output(ctx, "stop", k.node()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MountRoots reduces host paths to the smallest set of directories covering
+// them all. A file is covered by its directory, so a later edit that adds a
+// sibling file needs no new mount.
+func MountRoots(paths []string) []string {
+	dirs := make([]string, 0, len(paths))
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			p = filepath.Dir(p)
+		}
+		dirs = append(dirs, p)
+	}
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) < len(dirs[j]) })
+	var roots []string
+	for _, d := range dirs {
+		if !Covers(roots, []string{d}) {
+			roots = append(roots, d)
+		}
+	}
+	sort.Strings(roots)
+	return roots
+}
+
+// Covers reports whether every path in need is inside one of roots.
+func Covers(roots, need []string) bool {
+	for _, n := range need {
+		ok := false
+		for _, r := range roots {
+			if n == r || strings.HasPrefix(n, strings.TrimSuffix(r, "/")+"/") {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}

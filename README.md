@@ -1,0 +1,68 @@
+# kind-compose
+
+[![CI](https://github.com/blairham/kind-compose/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/kind-compose/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/blairham/kind-compose?sort=semver)](https://github.com/blairham/kind-compose/releases/latest)
+[![CodeQL](https://github.com/blairham/kind-compose/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/kind-compose/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/kind-compose/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/kind-compose)
+[![Go version](https://img.shields.io/github/go-mod/go-version/blairham/kind-compose)](go.mod)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
+Run an unchanged `docker-compose.yml` on Kubernetes, with docker compose's commands.
+
+```sh
+kind-compose up -d        # or: kcompose up -d
+kind-compose ps
+kind-compose logs -f web
+kind-compose exec db psql -U postgres
+kind-compose down
+```
+
+By default each project gets its own [kind](https://kind.sigs.k8s.io) cluster, created on the first
+`up`. Your compose file keeps working with `docker compose` too.
+
+## kind-compose.yml
+
+Optional. It names the compose files and the clusters the project can run on:
+
+```yaml
+compose: docker-compose.yml   # or a list, layered like repeated -f
+targets:
+  local:
+    kind: {}                  # a kind cluster kind-compose creates and owns
+```
+
+Without it, kind-compose reads `compose.yaml` / `docker-compose.yml` and uses a local kind cluster.
+Remote clusters (`context:` with `namespace:` and `registry:`) are planned; the target seam is there.
+
+## How compose maps onto Kubernetes
+
+| compose | Kubernetes |
+| --- | --- |
+| a service's container | one Pod per replica, `<service>-<n>`, restart policy from `restart:` |
+| service name on the network | a headless Service of that name (plus one per alias) |
+| `ports:` | a NodePort Service, published on the host by a small proxy container |
+| `build:` | `docker build`, then loaded into the kind node |
+| bind mounts | kind `extraMounts` at the same path, then `hostPath` |
+| named volumes | directories on the kind node; kept by `down`, removed by `down -v` |
+| `configs:` / `secrets:` | ConfigMaps / Secrets, mounted at compose's paths |
+| `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
+| `depends_on:` conditions | `up` starts each service once its dependencies meet them |
+
+`kind-compose convert` prints the objects without touching a cluster. Compose features with no
+Kubernetes equivalent (`ulimits`, `devices`, ...) are reported as warnings, never silently dropped.
+
+kind-compose never writes to `~/.kube/config` or changes your current context. Point kubectl at
+the project's cluster with `export KUBECONFIG=$(kind-compose kubeconfig)`.
+
+## Install
+
+```sh
+brew install blairham/tap/kind-compose   # kind-compose, plus kcompose as a link to it
+make install                             # from a checkout, into $(go env GOPATH)/bin
+```
+
+Needs docker (colima, Docker Desktop, ...) and nothing else: kind is used as a library.
+
+See [docs/cli.md](docs/cli.md) for every command and option, [CONTRIBUTING.md](CONTRIBUTING.md)
+before opening a pull request, and [SECURITY.md](SECURITY.md) for what kind-compose can touch and
+how to verify a release.

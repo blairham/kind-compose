@@ -1,0 +1,1055 @@
+# Command reference
+
+<!-- Generated from the commands' own help by `make docs`. Do not edit by hand. -->
+
+```
+kind-compose [global options] <command> [options] [args]
+```
+
+The commands and options are docker compose's. Options take one dash or two
+(`-detach`, `--detach`), and single letters work as in docker compose (`-d`).
+Errors go to standard error and the exit code is 1; `exec` and `run` exit with
+the container's own status.
+
+| Command | What it does |
+| --- | --- |
+| [`up`](#up) | Create and start containers |
+| [`down`](#down) | Stop and remove containers, then stop the cluster |
+| [`ps`](#ps) | List containers |
+| [`logs`](#logs) | View output from containers |
+| [`exec`](#exec) | Execute a command in a running container |
+| [`run`](#run) | Run a one-off command on a service |
+| [`build`](#build) | Build or rebuild services |
+| [`config`](#config) | Parse, resolve and render the compose file in canonical format |
+| [`convert`](#convert) | Print the Kubernetes objects up would apply |
+| [`images`](#images) | List images used by the services |
+| [`kill`](#kill) | Force stop service containers |
+| [`kubeconfig`](#kubeconfig) | Print the path of the project's kubeconfig (for kubectl, k9s, ...) |
+| [`ls`](#ls) | List running projects |
+| [`port`](#port) | Print the public port for a port binding |
+| [`pull`](#pull) | Pull service images |
+| [`push`](#push) | Push service images |
+| [`restart`](#restart) | Restart service containers |
+| [`rm`](#rm) | Remove stopped service containers |
+| [`start`](#start) | Start services |
+| [`stop`](#stop) | Stop services |
+| [`version`](#version) | Print the version |
+
+## up
+
+Create and start containers.
+
+```text
+Usage: kind-compose up [options] [SERVICE...]
+
+  Build what is missing, create (or start) the project's kind cluster, and
+  start the services in depends_on order, each once its dependencies meet
+  their condition. Containers whose configuration changed are recreated;
+  the rest are left running.
+
+  Without -detach, up follows every container's output until they have all
+  exited, and Ctrl-C stops them, as docker compose does.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Up Options:
+
+  -d, -detach
+    Run containers in the background.
+
+  -build
+    Build images before starting containers.
+
+  -no-build
+    Don't build an image, even if it's missing.
+
+  -force-recreate
+    Recreate containers even if their configuration hasn't changed.
+
+  -no-recreate
+    If containers already exist, don't recreate them.
+
+  -no-deps
+    Don't start the services the named ones depend on.
+
+  -remove-orphans
+    Remove containers for services no longer in the compose file.
+
+  -wait
+    Wait for services to be running, or healthy when they have a
+    healthcheck. Implies -detach.
+
+  -wait-timeout=<seconds>
+    The longest -wait waits.
+
+  -no-log-prefix
+    Don't prefix log lines with the container name.
+
+  -timestamps
+    Show timestamps in the log output.
+
+  -scale=<SERVICE=NUM>
+    Run NUM containers of SERVICE, overriding scale: in the compose file.
+    Repeatable.
+```
+
+## down
+
+Stop and remove containers, then stop the cluster.
+
+```text
+Usage: kind-compose down [options]
+
+  Stop and remove the project's containers and Kubernetes objects, then stop
+  the kind cluster's node. Named volumes live on that node and are kept, as
+  docker compose keeps them; the next up starts the node again.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Down Options:
+
+  -v, -volumes
+    Remove named volumes too: this deletes the kind cluster.
+
+  -rmi=<local|all>
+    Remove images used by services: local removes only those built from a
+    build: section without an image: name; all removes every one.
+
+  -remove-orphans
+    Remove containers for services no longer in the compose file (down
+    always removes every container of the project).
+
+  -t, -timeout=<seconds>
+    The shutdown grace period, overriding each service's stop_grace_period.
+```
+
+## ps
+
+List containers.
+
+```text
+Usage: kind-compose ps [options] [SERVICE...]
+
+  List the project's containers (pods) with docker's columns: name, image,
+  command, service, age, status (with health when the service has a
+  healthcheck) and ports, published ones as host:port->port/proto.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Ps Options:
+
+  -a, -all
+    Show exited containers too.
+
+  -q, -quiet
+    Only display names.
+
+  -format=<table|json>
+    Output format. json prints one object per line, as docker compose does.
+
+  -services
+    Display service names only.
+
+  -status=<state>
+    Only containers in this state: running, restarting, created, exited.
+    Repeatable.
+```
+
+## logs
+
+View output from containers.
+
+```text
+Usage: kind-compose logs [options] [SERVICE...]
+
+  Print the containers' output, each line prefixed with its container's name
+  in a color per service. With -follow, containers that start later (a
+  recreate, a scale-up, a restart) are picked up as they appear.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Logs Options:
+
+  -f, -follow
+    Follow log output.
+
+  -n, -tail=<lines|all>
+    Number of lines to show from the end of each container's log.
+
+  -t, -timestamps
+    Show timestamps.
+
+  -no-log-prefix
+    Don't prefix lines with the container name.
+
+  -no-color
+    Produce monochrome output.
+
+  -since=<duration>
+    Only lines newer than this, e.g. 42m.
+
+  -index=<n>
+    Only this replica of each service.
+```
+
+## exec
+
+Execute a command in a running container.
+
+```text
+Usage: kind-compose exec [options] SERVICE COMMAND [ARGS...]
+
+  Run a command in a running container of SERVICE, with a terminal when
+  this one is a terminal. The command's exit status becomes kind-compose's.
+  Options after SERVICE belong to COMMAND.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Exec Options:
+
+  -T, -no-TTY
+    Disable pseudo-TTY allocation.
+
+  -d, -detach
+    Run the command in the background.
+
+  -e, -env=<KEY=VAL>
+    Set an environment variable. Repeatable.
+
+  -u, -user=<user>
+    Accepted for compatibility; Kubernetes exec runs as the container's
+    user, and a warning says so.
+
+  -w, -workdir=<path>
+    Run the command in this directory.
+
+  -index=<n>
+    Which replica of the service. Defaults to 1.
+
+  -i, -interactive
+    Accepted for compatibility: standard input is always attached.
+```
+
+## run
+
+Run a one-off command on a service.
+
+```text
+Usage: kind-compose run [options] SERVICE [COMMAND] [ARGS...]
+
+  Start SERVICE's dependencies, then run a one-off container from SERVICE's
+  configuration, replacing its command when one is given, attached to this
+  terminal. It never restarts, and its exit status becomes kind-compose's.
+  Options after SERVICE belong to COMMAND.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Run Options:
+
+  -rm
+    Remove the container when it exits.
+
+  -T, -no-TTY
+    Disable pseudo-TTY allocation.
+
+  -d, -detach
+    Run the container in the background and print its name.
+
+  -no-interactive
+    Don't attach standard input.
+
+  -e, -env=<KEY[=VAL]>
+    Set an environment variable; without a value, take it from this
+    environment. Repeatable.
+
+  -no-deps
+    Don't start the services SERVICE depends on.
+
+  -name=<name>
+    Name the container.
+
+  -build
+    Build the image before starting the container.
+
+  -i, -interactive
+    Accepted for compatibility: standard input is attached by default.
+```
+
+## build
+
+Build or rebuild services.
+
+```text
+Usage: kind-compose build [options] [SERVICE...]
+
+  Build the images of services with a build: section, with docker build as
+  docker compose does. An image with no image: name is called
+  <project>-<service>. up loads built images into the cluster.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Build Options:
+
+  -no-cache
+    Do not use the build cache.
+
+  -pull
+    Always attempt to pull a newer version of the base images.
+```
+
+## config
+
+Parse, resolve and render the compose file in canonical format.
+
+```text
+Usage: kind-compose config [options]
+
+  Print the compose model after interpolation, .env files, profiles,
+  extends and overrides have been applied, exactly as docker compose
+  resolves it. 'kind-compose convert' prints what it becomes in Kubernetes.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Config Options:
+
+  -format=<yaml|json>
+    Output format. Defaults to yaml.
+
+  -services
+    Print the service names, one per line.
+
+  -volumes
+    Print the volume names, one per line.
+
+  -q, -quiet
+    Only validate the configuration; print nothing.
+```
+
+## convert
+
+Print the Kubernetes objects up would apply.
+
+```text
+Usage: kind-compose convert [options]
+
+  Print, as YAML, the Kubernetes objects up would apply for the target:
+  each service's headless Service, NodePort Service for published ports,
+  ConfigMaps and Secrets for configs and secrets, and one Pod per replica.
+  Compose features that have no Kubernetes equivalent are reported as
+  warnings on standard error. Needs no cluster.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## images
+
+List images used by the services.
+
+```text
+Usage: kind-compose images [options] [SERVICE...]
+
+  List each service's image and its ID in the local docker (blank when
+  docker does not have it).
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## kill
+
+Force stop service containers.
+
+```text
+Usage: kind-compose kill [options] [SERVICE...]
+
+  Stop services' containers immediately, with no grace period.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## kubeconfig
+
+Print the path of the project's kubeconfig (for kubectl, k9s, ...).
+
+```text
+Usage: kind-compose kubeconfig [options]
+
+  Print the path of the kubeconfig for the project's cluster. kind-compose
+  never writes to ~/.kube/config or changes your current context; point
+  tools at this file instead:
+
+    export KUBECONFIG=$(kind-compose kubeconfig)
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## ls
+
+List running projects.
+
+```text
+Usage: kind-compose ls [options]
+
+  List the projects kind-compose has a kind cluster for, with the cluster's
+  state.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Ls Options:
+
+  -a, -all
+    Show stopped projects too.
+```
+
+## port
+
+Print the public port for a port binding.
+
+```text
+Usage: kind-compose port [options] SERVICE PRIVATE_PORT
+
+  Print the host address a service's published port is reachable on.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Port Options:
+
+  -protocol=<tcp|udp>
+    The port's protocol. Defaults to tcp.
+
+  -index=<n>
+    Accepted for compatibility: a published port reaches every replica.
+```
+
+## pull
+
+Pull service images.
+
+```text
+Usage: kind-compose pull [options] [SERVICE...]
+
+  Pull the services' images into the local docker, with docker's registry
+  credentials. up loads images docker has into the cluster; an image docker
+  lacks is pulled by the cluster's node itself.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Pull Options:
+
+  -ignore-buildable
+    Skip services that have a build: section.
+```
+
+## push
+
+Push service images.
+
+```text
+Usage: kind-compose push [options] [SERVICE...]
+
+  Push the images of services that have both build: and image:, with
+  docker push.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## restart
+
+Restart service containers.
+
+```text
+Usage: kind-compose restart [options] [SERVICE...]
+
+  Stop and start services' containers.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Restart Options:
+
+  -t, -timeout=<seconds>
+    The shutdown grace period, overriding each service's stop_grace_period.
+```
+
+## rm
+
+Remove stopped service containers.
+
+```text
+Usage: kind-compose rm [options] [SERVICE...]
+
+  Remove services' exited containers, one-off run containers included.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Rm Options:
+
+  -s, -stop
+    Stop running containers first, and remove them too.
+
+  -f, -force
+    Accepted for compatibility: kind-compose never asks for confirmation.
+
+  -v, -volumes
+    Accepted for compatibility: anonymous volumes always go with their
+    container.
+```
+
+## start
+
+Start services.
+
+```text
+Usage: kind-compose start [options] [SERVICE...]
+
+  Create the containers of services that have none (after a stop), without
+  building or recreating anything, starting the cluster first if it is
+  stopped.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+```
+
+## stop
+
+Stop services.
+
+```text
+Usage: kind-compose stop [options] [SERVICE...]
+
+  Stop services, dependents before what they depend on. A Kubernetes pod
+  cannot be stopped and kept, so stopping removes the container; start or up
+  creates it again. Named volumes are untouched.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+Stop Options:
+
+  -t, -timeout=<seconds>
+    The shutdown grace period, overriding each service's stop_grace_period.
+```
+
+## version
+
+Print the version.
+
+```text
+Usage: kind-compose version
+```

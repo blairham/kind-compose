@@ -1,0 +1,28 @@
+name: Feature request
+description: Something kind-compose should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like kind-compose to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - a compose field or command not supported yet
+        - remote clusters (targets with a kube context)
+        - the kind cluster or port publishing
+        - kind-compose.yml
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: compose
+    attributes:
+      label: What does docker compose do here?
+      description: kind-compose follows docker compose's semantics; say if this would differ from them.

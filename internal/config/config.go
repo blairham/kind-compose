@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// Package config reads kind-compose.yml: which compose files make up the
+// project, and the clusters (targets) it can be deployed to.
+//
+// The compose files themselves stay plain docker-compose files, usable by
+// `docker compose` unchanged. kind-compose.yml only says where they go.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"sigs.k8s.io/yaml"
+)
+
+// FileNames are the names kind-compose looks for, in order, in the working
+// directory and then each parent.
+var FileNames = []string{"kind-compose.yml", "kind-compose.yaml"}
+
+// ComposeFileNames are the compose files used when kind-compose.yml is absent
+// or names none, matching docker compose's own lookup order.
+var ComposeFileNames = []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
+
+// DefaultTarget is the target used when the file defines none: a kind cluster
+// owned by the project.
+const DefaultTarget = "local"
+
+// File is kind-compose.yml.
+type File struct {
+	Targets map[string]Target `json:"targets,omitempty"`
+	Name    string            `json:"name,omitempty"`
+	Default string            `json:"default,omitempty"`
+	Path    string            `json:"-"`
+	Dir     string            `json:"-"`
+	Compose StringList        `json:"compose,omitempty"`
+}
+
+// Target is one place the project can run. Exactly one of Kind or Context is
+// set.
+type Target struct {
+	// Kind deploys to a kind cluster kind-compose creates and owns.
+	Kind *KindTarget `json:"kind,omitempty"`
+
+	// Context deploys to an existing cluster through this kube context. It is
+	// always explicit: kind-compose never falls back to the current context.
+	Context    string `json:"context,omitempty"`
+	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// Namespace defaults to the project name.
+	Namespace string `json:"namespace,omitempty"`
+	// Registry is where images built for a remote cluster are pushed.
+	Registry string `json:"registry,omitempty"`
+}
+
+// KindTarget configures the kind cluster.
+type KindTarget struct {
+	// Name of the kind cluster; defaults to kind-compose-<project>.
+	Name string `json:"name,omitempty"`
+	// NodeImage pins the kindest/node image (the Kubernetes version).
+	NodeImage string `json:"nodeImage,omitempty"`
+}
+
+// StringList accepts either a single string or a list of strings.
+type StringList []string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (s *StringList) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := yaml.Unmarshal(b, &one); err == nil {
+		*s = StringList{one}
+		return nil
+	}
+	var many []string
+	if err := yaml.Unmarshal(b, &many); err != nil {
+		return errors.New("must be a string or a list of strings")
+	}
+	*s = many
+	return nil
+}
+
+// Find walks up from dir looking for kind-compose.yml. It returns "" and no
+// error when there is none.
+func Find(dir string) (string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		for _, name := range FileNames {
+			p := filepath.Join(dir, name)
+			if _, err := os.Stat(p); err == nil {
+				return p, nil
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", nil
+		}
+		dir = parent
+	}
+}
+
+// Load reads path, or, when path is "", searches from workDir. With no file
+// found it returns a default: compose files found by docker compose's lookup
+// and a single local kind target.
+func Load(path, workDir string) (*File, error) {
+	if path == "" {
+		found, err := Find(workDir)
+		if err != nil {
+			return nil, err
+		}
+		path = found
+	}
+	f := &File{}
+	if path == "" {
+		abs, err := filepath.Abs(workDir)
+		if err != nil {
+			return nil, err
+		}
+		f.Dir = abs
+	} else if err := f.readFile(path); err != nil {
+		return nil, err
+	}
+	if err := f.normalize(); err != nil {
+		if f.Path != "" {
+			return nil, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		return nil, err
+	}
+	return f, nil
+}
+
+// readFile parses kind-compose.yml at path, rejecting unknown keys.
+func (f *File) readFile(path string) error {
+	b, err := os.ReadFile(path) //nolint:gosec // the kind-compose.yml the user names or we found
+	if err != nil {
+		return err
+	}
+	if uerr := yaml.UnmarshalStrict(b, f); uerr != nil {
+		return fmt.Errorf("%s: %w", path, uerr)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	f.Path = abs
+	f.Dir = filepath.Dir(abs)
+	return nil
+}
+
+func (f *File) normalize() error {
+	if err := f.composeFiles(); err != nil {
+		return err
+	}
+	if len(f.Targets) == 0 {
+		f.Targets = map[string]Target{DefaultTarget: {Kind: &KindTarget{}}}
+	}
+	if err := f.normalizeTargets(); err != nil {
+		return err
+	}
+	if f.Default != "" {
+		if _, ok := f.Targets[f.Default]; !ok {
+			return fmt.Errorf("default target %q is not defined", f.Default)
+		}
+	}
+	return nil
+}
+
+// composeFiles defaults the compose list to docker compose's lookup and makes
+// every entry absolute.
+func (f *File) composeFiles() error {
+	if len(f.Compose) == 0 {
+		for _, name := range ComposeFileNames {
+			if _, err := os.Stat(filepath.Join(f.Dir, name)); err == nil {
+				f.Compose = StringList{name}
+				break
+			}
+		}
+	}
+	if len(f.Compose) == 0 {
+		return fmt.Errorf("no compose file found in %s (looked for %v)", f.Dir, ComposeFileNames)
+	}
+	for i, c := range f.Compose {
+		if !filepath.IsAbs(c) {
+			f.Compose[i] = filepath.Join(f.Dir, c)
+		}
+	}
+	return nil
+}
+
+// normalizeTargets checks each target names exactly one kind of cluster and
+// makes its kubeconfig path absolute.
+func (f *File) normalizeTargets() error {
+	for name, t := range f.Targets {
+		switch {
+		case t.Kind != nil && t.Context != "":
+			return fmt.Errorf("target %q: set either kind or context, not both", name)
+		case t.Kind == nil && t.Context == "":
+			return fmt.Errorf("target %q: set kind: {} or context: <kube context>", name)
+		}
+		if t.Kubeconfig != "" && !filepath.IsAbs(t.Kubeconfig) {
+			t.Kubeconfig = filepath.Join(f.Dir, t.Kubeconfig)
+			f.Targets[name] = t
+		}
+	}
+	return nil
+}
+
+// Select returns the named target, or the default one when name is "".
+func (f *File) Select(name string) (string, Target, error) {
+	if name == "" {
+		name = f.Default
+	}
+	if name == "" {
+		if _, ok := f.Targets[DefaultTarget]; ok {
+			name = DefaultTarget
+		} else if len(f.Targets) == 1 {
+			for n := range f.Targets {
+				name = n
+			}
+		} else {
+			return "", Target{}, fmt.Errorf(
+				"several targets are defined (%v); pick one with -target, or set default in kind-compose.yml",
+				f.TargetNames(),
+			)
+		}
+	}
+	t, ok := f.Targets[name]
+	if !ok {
+		return "", Target{}, fmt.Errorf("no target named %q (defined: %v)", name, f.TargetNames())
+	}
+	return name, t, nil
+}
+
+// TargetNames returns the defined target names, sorted.
+func (f *File) TargetNames() []string {
+	names := make([]string, 0, len(f.Targets))
+	for n := range f.Targets {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}

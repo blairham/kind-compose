@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// Package target is where a project runs: a kind cluster kind-compose owns,
+// or (later) an existing cluster reached through an explicit kube context.
+//
+// Everything that differs between the two lives behind Target: how the
+// cluster comes up, how images reach it, where named volumes live, and how
+// published ports reach this machine. The engine above it is the same for
+// both.
+package target
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"k8s.io/client-go/rest"
+
+	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/render"
+)
+
+// ErrNotRunning means the target's cluster does not exist or is stopped.
+var ErrNotRunning = errors.New("not running")
+
+// Cluster is a connection to a running cluster.
+type Cluster struct {
+	Config     *rest.Config
+	Namespace  string
+	Kubeconfig string
+	Context    string
+}
+
+// Requirements are what the project needs from the cluster's nodes.
+type Requirements struct {
+	// Binds are host paths bind-mounted into services.
+	Binds []string
+}
+
+// Port is a published port with the NodePort Kubernetes assigned it.
+type Port struct {
+	render.PublishedPort
+	NodePort int32
+}
+
+// Binding is a published port as reachable from this machine.
+type Binding struct {
+	Service  string
+	Protocol string
+	HostIP   string
+	HostPort string
+	Target   uint32
+}
+
+// Target is one place a project can run.
+type Target interface {
+	// Describe names the target for messages, e.g. "kind cluster kind-compose-app".
+	Describe() string
+	// Up creates or starts the cluster and connects to it.
+	Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error)
+	// Connect connects to the running cluster, or returns ErrNotRunning.
+	Connect(ctx context.Context) (*Cluster, error)
+	// RenderOptions fills the target-specific half of render.Options.
+	RenderOptions(o *render.Options)
+	// LoadImages makes locally available images available to the cluster.
+	LoadImages(ctx context.Context, w io.Writer, images []string) error
+	// Publish makes ports reachable from this machine, replacing any
+	// previously published set.
+	Publish(ctx context.Context, ports []Port) error
+	// Bindings reports what is published.
+	Bindings(ctx context.Context) ([]Binding, error)
+	// Down stops the cluster, keeping named volumes unless volumes is set.
+	Down(ctx context.Context, w io.Writer, volumes bool) error
+}
+
+// New returns the target for a kind-compose.yml target entry.
+func New(project string, t config.Target) (Target, error) {
+	if t.Kind != nil {
+		return NewKind(project, t.Kind)
+	}
+	return nil, fmt.Errorf("remote targets (context: %s) are not supported yet; only kind targets are", t.Context)
+}
+
+// StateDir is where kind-compose keeps per-project state:
+// $XDG_DATA_HOME/kind-compose, else ~/.local/share/kind-compose.
+func StateDir() (string, error) {
+	if d := os.Getenv("KIND_COMPOSE_STATE_DIR"); d != "" {
+		return d, nil
+	}
+	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+		return filepath.Join(d, "kind-compose"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".local", "share", "kind-compose"), nil
+}
