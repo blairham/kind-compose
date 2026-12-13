@@ -87,6 +87,11 @@ context.
   comparing IDs with the node: under docker's containerd image store the two never match. Images are
   saved for the node's platform only (`docker save --platform`), or the import fails with "content
   digest not found".
+- **`external: true` means an object that already exists in the namespace.** An external volume on a
+  remote target mounts the existing claim of that name and is never rendered, so `up` never changes it
+  and `down -v` never deletes it. An external secret or config mounts the existing Secret/ConfigMap
+  whole, as a directory of its keys (kind-compose's own objects hold one `content` key and are mounted
+  as one file).
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 
