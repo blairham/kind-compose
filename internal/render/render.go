@@ -101,6 +101,10 @@ type Options struct {
 	// NoNodePorts leaves out the NodePort Service for published ports, for a
 	// target that forwards to the pods directly.
 	NoNodePorts bool
+	// LoadBalancer, when set, publishes every service's ports through one
+	// Service of type LoadBalancer (see LoadBalancer); NoNodePorts should be
+	// set with it.
+	LoadBalancer *LoadBalancer
 	// BuiltNodeSelector is added to pods of built images: on a cluster of
 	// mixed architectures, it keeps them on nodes that can run what was
 	// built.
@@ -169,6 +173,8 @@ type renderer struct {
 	binds      map[string]bool
 	volumes    map[string]bool
 	objs       []Object
+	// lbPorts collects every service's load-balanced ports.
+	lbPorts []lbPort
 }
 
 func (r *renderer) warnf(service, format string, args ...any) {
@@ -208,6 +214,9 @@ func (r *renderer) render() (*Output, error) {
 		r.out.Services = append(r.out.Services, svc)
 	}
 	r.aliases(names)
+	if err := r.loadBalancer(r.lbPorts); err != nil {
+		return nil, err
+	}
 	r.out.Objects = append(r.out.Objects, r.objs...)
 	for b := range r.binds {
 		r.out.Binds = append(r.out.Binds, b)
@@ -319,6 +328,14 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.o.LoadBalancer != nil && len(s.Ports) > 0 {
+		ports, perr := lbPorts(s)
+		if perr != nil {
+			return nil, perr
+		}
+		nameContainerPorts(&spec.Containers[0], ports)
+		r.lbPorts = append(r.lbPorts, ports...)
+	}
 	svc.Healthcheck = spec.Containers[0].ReadinessProbe != nil
 
 	// The config hash covers the spec and the content of everything it
@@ -369,6 +386,9 @@ func (r *renderer) meta(name string, labels map[string]string) metav1.ObjectMeta
 func (r *renderer) pod(s *types.ServiceConfig, name string, replica int, spec corev1.PodSpec, hash string) *corev1.Pod {
 	meta := r.meta(name, r.selector(s.Name))
 	meta.Labels[LabelReplica] = strconv.Itoa(replica)
+	if r.o.LoadBalancer != nil && len(s.Ports) > 0 {
+		meta.Labels[LabelPublished] = labelTrue
+	}
 	meta.Annotations = map[string]string{AnnotationHash: hash}
 	for k, v := range s.Labels {
 		if len(validation.IsQualifiedName(k)) == 0 {
@@ -433,8 +453,9 @@ func OneOff(
 	c.ReadinessProbe = nil
 	spec.RestartPolicy = corev1.RestartPolicyNever
 	pod := r.pod(&s, name, 0, spec, "")
-	pod.Labels[LabelOneOff] = "true"
+	pod.Labels[LabelOneOff] = labelTrue
 	delete(pod.Labels, LabelReplica)
+	delete(pod.Labels, LabelPublished) // a one-off never takes load-balanced traffic
 	return pod, nil
 }
 
@@ -638,7 +659,7 @@ func (r *renderer) headless(name, service string, ports []portKey) {
 	}
 	r.objects["Service/"+name] = true
 	svc := &corev1.Service{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Service"},
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: kindService},
 		ObjectMeta: r.meta(name, map[string]string{LabelService: compose.DNSName(service)}),
 		Spec: corev1.ServiceSpec{
 			ClusterIP:                corev1.ClusterIPNone,
@@ -690,7 +711,7 @@ func (r *renderer) published(s *types.ServiceConfig, dns string) []PublishedPort
 	}
 	name := PublishedServiceName(dns)
 	r.objs = append(r.objs, &corev1.Service{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Service"},
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: kindService},
 		ObjectMeta: r.meta(name, map[string]string{LabelService: dns}),
 		Spec: corev1.ServiceSpec{
 			Type:     corev1.ServiceTypeNodePort,

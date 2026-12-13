@@ -6,6 +6,8 @@ package target
 import (
 	"strings"
 	"testing"
+
+	"github.com/blairham/kind-compose/internal/render"
 )
 
 func TestPickArch(t *testing.T) {
@@ -58,5 +60,18 @@ func TestPushHint(t *testing.T) {
 	}
 	if pushHint("ghcr.io/me/app:1") != "" {
 		t.Error("no ECR hint for another registry")
+	}
+}
+
+func TestParseOwnerReadsThePortsAnnotation(t *testing.T) {
+	owners := render.ParsePortsAnnotation("p1119=login:1119/tcp,u53=dns:53/udp")
+	svc, target, proto, ok := parseOwner(owners["u53"])
+	if !ok || svc != "dns" || target != 53 || proto != "udp" {
+		t.Fatalf("parseOwner(%q) = %q %d %q %v", owners["u53"], svc, target, proto, ok)
+	}
+	for _, bad := range []string{"", "login", "login:x/tcp", "login:1119", "login:70000/tcp"} {
+		if _, _, _, ok := parseOwner(bad); ok {
+			t.Errorf("parseOwner(%q) accepted", bad)
+		}
 	}
 }

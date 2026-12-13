@@ -60,6 +60,10 @@ targets:
     registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com    # where built images are pushed
     # volumeSize: 5Gi                  # named volumes become PVCs (default 1Gi)
     # storageClass: gp3
+    # publish:                         # serve published ports from a cloud load balancer instead
+    #   type: loadBalancer             # of forwarding them to this machine
+    #   loadBalancerClass: service.k8s.aws/nlb
+    #   annotations: {service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing}
 ```
 
 `kind-compose -target dev up -d` builds images for the cluster's architecture, pushes them, and starts

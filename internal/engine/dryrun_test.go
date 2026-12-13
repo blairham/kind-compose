@@ -66,3 +66,17 @@ func TestSameObjectIgnoresApplyBookkeeping(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadBalancerOf(t *testing.T) {
+	lb := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "game"},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeLoadBalancer},
+	}
+	headless := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "web"}, Spec: corev1.ServiceSpec{ClusterIP: "None"}}
+	if got := loadBalancerOf(&render.Output{Objects: []render.Object{headless, lb}}); got != "game" {
+		t.Errorf("loadBalancerOf = %q, want game", got)
+	}
+	if got := loadBalancerOf(&render.Output{Objects: []render.Object{headless}}); got != "" {
+		t.Errorf("loadBalancerOf without one = %q", got)
+	}
+}

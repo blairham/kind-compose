@@ -113,6 +113,15 @@ context.
   A count is all a resource can say, so `count: all` (also compose's default for a device entry without
   one) requests 1 and `device_ids` request as many as they name; both are reported. A GPU node group is
   usually tainted: tolerate it with `x-kind-compose.tolerations`.
+- **Load-balanced publishing** (`publish: {type: loadBalancer}` on a context target): every service's
+  published ports go through **one** Service of type LoadBalancer (`publish.name`, default
+  `<project>-published`, with `loadBalancerClass` and `annotations` for the controller), instead of the
+  forwarder. Each published port is a named container port, `p<port>` (`u<port>` for UDP), and the
+  Service targets ports by name, so a pod is an endpoint only for the ports it declares: one address,
+  several services. Pods are selected by `kind-compose/published=true`, which one-offs never carry. A
+  host port range onto one container port, a container port published twice, and two services on one
+  port are refused. The Service records which service owns each port (`kind-compose/ports`), and `ps`
+  shows the load balancer's address. `down` deletes it with the project's other objects.
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 
