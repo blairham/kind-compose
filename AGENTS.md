@@ -108,6 +108,11 @@ context.
   (`serviceAccount`, `tolerations`), which docker compose ignores like any `x-` key. It is decoded
   strictly: an unknown key is an error, so a typo never silently does nothing. Add a field there only
   when compose has no spelling for it.
+- **GPUs** (`gpus:`, or `deploy.resources.reservations.devices` with the `gpu` capability) become the
+  device plugin's resource limit: `nvidia.com/gpu` for driver `nvidia` or none, `amd.com/gpu` for `amd`.
+  A count is all a resource can say, so `count: all` (also compose's default for a device entry without
+  one) requests 1 and `device_ids` request as many as they name; both are reported. A GPU node group is
+  usually tainted: tolerate it with `x-kind-compose.tolerations`.
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 

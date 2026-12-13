@@ -470,6 +470,7 @@ func (r *renderer) podSpec(s *types.ServiceConfig, image string) (corev1.PodSpec
 
 	r.security(s, &spec, &c)
 	resources(s, &c)
+	r.gpus(s, &c)
 	if err := r.volumesFor(s, &spec, &c, &hashParts); err != nil {
 		return spec, nil, err
 	}
@@ -969,7 +970,6 @@ func (r *renderer) unsupported(s *types.ServiceConfig) {
 	}
 	check(len(s.Ulimits) > 0, "ulimits")
 	check(len(s.Devices) > 0, "devices")
-	check(len(s.Gpus) > 0, "gpus")
 	check(len(s.SecurityOpt) > 0, "security_opt")
 	check(len(s.VolumesFrom) > 0, "volumes_from")
 	check(s.StopSignal != "", "stop_signal")
