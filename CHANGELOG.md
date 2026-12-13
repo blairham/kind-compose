@@ -7,6 +7,24 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.2.0](https://github.com/blairham/kind-compose/compare/v0.1.0...v0.2.0) (2026-12-13)
+
+
+### Added
+
+* --dry-run, judged by the cluster's own API server ([#10](https://github.com/blairham/kind-compose/issues/10)) ([4e32dab](https://github.com/blairham/kind-compose/commit/4e32dab619b51f135232d4d1f634f73f5ebc7b44))
+* GPU requests reach the scheduler ([#14](https://github.com/blairham/kind-compose/issues/14)) ([b252510](https://github.com/blairham/kind-compose/commit/b2525105e5a21c996bf357170cedc7d35ae7cf6b))
+* long-running services on a remote cluster survive losing their node ([#13](https://github.com/blairham/kind-compose/issues/13)) ([c0ffe78](https://github.com/blairham/kind-compose/commit/c0ffe784f804f3748d839c3c869c726fbc25ad5f))
+* placement constraints, and x-kind-compose for service accounts and tolerations ([#11](https://github.com/blairham/kind-compose/issues/11)) ([91a811d](https://github.com/blairham/kind-compose/commit/91a811dfa1b307d057f685407f2067afbff5a7a3))
+* publish a remote project's ports through one cloud load balancer ([#12](https://github.com/blairham/kind-compose/issues/12)) ([3e9160d](https://github.com/blairham/kind-compose/commit/3e9160d6349db1c61d2fed0fe98f15a32a593442))
+* run up on any cluster through a kube context, EKS included ([#7](https://github.com/blairham/kind-compose/issues/7)) ([06d8907](https://github.com/blairham/kind-compose/commit/06d8907e6d08363cabbe7caec933bc4afdcb90cc))
+* services sharing a volume on a remote cluster share a node ([#15](https://github.com/blairham/kind-compose/issues/15)) ([05abcd9](https://github.com/blairham/kind-compose/commit/05abcd9d387666f6e0b3c4647e10cf37af52e783))
+
+
+### Fixed
+
+* never apply or delete external volumes, secrets and configs ([#9](https://github.com/blairham/kind-compose/issues/9)) ([ceef18d](https://github.com/blairham/kind-compose/commit/ceef18dd3995bba544dcd86691370b7fc03264ab))
+
 ## [0.1.0](https://github.com/blairham/kind-compose/compare/v0.0.0...v0.1.0) (2026-12-12)
 
 
