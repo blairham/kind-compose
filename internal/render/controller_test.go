@@ -143,3 +143,29 @@ services:
 		t.Errorf("scale 0 rendered a controller with %d replicas", *c.Spec.Replicas)
 	}
 }
+
+func TestLoadBalancedControllerPodsAreEndpoints(t *testing.T) {
+	p := load(t, "services: {world: {image: nginx, restart: always, ports: [\"8085:8085\"]}}\n")
+	o := lbOpts()
+	o.Controllers = true
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lb, _ := object(out, "Service", "game").(*corev1.Service)
+	if lb == nil {
+		t.Fatal("no load balancer")
+	}
+	tmpl := service(t, out, "world").Controller.Spec.Template
+	if !labels.SelectorFromSet(lb.Spec.Selector).Matches(labels.Set(tmpl.Labels)) {
+		t.Fatalf("the load balancer (%v) does not select the controller's pods (%v): it would have no endpoints",
+			lb.Spec.Selector, tmpl.Labels)
+	}
+	named := false
+	for _, cp := range tmpl.Spec.Containers[0].Ports {
+		named = named || cp.Name == "p8085"
+	}
+	if !named {
+		t.Fatal("the controller's pods do not declare the port the load balancer targets by name")
+	}
+}
