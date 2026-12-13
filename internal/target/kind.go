@@ -183,6 +183,8 @@ func (k *Kind) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster,
 			"kind cluster %s does not exist, and create is %s: create it, or run up -create-cluster=%s",
 			k.name, config.CreateNever, config.CreateIfMissing,
 		)
+	case req.DryRun:
+		return k.planUp(ctx, w, node, roots)
 	case node == nil:
 		err = k.createCluster(ctx, w, roots)
 	case k.shared:
@@ -196,6 +198,42 @@ func (k *Kind) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster,
 	// A stopped port proxy needs nothing here: Publish replaces any proxy
 	// that is not running.
 	return k.connect(ctx, true)
+}
+
+// planUp is Up's dry run: it says what Up would do to the cluster, refuses
+// what Up would refuse, and changes nothing. It connects only when the
+// cluster is running and would be used as it is; otherwise it returns
+// ErrNotRunning.
+func (k *Kind) planUp(ctx context.Context, w io.Writer, node *docker.Container, roots []string) (*Cluster, error) {
+	if node == nil {
+		output.Progress(w, "Creating %s", k.Describe())
+		return nil, ErrNotRunning
+	}
+	if !k.shared {
+		state, stateErr := k.readState()
+		if stateErr != nil || state.Cluster != k.name || state.Shared {
+			return nil, fmt.Errorf(
+				"kind cluster %s already exists and was not created by kind-compose for this project; set kind.name in kind-compose.yml to use another name, or shared: true to use it alongside its other users",
+				k.name,
+			)
+		}
+		if !Covers(state.Mounts, roots) {
+			output.Progress(
+				w,
+				"Recreating %s to mount %s (named volumes are kept)",
+				k.Describe(),
+				strings.Join(MountRoots(append(state.Mounts, roots...)), ", "),
+			)
+			return nil, ErrNotRunning
+		}
+	} else if _, err := k.sharedMounts(ctx, roots); err != nil {
+		return nil, err
+	}
+	if node.State != docker.StateRunning {
+		output.Progress(w, "Starting %s", k.Describe())
+		return nil, ErrNotRunning
+	}
+	return k.connect(ctx, false)
 }
 
 // createCluster creates the missing cluster. A shared one also mounts the
@@ -240,9 +278,19 @@ func (k *Kind) useShared(ctx context.Context, w io.Writer, node *docker.Containe
 			return err
 		}
 	}
-	mounted, err := docker.BindSources(ctx, k.node())
+	mounted, err := k.sharedMounts(ctx, roots)
 	if err != nil {
 		return err
+	}
+	return k.writeState(&kindState{Cluster: k.name, Mounts: mounted, Shared: true})
+}
+
+// sharedMounts returns what a shared cluster's node mounts, refusing bind
+// mounts outside it: kind-compose never recreates a shared cluster.
+func (k *Kind) sharedMounts(ctx context.Context, roots []string) ([]string, error) {
+	mounted, err := docker.BindSources(ctx, k.node())
+	if err != nil {
+		return nil, err
 	}
 	var missing []string
 	for _, r := range roots {
@@ -251,7 +299,7 @@ func (k *Kind) useShared(ctx context.Context, w io.Writer, node *docker.Containe
 		}
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"shared kind cluster %s does not mount %s, and kind-compose never recreates a shared cluster: move the bind mount under a path it mounts (%s), or recreate %s with that path in extraMounts",
 			k.name,
 			strings.Join(missing, ", "),
@@ -259,7 +307,7 @@ func (k *Kind) useShared(ctx context.Context, w io.Writer, node *docker.Containe
 			k.name,
 		)
 	}
-	return k.writeState(&kindState{Cluster: k.name, Mounts: mounted, Shared: true})
+	return mounted, nil
 }
 
 // useOwned starts the project's own cluster, recreating it for bind mounts
@@ -511,9 +559,9 @@ func (k *Kind) RenderOptions(o *render.Options) {
 // the node: under docker's containerd image store, docker reports the
 // manifest-list digest while the node reports the config digest, so the two
 // never match and every up would reload every image.
-func (k *Kind) LoadImages(ctx context.Context, w io.Writer, imgs []Image) error {
-	images := make([]string, 0, len(imgs))
-	for _, im := range imgs {
+func (k *Kind) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
+	images := make([]string, 0, len(req.Images))
+	for _, im := range req.Images {
 		images = append(images, im.Source)
 	}
 	p, err := k.clusters()
@@ -532,20 +580,36 @@ func (k *Kind) LoadImages(ctx context.Context, w io.Writer, imgs []Image) error 
 			continue // not local: the node pulls it
 		}
 		for _, n := range nodeList {
-			if loaded[image] == id && nodeHas(n, image) {
-				continue
-			}
-			output.Progress(w, "Loading image %s into %s", image, k.Describe())
-			if lerr := loadInto(ctx, n, image, arch); lerr != nil {
+			if lerr := k.loadImage(ctx, w, n, image, id, arch, loaded, req.DryRun); lerr != nil {
 				return lerr
-			}
-			loaded[image] = id
-			if werr := k.writeLoaded(loaded); werr != nil {
-				return werr
 			}
 		}
 	}
 	return nil
+}
+
+// loadImage loads one image into one node unless the record says it is
+// there already, and records it.
+func (k *Kind) loadImage(
+	ctx context.Context,
+	w io.Writer,
+	n nodes.Node,
+	image, id, arch string,
+	loaded map[string]string,
+	dryRun bool,
+) error {
+	if loaded[image] == id && nodeHas(n, image) {
+		return nil
+	}
+	output.Progress(w, "Loading image %s into %s", image, k.Describe())
+	if dryRun {
+		return nil
+	}
+	if err := loadInto(ctx, n, image, arch); err != nil {
+		return err
+	}
+	loaded[image] = id
+	return k.writeLoaded(loaded)
 }
 
 // nodeHas reports whether a node holds an image (it may have been pruned).
@@ -751,6 +815,9 @@ func (k *Kind) Bindings(ctx context.Context) ([]Binding, error) {
 
 // Down implements Target.
 func (k *Kind) Down(ctx context.Context, w io.Writer, req DownRequest) error {
+	if req.DryRun {
+		return k.planDown(ctx, w, req)
+	}
 	if _, err := docker.Output(ctx, "rm", "--force", k.proxy()); err != nil && !strings.Contains(err.Error(), "No such") {
 		return err
 	}
@@ -762,6 +829,36 @@ func (k *Kind) Down(ctx context.Context, w io.Writer, req DownRequest) error {
 		return k.downShared(ctx, w, node, req)
 	}
 	return k.downOwned(ctx, w, node, req)
+}
+
+// planDown is Down's dry run: what would be stopped, deleted or removed.
+func (k *Kind) planDown(ctx context.Context, w io.Writer, req DownRequest) error {
+	node, err := docker.Inspect(ctx, k.node())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return err
+	}
+	if node == nil {
+		return nil
+	}
+	running := node.State == docker.StateRunning
+	if k.shared {
+		if req.Volumes && running {
+			for _, v := range req.VolumeNames {
+				output.Progress(w, " ✔ Volume %s  Removed", v)
+			}
+		}
+		return nil
+	}
+	if state, serr := k.readState(); serr != nil || state.Cluster != k.name || state.Shared {
+		return fmt.Errorf("kind cluster %s was not created by kind-compose for this project; leaving it alone", k.name)
+	}
+	switch {
+	case req.Volumes:
+		output.Progress(w, "Deleting %s", k.Describe())
+	case running:
+		output.Progress(w, "Stopping %s", k.Describe())
+	}
+	return nil
 }
 
 // downOwned stops the project's own cluster, or deletes it with Volumes.

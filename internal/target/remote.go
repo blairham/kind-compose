@@ -87,7 +87,8 @@ func (r *Remote) Namespace() string { return r.namespace }
 // NamespaceHoldsVolumes implements Target: volumes are claims in it.
 func (r *Remote) NamespaceHoldsVolumes() bool { return true }
 
-// Up implements Target: the cluster must exist; it is only reached.
+// Up implements Target: the cluster must exist; it is only reached, so a
+// dry run reaches it too.
 func (r *Remote) Up(ctx context.Context, _ io.Writer, _ Requirements) (*Cluster, error) {
 	return r.Connect(ctx)
 }
@@ -226,9 +227,9 @@ func hasRegistryHost(repo string) bool {
 
 // LoadImages implements Target: built images are tagged and pushed; every
 // other image the cluster pulls from where its name says.
-func (r *Remote) LoadImages(ctx context.Context, w io.Writer, images []Image) error {
+func (r *Remote) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
 	pushed := r.readPushed()
-	for _, im := range images {
+	for _, im := range req.Images {
 		if !im.Built {
 			continue
 		}
@@ -241,6 +242,10 @@ func (r *Remote) LoadImages(ctx context.Context, w io.Writer, images []Image) er
 			)
 		}
 		if pushed[im.Ref] {
+			continue
+		}
+		if req.DryRun {
+			output.Progress(w, "Pushing image %s", im.Ref)
 			continue
 		}
 		if err := docker.Tag(ctx, im.Source, im.Ref); err != nil {
@@ -351,7 +356,13 @@ func (r *Remote) Bindings(ctx context.Context) ([]Binding, error) {
 
 // Down implements Target: stop forwarding. The cluster is never touched;
 // the engine deletes the project's objects (and, with Volumes, its claims).
-func (r *Remote) Down(ctx context.Context, _ io.Writer, req DownRequest) error {
+func (r *Remote) Down(ctx context.Context, w io.Writer, req DownRequest) error {
+	if req.DryRun {
+		if _, ok := forward.Running(ctx, r.dir); ok {
+			output.Progress(w, "Stopping port forwarding for %s", r.Describe())
+		}
+		return nil
+	}
 	if err := forward.Stop(ctx, r.dir); err != nil {
 		return err
 	}

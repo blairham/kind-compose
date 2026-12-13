@@ -57,6 +57,9 @@ func (e *Engine) Stop(ctx context.Context, services []string, timeout *int64) er
 			e.progress(" ✔ Container %s  Stopped", p.Name)
 			names = append(names, p.Name)
 		}
+		if e.DryRun {
+			continue
+		}
 		if err := deletePods(ctx, cs, e.Namespace(), names, timeout); err != nil {
 			return err
 		}
@@ -127,6 +130,9 @@ type DownOptions struct {
 // Down is `kind-compose down`: stop and remove the project's containers and
 // objects, then stop the cluster. Named volumes survive unless Volumes.
 func (e *Engine) Down(ctx context.Context, o DownOptions) error {
+	if e.DryRun {
+		return e.downDryRun(ctx, o)
+	}
 	_, cs, err := e.connect(ctx)
 	switch {
 	case errors.Is(err, target.ErrNotRunning):
@@ -143,19 +149,30 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 	if err := e.Target.Down(ctx, e.Err, target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames()}); err != nil {
 		return err
 	}
-	if o.RemoveImages != "" {
-		for _, n := range e.Project.ServiceNames() {
-			s := e.Project.Services[n]
-			if o.RemoveImages == "local" && s.Image != "" {
-				continue
-			}
-			img := render.ImageName(e.Project, &s)
-			if docker.ImageID(ctx, img) == "" {
-				continue
-			}
-			if _, err := docker.Output(ctx, "rmi", img); err == nil {
-				e.progress(" ✔ Image %s  Removed", img)
-			}
+	return e.removeImages(ctx, o.RemoveImages)
+}
+
+// removeImages is down's --rmi: "all" the services' images, or "local" only
+// those without an image: name (built here); "" none.
+func (e *Engine) removeImages(ctx context.Context, mode string) error {
+	if mode == "" {
+		return nil
+	}
+	for _, n := range e.Project.ServiceNames() {
+		s := e.Project.Services[n]
+		if mode == "local" && s.Image != "" {
+			continue
+		}
+		img := render.ImageName(e.Project, &s)
+		if docker.ImageID(ctx, img) == "" {
+			continue
+		}
+		if e.DryRun {
+			e.progress(" ✔ Image %s  Removed", img)
+			continue
+		}
+		if _, err := docker.Output(ctx, "rmi", img); err == nil {
+			e.progress(" ✔ Image %s  Removed", img)
 		}
 	}
 	return nil
@@ -262,7 +279,7 @@ func (e *Engine) Port(ctx context.Context, service string, port uint32, protocol
 		if b.Service == service && b.Target == port && b.Protocol == protocol {
 			ip := b.HostIP
 			if ip == "" {
-				ip = "0.0.0.0"
+				ip = anyAddress
 			}
 			_, err = fmt.Fprintf(e.Out, "%s:%s\n", ip, b.HostPort)
 			return err

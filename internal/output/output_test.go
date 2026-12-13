@@ -44,3 +44,21 @@ func TestPrinterKeepsTheFirstError(t *testing.T) {
 		t.Fatalf("%d writes attempted at a failed writer, want 1: a Printer stops at the first error", w.attempts)
 	}
 }
+
+func TestPrefixWriterMarksEveryLineOnce(t *testing.T) {
+	var buf bytes.Buffer
+	w := &output.PrefixWriter{W: &buf, Prefix: "DRY-RUN MODE - "}
+	// One line split over two writes, then two lines in one write.
+	for _, s := range []string{"Creating ", "cluster\n", " ✔ Container web-1  Created\n ✔ Container web-1  Started\n"} {
+		n, err := w.Write([]byte(s))
+		if err != nil || n != len(s) {
+			t.Fatalf("Write(%q) = %d, %v; want %d, nil", s, n, err, len(s))
+		}
+	}
+	want := "DRY-RUN MODE - Creating cluster\n" +
+		"DRY-RUN MODE -  ✔ Container web-1  Created\n" +
+		"DRY-RUN MODE -  ✔ Container web-1  Started\n"
+	if buf.String() != want {
+		t.Fatalf("wrote\n%q\nwant\n%q", buf.String(), want)
+	}
+}

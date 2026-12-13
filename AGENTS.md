@@ -92,6 +92,16 @@ context.
   and `down -v` never deletes it. An external secret or config mounts the existing Secret/ConfigMap
   whole, as a directory of its keys (kind-compose's own objects hold one `content` key and are mounted
   as one file).
+- **`--dry-run` is docker compose's global flag**, every progress line marked `DRY-RUN MODE - `. `up`
+  and `down` (and `start`, `stop`, `kill`, built on them) make every decision they normally make and
+  report it; nothing is built, pushed, loaded, created, deleted, waited for or published. A running
+  cluster judges the plan: objects are server-side-applied and pods created with `dryRun=All` (pods
+  under a generated name, since the real one may exist until up deletes it), so admission and RBAC
+  run, and a dry-run apply is reported Created/Configured/Unchanged by comparing the server's answer
+  with the live object. Limits: in a namespace that does not exist yet the server can check nothing,
+  so those objects are rendered only (a warning says so); with no running kind cluster the whole plan
+  is rendered only; a Recreate is checked while the old pod still exists, so a quota at its limit
+  reports a refusal the real run would not hit. Commands that cannot honor it refuse the flag.
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 

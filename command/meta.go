@@ -39,6 +39,16 @@ type GeneralOptions struct {
 	Target      string   `long:"target"`
 	Profiles    []string `long:"profile"`
 	EnvFiles    []string `long:"env-file"`
+	DryRun      bool     `long:"dry-run"`
+}
+
+// dryRunCommands are the commands that honor -dry-run: up, down and the
+// ones built on them, plus every command that changes nothing anyway. Any
+// other command refuses the option rather than run for real.
+var dryRunCommands = map[string]bool{
+	cmdUp: true, cmdDown: true, cmdStart: true, cmdStop: true, cmdKill: true,
+	cmdPs: true, cmdLogs: true, cmdPort: true, cmdConfig: true, cmdConvert: true,
+	cmdImages: true, cmdLs: true, cmdKubeconfig: true, cmdVersion: true,
 }
 
 // generalOptionsUsage is the help block for the general options.
@@ -68,7 +78,15 @@ func generalOptionsUsage() string {
     A compose profile to enable. Repeatable.
 
   -env-file=<path>
-    An environment file to read instead of .env. Repeatable.`
+    An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.`
 }
 
 // parseOptions tune Parse.
@@ -105,6 +123,10 @@ func (m *Meta) Parse(name string, opts any, args []string, po ...parseOptions) (
 	if err != nil {
 		m.UI.Error(fmt.Sprintf("Error parsing flags: %v", err))
 		m.UI.Error(fmt.Sprintf("Run '%s %s -help' for the options.", appName, name))
+		return nil, false
+	}
+	if m.general.DryRun && !dryRunCommands[name] {
+		m.UI.Error(fmt.Sprintf("%s %s does not support -dry-run", appName, name))
 		return nil, false
 	}
 	return rest, true
@@ -163,6 +185,7 @@ func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
 		Target:       g.Target,
 		Profiles:     g.Profiles,
 		EnvFiles:     g.EnvFiles,
+		DryRun:       g.DryRun,
 	}, m.Out, m.Err)
 }
 

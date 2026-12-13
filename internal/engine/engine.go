@@ -44,7 +44,17 @@ type Options struct {
 	Target       string
 	Profiles     []string
 	EnvFiles     []string
+	// DryRun is docker compose's --dry-run: commands that change something
+	// say what they would do, and change nothing.
+	DryRun bool
 }
+
+// anyAddress is how docker shows a port published on every interface.
+const anyAddress = "0.0.0.0"
+
+// dryRunPrefix marks every progress line of a dry run, as docker compose's
+// does.
+const dryRunPrefix = "DRY-RUN MODE - "
 
 // Engine runs commands for one project on one target.
 type Engine struct {
@@ -55,6 +65,8 @@ type Engine struct {
 	Project    *types.Project
 	TargetName string
 	mu         sync.Mutex
+	// DryRun: see Options.DryRun.
+	DryRun bool
 }
 
 // New loads kind-compose.yml and the compose project, and picks the target.
@@ -103,7 +115,12 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{File: f, Project: p, TargetName: tname, Target: t, Out: out, Err: errw}, nil
+	if o.DryRun {
+		// Everything a dry run reports goes to the progress stream,
+		// targets' messages included, and every line of it is marked.
+		errw = &output.PrefixWriter{W: errw, Prefix: dryRunPrefix}
+	}
+	return &Engine{File: f, Project: p, TargetName: tname, Target: t, Out: out, Err: errw, DryRun: o.DryRun}, nil
 }
 
 // Namespace is where the project's objects live.
@@ -248,6 +265,22 @@ func waitNamespaceGone(ctx context.Context, cs *kubernetes.Clientset, name strin
 	}
 }
 
+// objectKind names a resource in progress messages, in compose's words
+// where compose has them (a claim is a volume).
+func objectKind(resource string) string {
+	switch resource {
+	case "services":
+		return "Service"
+	case "configmaps":
+		return "ConfigMap"
+	case "secrets":
+		return "Secret"
+	case "persistentvolumeclaims":
+		return "Volume"
+	}
+	return resource
+}
+
 func resourceFor(o render.Object) string {
 	switch o.(type) {
 	case *corev1.Service:
@@ -320,6 +353,10 @@ func (e *Engine) prune(ctx context.Context, cs *kubernetes.Clientset, want map[s
 	stale := func(res string, names []string, del func(context.Context, string, metav1.DeleteOptions) error) error {
 		for _, n := range names {
 			if want[res+"/"+n] {
+				continue
+			}
+			if e.DryRun {
+				e.progress(" ✔ %s %s  Removed", objectKind(res), n)
 				continue
 			}
 			if derr := del(ctx, n, metav1.DeleteOptions{}); derr != nil && !apierrors.IsNotFound(derr) {

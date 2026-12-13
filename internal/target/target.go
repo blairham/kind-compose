@@ -41,6 +41,10 @@ type Requirements struct {
 	Create string
 	// Binds are host paths bind-mounted into services.
 	Binds []string
+	// DryRun reports what Up would do to the cluster without doing it. Up
+	// then returns ErrNotRunning when there is no running cluster to reach
+	// yet (it would be created, started or recreated first).
+	DryRun bool
 }
 
 // DownRequest is what `down` asks of a target.
@@ -50,6 +54,15 @@ type DownRequest struct {
 	VolumeNames []string
 	// Volumes removes named volumes as well (`down -v`).
 	Volumes bool
+	// DryRun reports what Down would do without doing it.
+	DryRun bool
+}
+
+// LoadRequest is what LoadImages is asked to make available.
+type LoadRequest struct {
+	Images []Image
+	// DryRun reports what would be loaded or pushed without doing it.
+	DryRun bool
 }
 
 // Image is one service's image, as docker knows it and as the cluster pulls
@@ -91,7 +104,7 @@ type Target interface {
 	// RenderOptions fills the target-specific half of render.Options.
 	RenderOptions(o *render.Options)
 	// LoadImages makes the project's images available to the cluster.
-	LoadImages(ctx context.Context, w io.Writer, images []Image) error
+	LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error
 	// NamespaceHoldsVolumes: named volumes live in the namespace (as
 	// claims), so down keeps the namespace unless it removes volumes too.
 	NamespaceHoldsVolumes() bool

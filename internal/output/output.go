@@ -39,3 +39,32 @@ func Progress(w io.Writer, format string, a ...any) {
 		return
 	}
 }
+
+// PrefixWriter writes Prefix at the start of every line written through it,
+// as docker compose marks each line of a dry run with "DRY-RUN MODE - ".
+// A line may arrive over several writes; the prefix is written once.
+type PrefixWriter struct {
+	W       io.Writer
+	Prefix  string
+	midLine bool
+}
+
+// Write implements io.Writer. It reports len(p) on success, so callers that
+// compare the count with what they wrote are not confused by the prefixes.
+func (w *PrefixWriter) Write(p []byte) (int, error) {
+	buf := make([]byte, 0, len(p)+len(w.Prefix))
+	for _, b := range p {
+		if !w.midLine {
+			buf = append(buf, w.Prefix...)
+			w.midLine = true
+		}
+		buf = append(buf, b)
+		if b == '\n' {
+			w.midLine = false
+		}
+	}
+	if _, err := w.W.Write(buf); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
