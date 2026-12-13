@@ -446,7 +446,7 @@ func parseOwner(v string) (service string, target uint32, proto string, ok bool)
 	if !found {
 		return "", 0, "", false
 	}
-	n, err := strconv.ParseUint(port, 10, 32)
+	n, err := strconv.ParseUint(port, 10, 16) // a port number
 	if err != nil {
 		return "", 0, "", false
 	}

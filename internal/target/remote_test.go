@@ -69,7 +69,7 @@ func TestParseOwnerReadsThePortsAnnotation(t *testing.T) {
 	if !ok || svc != "dns" || target != 53 || proto != "udp" {
 		t.Fatalf("parseOwner(%q) = %q %d %q %v", owners["u53"], svc, target, proto, ok)
 	}
-	for _, bad := range []string{"", "login", "login:x/tcp", "login:1119"} {
+	for _, bad := range []string{"", "login", "login:x/tcp", "login:1119", "login:70000/tcp"} {
 		if _, _, _, ok := parseOwner(bad); ok {
 			t.Errorf("parseOwner(%q) accepted", bad)
 		}
