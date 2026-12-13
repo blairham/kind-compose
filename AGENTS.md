@@ -102,6 +102,12 @@ context.
   so those objects are rendered only (a warning says so); with no running kind cluster the whole plan
   is rendered only; a Recreate is checked while the old pod still exists, so a quota at its limit
   reports a refusal the real run would not hit. Commands that cannot honor it refuse the flag.
+- **Scheduling:** `deploy.placement.constraints` become a nodeSelector (`node.labels.<k> == <v>`,
+  `node.hostname`, `node.platform.os/arch`); `!=`, preferences and `max_replicas_per_node` are reported
+  and ignored. What compose cannot say at all goes in a service's **`x-kind-compose:`** block
+  (`serviceAccount`, `tolerations`), which docker compose ignores like any `x-` key. It is decoded
+  strictly: an unknown key is an error, so a typo never silently does nothing. Add a field there only
+  when compose has no spelling for it.
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 

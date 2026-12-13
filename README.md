@@ -85,6 +85,8 @@ judge exactly what `up` would apply. Problems are collected and reported togethe
 | named volumes | directories on the kind node; kept by `down`, removed by `down -v` |
 | `configs:` / `secrets:` | ConfigMaps / Secrets, mounted at compose's paths |
 | `external: true` volumes, configs, secrets | the existing claim / ConfigMap / Secret of that name, never created or deleted |
+| `deploy.placement.constraints` | a nodeSelector (`node.labels.<k> == <v>`, hostname, os/arch) |
+| `x-kind-compose: {serviceAccount, tolerations}` | the pod's service account and tolerations (docker compose ignores it) |
 | `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
 | `depends_on:` conditions | `up` starts each service once its dependencies meet them |
 
