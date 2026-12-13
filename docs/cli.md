@@ -78,6 +78,14 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+
 Up Options:
 
   -d, -detach
@@ -163,6 +171,14 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+
 Down Options:
 
   -v, -volumes
@@ -218,6 +234,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Ps Options:
 
@@ -276,6 +300,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Logs Options:
 
@@ -339,6 +371,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Exec Options:
 
@@ -404,6 +444,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Run Options:
 
@@ -475,6 +523,14 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+
 Build Options:
 
   -no-cache
@@ -522,6 +578,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Config Options:
 
@@ -578,6 +642,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## images
@@ -617,6 +689,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## kill
@@ -655,6 +735,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## kubeconfig
@@ -697,6 +785,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## ls
@@ -736,6 +832,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Ls Options:
 
@@ -779,6 +883,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Port Options:
 
@@ -828,6 +940,14 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+
 Pull Options:
 
   -ignore-buildable
@@ -871,6 +991,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## restart
@@ -909,6 +1037,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Restart Options:
 
@@ -952,6 +1088,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Rm Options:
 
@@ -1004,6 +1148,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
 ## stop
@@ -1044,6 +1196,14 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 
 Stop Options:
 

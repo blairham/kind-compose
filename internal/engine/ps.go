@@ -182,7 +182,7 @@ func portsColumn(p *corev1.Pod, service string, bindings []target.Binding) strin
 		}
 		ip := b.HostIP
 		if ip == "" {
-			ip = "0.0.0.0"
+			ip = anyAddress
 		}
 		ports = append(ports, fmt.Sprintf("%s:%s->%d/%s", ip, b.HostPort, b.Target, b.Protocol))
 		published[int32(b.Target)] = true

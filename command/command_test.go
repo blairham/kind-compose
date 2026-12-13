@@ -248,6 +248,22 @@ func TestCommandsWithoutACluster(t *testing.T) {
 		}
 	})
 
+	t.Run("a command that cannot dry-run refuses it", func(t *testing.T) {
+		for _, cmd := range []string{"build", "pull", "push", "run", "exec", "rm", "restart"} {
+			r := run(t, "--dry-run", "-project-directory", dir, cmd, "web")
+			if r.code == 0 || !strings.Contains(r.err, cmd+" does not support -dry-run") {
+				t.Errorf("--dry-run %s: %d %q", cmd, r.code, r.err)
+			}
+		}
+	})
+
+	t.Run("a read-only command accepts -dry-run", func(t *testing.T) {
+		r := run(t, "--dry-run", "-project-directory", dir, "config", "-services")
+		if r.code != 0 || strings.TrimSpace(r.out) != "web" {
+			t.Fatalf("--dry-run config -services: %d %q %q", r.code, r.out, r.err)
+		}
+	})
+
 	t.Run("an unknown target is an error", func(t *testing.T) {
 		r := run(t, "-project-directory", dir, "-target", "prod", "convert")
 		if r.code == 0 || !strings.Contains(r.err, `no target named "prod"`) {

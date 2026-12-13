@@ -50,6 +50,9 @@ type UpOptions struct {
 
 // Up is `kind-compose up`.
 func (e *Engine) Up(ctx context.Context, o UpOptions) error {
+	if e.DryRun {
+		return e.upDryRun(ctx, o)
+	}
 	sel, imageSel, err := e.upSelection(o)
 	if err != nil {
 		return err
@@ -160,7 +163,7 @@ func (e *Engine) deploy(
 			images = append(images, target.Image{Source: s.Source, Ref: s.Image, Built: s.Build != nil})
 		}
 	}
-	if err := e.Target.LoadImages(ctx, e.Err, images); err != nil {
+	if err := e.Target.LoadImages(ctx, e.Err, target.LoadRequest{Images: images}); err != nil {
 		return err
 	}
 	if err := ensureNamespace(ctx, cs, e.Namespace()); err != nil {
@@ -238,6 +241,9 @@ func (e *Engine) orphans(ctx context.Context, cs *kubernetes.Clientset, remove b
 	}
 	for _, n := range orphans {
 		e.progress(" ✔ Container %s  Removed", n)
+	}
+	if e.DryRun {
+		return nil
 	}
 	return deletePods(ctx, cs, e.Namespace(), orphans, nil)
 }
@@ -347,18 +353,12 @@ func (e *Engine) reconcile(ctx context.Context, cs *kubernetes.Clientset, s *ren
 // it. cur is the existing pod of that name, or nil.
 func (e *Engine) reconcilePod(ctx context.Context, cs *kubernetes.Clientset, pod, cur *corev1.Pod, o UpOptions) error {
 	ns := e.Namespace()
-	switch {
-	case cur == nil:
-		e.progress(" ✔ Container %s  Created", pod.Name)
-	case keep(pod, cur, o):
-		e.progress(" ✔ Container %s  Running", pod.Name)
+	action := podAction(pod, cur, o)
+	e.progress(" ✔ Container %s  %s", pod.Name, action)
+	switch action {
+	case actionKeep:
 		return nil
-	default:
-		if restartOnly(pod, cur, o) {
-			e.progress(" ✔ Container %s  Starting", pod.Name)
-		} else {
-			e.progress(" ✔ Container %s  Recreate", pod.Name)
-		}
+	case actionStart, actionRecreate:
 		if err := deletePods(ctx, cs, ns, []string{pod.Name}, nil); err != nil {
 			return err
 		}
@@ -368,6 +368,29 @@ func (e *Engine) reconcilePod(ctx context.Context, cs *kubernetes.Clientset, pod
 	}
 	e.progress(" ✔ Container %s  Started", pod.Name)
 	return nil
+}
+
+// What up does with one pod, in compose's words.
+const (
+	actionCreate   = "Created"
+	actionKeep     = "Running"
+	actionStart    = "Starting"
+	actionRecreate = "Recreate"
+)
+
+// podAction decides what up does with a pod, given the live pod of its name
+// (nil when there is none).
+func podAction(pod, cur *corev1.Pod, o UpOptions) string {
+	switch {
+	case cur == nil:
+		return actionCreate
+	case keep(pod, cur, o):
+		return actionKeep
+	case restartOnly(pod, cur, o):
+		return actionStart
+	default:
+		return actionRecreate
+	}
 }
 
 func sameConfig(pod, cur *corev1.Pod) bool {

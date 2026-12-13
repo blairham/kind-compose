@@ -67,6 +67,12 @@ the project there; published ports are forwarded to this machine until `down`. B
 a remote cluster, so they are refused. For EKS, log in first (`aws sso login`), and log docker in to ECR
 (`aws ecr get-login-password | docker login …`); ECR repositories must exist before the first push.
 
+`kind-compose -target dev --dry-run up -d` is the same run with nothing changed: it reports what would
+be built, pushed, created, recreated, kept and removed, and sends every object and pod to the cluster as
+a server-side dry run, so the cluster's validation, admission (Pod Security, policy webhooks) and RBAC
+judge exactly what `up` would apply. Problems are collected and reported together, with exit status 1.
+`down --dry-run` lists what `down` would stop and remove.
+
 ## How compose maps onto Kubernetes
 
 | compose | Kubernetes |
