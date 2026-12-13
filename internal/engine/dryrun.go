@@ -360,6 +360,21 @@ func (e *Engine) planOffline(out *render.Output, sel map[string]bool) {
 
 // planPublish reports the ports up would publish on this machine.
 func (e *Engine) planPublish(out *render.Output, sel map[string]bool) {
+	if lb := loadBalancerOf(out); lb != "" {
+		for _, s := range out.Services {
+			if !sel[s.Name] {
+				continue
+			}
+			for _, p := range s.Published {
+				port := p.Published
+				if port == "" {
+					port = fmt.Sprint(p.Target)
+				}
+				e.progress("Publishing %s on load balancer %s -> %s:%d/%s", port, lb, s.Name, p.Target, p.Protocol)
+			}
+		}
+		return
+	}
 	for _, s := range out.Services {
 		if !sel[s.Name] {
 			continue
@@ -376,6 +391,17 @@ func (e *Engine) planPublish(out *render.Output, sel map[string]bool) {
 			e.progress("Publishing %s:%s -> %s:%d/%s", host, port, s.Name, p.Target, p.Protocol)
 		}
 	}
+}
+
+// loadBalancerOf names the project's LoadBalancer Service, or "" when its
+// ports are forwarded to this machine.
+func loadBalancerOf(out *render.Output) string {
+	for _, o := range out.Objects {
+		if svc, ok := o.(*corev1.Service); ok && svc.Spec.Type == corev1.ServiceTypeLoadBalancer {
+			return svc.Name
+		}
+	}
+	return ""
 }
 
 // downDryRun is `down --dry-run`: what down would stop and remove.
