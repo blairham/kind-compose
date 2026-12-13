@@ -184,6 +184,9 @@ type renderer struct {
 	objs       []Object
 	// lbPorts collects every service's load-balanced ports.
 	lbPorts []lbPort
+	// colocated: the services each service must share a node with, on a
+	// target whose volumes are claims (colocations).
+	colocated map[string][]string
 }
 
 func (r *renderer) warnf(service, format string, args ...any) {
@@ -213,6 +216,9 @@ func (r *renderer) render() (*Output, error) {
 		if dns != name {
 			r.warnf(name, "resolves as %q inside the cluster (Kubernetes names are lowercase letters, digits and '-')", dns)
 		}
+	}
+	if r.o.ClaimVolumes {
+		r.colocated = colocations(r.p, order)
 	}
 	for _, name := range order {
 		s := r.p.Services[name]
@@ -529,6 +535,7 @@ func (r *renderer) podSpec(s *types.ServiceConfig, image string) (corev1.PodSpec
 
 	r.unsupported(s)
 	spec.Containers = []corev1.Container{c}
+	r.colocate(s, &spec)
 	if err := r.schedule(s, &spec); err != nil {
 		return spec, nil, err
 	}
