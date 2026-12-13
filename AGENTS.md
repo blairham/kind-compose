@@ -131,6 +131,14 @@ context.
   host port range onto one container port, a container port published twice, and two services on one
   port are refused. The Service records which service owns each port (`kind-compose/ports`), and `ps`
   shows the load balancer's address. `down` deletes it with the project's other objects.
+- **Services sharing a volume share a node** on a target whose volumes are claims. Block-storage claims
+  are ReadWriteOnce, so a second pod on another node never starts (Multi-Attach). A long-running service
+  (`restart: always|unless-stopped`) that mounts a volume an earlier one (in dependency order) mounts gets
+  a required pod affinity to it, on `kubernetes.io/hostname`. Volumes are compared by resolved name, so two
+  keys naming one volume count. One-shots are left free: they finish before their dependents start, and a
+  finished pod releases its volume. A kind cluster pins nothing (its volumes are node directories, and it
+  has one node). Note when testing on kind: local-path volumes pin to a node by themselves, so co-location
+  there proves nothing about the affinity.
 - **`kompose` is not an alias**: that name is the Kubernetes project that converts compose files to
   manifests, and it is in Homebrew. The alias is `kcompose`; help names whichever spelling was typed.
 
