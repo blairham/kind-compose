@@ -495,8 +495,8 @@ func (r *renderer) podSpec(s *types.ServiceConfig, image string) (corev1.PodSpec
 
 	r.unsupported(s)
 	spec.Containers = []corev1.Container{c}
-	if s.Build != nil && len(r.o.BuiltNodeSelector) > 0 {
-		spec.NodeSelector = r.o.BuiltNodeSelector
+	if err := r.schedule(s, &spec); err != nil {
+		return spec, nil, err
 	}
 	return spec, hashParts, nil
 }
