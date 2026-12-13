@@ -198,6 +198,9 @@ func (r *Remote) RenderOptions(o *render.Options) {
 	o.StorageClass = r.storageClass
 	o.NoNodePorts = true
 	o.LoadBalancer = r.lb
+	// Nodes of a real cluster are replaced (upgrades, spot reclaims, scale
+	// down); a bare pod is not rescheduled when its node goes.
+	o.Controllers = true
 	o.ImageRef = func(image string, built bool) string {
 		if !built {
 			return image

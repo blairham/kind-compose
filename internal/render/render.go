@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -105,6 +106,10 @@ type Options struct {
 	// Service of type LoadBalancer (see LoadBalancer); NoNodePorts should be
 	// set with it.
 	LoadBalancer *LoadBalancer
+	// Controllers runs long-running services (restart: always or
+	// unless-stopped) under a StatefulSet, so a pod lost with its node is
+	// created again: for a cluster whose nodes come and go.
+	Controllers bool
 	// BuiltNodeSelector is added to pods of built images: on a cluster of
 	// mixed architectures, it keeps them on nodes that can run what was
 	// built.
@@ -122,14 +127,18 @@ type PublishedPort struct {
 
 // Service is the rendered form of one compose service.
 type Service struct {
-	Build       *types.BuildConfig
-	DependsOn   map[string]string
-	Name        string
-	DNSName     string
-	Image       string
-	Source      string
-	Pods        []*corev1.Pod
-	Published   []PublishedPort
+	Build     *types.BuildConfig
+	DependsOn map[string]string
+	Name      string
+	DNSName   string
+	Image     string
+	Source    string
+	Pods      []*corev1.Pod
+	Published []PublishedPort
+	// Controller, when set, runs the service's pods (Options.Controllers):
+	// up applies it and deletes the pods that changed, instead of creating
+	// Pods itself. Pods still lists the pods it is expected to run.
+	Controller  *appsv1.StatefulSet
 	Replicas    int
 	Healthcheck bool
 }
@@ -357,6 +366,9 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 			name = compose.DNSName(s.ContainerName)
 		}
 		svc.Pods = append(svc.Pods, r.pod(s, name, i, spec, hash))
+	}
+	if r.controlled(s) {
+		svc.Controller = r.statefulSet(s, dns, spec, hash, svc.Replicas)
 	}
 
 	r.headless(dns, s.Name, servicePorts(s))

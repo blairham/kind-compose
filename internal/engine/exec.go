@@ -90,7 +90,7 @@ func (e *Engine) execTarget(
 	}
 	for i := range pods {
 		p := &pods[i]
-		if p.Labels[render.LabelReplica] == fmt.Sprint(index) && p.Status.Phase == corev1.PodRunning &&
+		if render.Replica(p) == fmt.Sprint(index) && p.Status.Phase == corev1.PodRunning &&
 			p.DeletionTimestamp == nil {
 			return p, nil
 		}

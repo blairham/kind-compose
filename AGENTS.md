@@ -40,6 +40,15 @@ context.
 - **One Pod per replica, not a Deployment.** Compose's `restart:` ("no" is the default), one-shot
   services, `ps -a` exit codes and `service_completed_successfully` only map faithfully onto a pod's own
   `restartPolicy`. Pods are named `<service>-<n>`; a config hash annotation decides recreation.
+  **On a remote target, long-running services also get a controller**: a service with `restart: always`
+  or `unless-stopped` (and no `container_name`) is run by a StatefulSet, because a real cluster's nodes
+  are replaced and a bare pod is never rescheduled. Its ordinals start at 1, so the pods keep
+  kind-compose's names (`<service>-1…N`) and everything that finds a container by name works unchanged.
+  Updates are `OnDelete`: up still decides which pods changed (the config hash) and deletes only those,
+  and the controller recreates them, so a pod is never replaced while its old self holds a ReadWriteOnce
+  volume. `stop`, `rm -s` and `down` first delete the StatefulSet with orphan propagation, so the pods
+  stop with their grace period and are not recreated behind them. Pod deletion waits on the pod's UID,
+  not its name, since the controller recreates a deleted name at once. kind clusters keep bare pods.
 - **A headless Service per service name** (`publishNotReadyAddresses`), so names resolve to pod IPs as
   on a compose network, as soon as the container runs. Network aliases and links get their own.
 - **`enableServiceLinks: false`** on every pod: kubelet's `<SVC>_PORT=tcp://...` variables collide with

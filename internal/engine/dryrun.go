@@ -300,6 +300,12 @@ func (e *Engine) planService(
 		}
 	}
 	var problems []error
+	if s.Controller != nil && nsExists {
+		// The controller makes the pods: the server judges its template.
+		if err := e.applyController(ctx, cs, s.Controller, true); err != nil {
+			return []error{err}
+		}
+	}
 	want := map[string]bool{}
 	for _, pod := range s.Pods {
 		want[pod.Name] = true
@@ -308,7 +314,7 @@ func (e *Engine) planService(
 		if action == actionKeep {
 			continue
 		}
-		if nsExists {
+		if nsExists && s.Controller == nil {
 			if err := e.dryRunPod(ctx, cs, pod); err != nil {
 				problems = append(problems, err)
 				continue

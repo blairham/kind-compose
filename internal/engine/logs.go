@@ -125,7 +125,7 @@ func (ls *logSession) poll(ctx context.Context, pods []corev1.Pod) bool {
 	allExited := len(pods) > 0
 	for i := range pods {
 		p := pods[i]
-		if ls.o.Index > 0 && p.Labels[render.LabelReplica] != fmt.Sprint(ls.o.Index) {
+		if ls.o.Index > 0 && render.Replica(&p) != fmt.Sprint(ls.o.Index) {
 			continue
 		}
 		terminal := p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed
