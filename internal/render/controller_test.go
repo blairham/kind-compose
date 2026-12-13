@@ -98,3 +98,48 @@ func TestReplicaReadsEitherLabel(t *testing.T) {
 		t.Fatalf("Replica = %q, %q", render.Replica(own), render.Replica(ctl))
 	}
 }
+
+func TestControllerTemplateIsTheRenderedPod(t *testing.T) {
+	p := load(t, `
+services:
+  web:
+    image: nginx
+    restart: always
+    labels: {com.example.team: games}
+    ports: ["8080:80"]
+  idle: {image: nginx, restart: always, scale: 0}
+`)
+	o := opts()
+	o.Controllers = true
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := service(t, out, "web")
+	pod, tmpl := web.Pods[0], web.Controller.Spec.Template
+	for k, v := range pod.Labels {
+		if k == render.LabelReplica {
+			if _, ok := tmpl.Labels[k]; ok {
+				t.Errorf("the template carries the per-replica label %s", k)
+			}
+			continue
+		}
+		if tmpl.Labels[k] != v {
+			t.Errorf("template label %s = %q, the pod's is %q: other features select pods by their labels", k, tmpl.Labels[k], v)
+		}
+	}
+	for k, v := range pod.Annotations {
+		if tmpl.Annotations[k] != v {
+			t.Errorf("template annotation %s = %q, want %q", k, tmpl.Annotations[k], v)
+		}
+	}
+	if tmpl.Spec.Hostname != "" {
+		t.Errorf("template hostname %q: each replica must get its own", tmpl.Spec.Hostname)
+	}
+	if len(tmpl.Spec.Containers) != 1 || tmpl.Spec.Containers[0].Image != pod.Spec.Containers[0].Image {
+		t.Error("the template's containers differ from the pod's")
+	}
+	if c := service(t, out, "idle").Controller; c != nil {
+		t.Errorf("scale 0 rendered a controller with %d replicas", *c.Spec.Replicas)
+	}
+}

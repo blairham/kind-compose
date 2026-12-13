@@ -8,7 +8,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // LabelPodIndex is the label the StatefulSet controller gives each of its
@@ -46,27 +45,24 @@ func (r *renderer) controlled(s *types.ServiceConfig) bool {
 // those, and the controller creates them again from the new template. So a
 // pod is never replaced while its old self still holds a ReadWriteOnce
 // volume, and an unchanged pod is never touched.
-func (r *renderer) statefulSet(
-	s *types.ServiceConfig,
-	dns string,
-	spec corev1.PodSpec,
-	hash string,
-	replicas int,
-) *appsv1.StatefulSet {
+func (r *renderer) statefulSet(s *types.ServiceConfig, dns string, pod *corev1.Pod, replicas int) *appsv1.StatefulSet {
+	// The template is the rendered pod itself, so the controller's pods
+	// carry exactly what kind-compose's own would (labels other features
+	// select on, the config hash, the spec), less what differs per replica.
+	tmpl := metav1.ObjectMeta{Labels: map[string]string{}, Annotations: map[string]string{}}
+	for k, v := range pod.Labels {
+		if k != LabelReplica {
+			tmpl.Labels[k] = v
+		}
+	}
+	for k, v := range pod.Annotations {
+		tmpl.Annotations[k] = v
+	}
+	spec := pod.Spec.DeepCopy()
+	if s.Hostname == "" {
+		spec.Hostname = "" // the controller names each pod's host after the pod
+	}
 	labels := r.selector(s.Name)
-	tmpl := r.meta("", labels)
-	tmpl.Name, tmpl.Namespace = "", ""
-	tmpl.Annotations = map[string]string{AnnotationHash: hash}
-	for k, v := range s.Labels {
-		if len(validation.IsQualifiedName(k)) == 0 {
-			tmpl.Annotations[k] = v
-		}
-	}
-	for k, v := range s.Annotations {
-		if len(validation.IsQualifiedName(k)) == 0 {
-			tmpl.Annotations[k] = v
-		}
-	}
 	n := int32(replicas)
 	return &appsv1.StatefulSet{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},
@@ -84,7 +80,7 @@ func (r *renderer) statefulSet(
 			},
 			PodManagementPolicy: appsv1.ParallelPodManagement,
 			UpdateStrategy:      appsv1.StatefulSetUpdateStrategy{Type: appsv1.OnDeleteStatefulSetStrategyType},
-			Template:            corev1.PodTemplateSpec{ObjectMeta: tmpl, Spec: *spec.DeepCopy()},
+			Template:            corev1.PodTemplateSpec{ObjectMeta: tmpl, Spec: *spec},
 		},
 	}
 }

@@ -442,6 +442,11 @@ func (e *Engine) Convert(ctx context.Context) error {
 		docs = append(docs, o)
 	}
 	for _, s := range out.Services {
+		if s.Controller != nil {
+			// the controller makes the pods: its template is what is applied
+			docs = append(docs, s.Controller)
+			continue
+		}
 		for _, p := range s.Pods {
 			docs = append(docs, p)
 		}

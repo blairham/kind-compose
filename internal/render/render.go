@@ -367,8 +367,8 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 		}
 		svc.Pods = append(svc.Pods, r.pod(s, name, i, spec, hash))
 	}
-	if r.controlled(s) {
-		svc.Controller = r.statefulSet(s, dns, spec, hash, svc.Replicas)
+	if r.controlled(s) && len(svc.Pods) > 0 {
+		svc.Controller = r.statefulSet(s, dns, svc.Pods[0], svc.Replicas)
 	}
 
 	r.headless(dns, s.Name, servicePorts(s))
