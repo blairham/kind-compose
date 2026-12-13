@@ -60,6 +60,9 @@ func (e *Engine) Stop(ctx context.Context, services []string, timeout *int64) er
 		if e.DryRun {
 			continue
 		}
+		if err := e.releaseController(ctx, cs, order[i]); err != nil {
+			return err
+		}
 		if err := deletePods(ctx, cs, e.Namespace(), names, timeout); err != nil {
 			return err
 		}
@@ -115,6 +118,13 @@ func (e *Engine) Rm(ctx context.Context, services []string, stop bool) error {
 	}
 	if len(names) == 0 {
 		e.progress("No stopped containers")
+	}
+	if stop {
+		for n := range sel {
+			if err := e.releaseController(ctx, cs, n); err != nil {
+				return err
+			}
+		}
 	}
 	return deletePods(ctx, cs, e.Namespace(), names, nil)
 }
@@ -181,6 +191,9 @@ func (e *Engine) removeImages(ctx context.Context, mode string) error {
 // removeAll deletes every object of the project, orphans and one-offs included.
 func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeout *int64, volumes bool) error {
 	ns := e.Namespace()
+	if err := e.releaseAllControllers(ctx, cs); err != nil {
+		return err
+	}
 	list := metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name)}
 	pods, err := cs.CoreV1().Pods(ns).List(ctx, list)
 	if err != nil {
@@ -429,6 +442,11 @@ func (e *Engine) Convert(ctx context.Context) error {
 		docs = append(docs, o)
 	}
 	for _, s := range out.Services {
+		if s.Controller != nil {
+			// the controller makes the pods: its template is what is applied
+			docs = append(docs, s.Controller)
+			continue
+		}
 		for _, p := range s.Pods {
 			docs = append(docs, p)
 		}

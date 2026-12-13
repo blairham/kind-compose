@@ -450,24 +450,42 @@ func (e *Engine) projectPods(
 // deletePods deletes pods and waits until they are gone, honoring each one's
 // grace period unless timeout overrides it.
 func deletePods(ctx context.Context, cs *kubernetes.Clientset, ns string, names []string, timeout *int64) error {
+	uids := map[string]ktypes.UID{}
 	for _, n := range names {
-		err := cs.CoreV1().Pods(ns).Delete(ctx, n, metav1.DeleteOptions{GracePeriodSeconds: timeout})
-		if err != nil && !apierrors.IsNotFound(err) {
+		cur, err := cs.CoreV1().Pods(ns).Get(ctx, n, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		uids[n] = cur.UID
+		err = cs.CoreV1().Pods(ns).Delete(ctx, n, metav1.DeleteOptions{
+			GracePeriodSeconds: timeout,
+			// only the pod looked at: one recreated in between is another pod
+			Preconditions: &metav1.Preconditions{UID: &cur.UID},
+		})
+		if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
 			return err
 		}
 	}
 	for _, n := range names {
-		if err := waitGone(ctx, cs, ns, n); err != nil {
-			return err
+		if uid, ok := uids[n]; ok {
+			if err := waitGone(ctx, cs, ns, n, uid); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func waitGone(ctx context.Context, cs *kubernetes.Clientset, ns, name string) error {
+// waitGone waits until the pod with this UID no longer exists. A pod of the
+// same name with another UID is a new pod (a StatefulSet recreates a
+// deleted pod under its name at once), so it does not count.
+func waitGone(ctx context.Context, cs *kubernetes.Clientset, ns, name string, uid ktypes.UID) error {
 	for {
-		_, err := cs.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
+		cur, err := cs.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) || (err == nil && cur.UID != uid) {
 			return nil
 		}
 		if err != nil {

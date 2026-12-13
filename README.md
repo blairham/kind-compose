@@ -82,6 +82,7 @@ judge exactly what `up` would apply. Problems are collected and reported togethe
 | compose | Kubernetes |
 | --- | --- |
 | a service's container | one Pod per replica, `<service>-<n>`, restart policy from `restart:` |
+| `restart: always`/`unless-stopped` on a remote target | a StatefulSet running those same pods, so a lost node's pods come back |
 | service name on the network | a headless Service of that name (plus one per alias) |
 | `ports:` | a NodePort Service, published on the host by a small proxy container |
 | `build:` | `docker build`, then loaded into the kind node |

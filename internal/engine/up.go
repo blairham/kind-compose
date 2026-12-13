@@ -245,6 +245,13 @@ func (e *Engine) orphans(ctx context.Context, cs *kubernetes.Clientset, remove b
 	if e.DryRun {
 		return nil
 	}
+	for _, p := range pods {
+		if svc := p.Labels[render.LabelService]; !known[svc] {
+			if err := e.releaseController(ctx, cs, svc); err != nil {
+				return err
+			}
+		}
+	}
 	return deletePods(ctx, cs, e.Namespace(), orphans, nil)
 }
 
@@ -331,6 +338,14 @@ func (e *Engine) startService(
 
 // reconcile makes one service's pods match its rendering.
 func (e *Engine) reconcile(ctx context.Context, cs *kubernetes.Clientset, s *render.Service, o UpOptions) error {
+	if s.Controller != nil {
+		return e.reconcileControlled(ctx, cs, s, o)
+	}
+	// A service that was controlled (restart: changed, or another target)
+	// is bare pods again: its old controller must not keep recreating them.
+	if err := e.releaseController(ctx, cs, s.Name); err != nil {
+		return err
+	}
 	existing, err := e.projectPods(ctx, cs, map[string]bool{s.Name: true}, false)
 	if err != nil {
 		return err
