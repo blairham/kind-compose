@@ -78,6 +78,7 @@ a remote cluster, so they are refused. For EKS, log in first (`aws sso login`), 
 | bind mounts | kind `extraMounts` at the same path, then `hostPath` |
 | named volumes | directories on the kind node; kept by `down`, removed by `down -v` |
 | `configs:` / `secrets:` | ConfigMaps / Secrets, mounted at compose's paths |
+| `external: true` volumes, configs, secrets | the existing claim / ConfigMap / Secret of that name, never created or deleted |
 | `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
 | `depends_on:` conditions | `up` starts each service once its dependencies meet them |
 

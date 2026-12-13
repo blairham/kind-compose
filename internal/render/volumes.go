@@ -81,11 +81,20 @@ func (r *renderer) volumeSource(service string, v types.ServiceVolumeConfig) (co
 			return corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}, true, nil
 		}
 		name := v.Source
-		if cfg, ok := r.p.Volumes[v.Source]; ok && cfg.Name != "" {
+		cfg, declared := r.p.Volumes[v.Source]
+		if declared && cfg.Name != "" {
 			name = cfg.Name
 		}
 		r.volumes[name] = true
 		if r.o.ClaimVolumes {
+			if declared && bool(cfg.External) {
+				// An external volume is an existing claim of that name:
+				// mounted, never rendered, so up never changes it and
+				// down -v never deletes it.
+				return corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+					ClaimName: ClaimName(name),
+				}}, true, nil
+			}
 			return r.claim(name), true, nil
 		}
 		return r.o.NamedVolume(name), true, nil
@@ -148,11 +157,18 @@ func (r *renderer) fileObjects(s *types.ServiceConfig, kind string, m *mounts, h
 			return err
 		}
 		*hashParts = append(*hashParts, hash)
-		m.add(src, corev1.VolumeMount{
+		mount := corev1.VolumeMount{
 			MountPath: cleanTarget(base, target(f.ref.Target, f.ref.Source)),
 			SubPath:   contentKey,
 			ReadOnly:  true,
-		})
+		}
+		if bool(f.obj.External) {
+			// An external Secret or ConfigMap has its own keys, not the
+			// single key kind-compose writes: it is mounted whole, as a
+			// directory of one file per key.
+			mount.SubPath = ""
+		}
+		m.add(src, mount)
 	}
 	return nil
 }

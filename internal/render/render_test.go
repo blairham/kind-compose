@@ -333,3 +333,52 @@ volumes:
 		t.Fatal("published ports must still be reported for forwarding")
 	}
 }
+
+func TestRemoteExternalObjectsAreReferencedNotRendered(t *testing.T) {
+	p := load(t, `
+services:
+  app:
+    image: busybox
+    volumes: [models:/models, mine:/mine]
+    secrets: [{source: certs, target: /etc/certs}]
+    configs: [{source: conf, target: /etc/conf}]
+volumes:
+  models: {external: true, name: live-models}
+  mine: {}
+secrets:
+  certs: {external: true}
+configs:
+  conf: {external: true}
+`)
+	o := opts()
+	o.ClaimVolumes, o.ClaimSize = true, "1Gi"
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object(out, "PersistentVolumeClaim", "live-models") != nil {
+		t.Fatal("an external volume must not be rendered as a claim: up would change it and down -v delete it")
+	}
+	if object(out, "PersistentVolumeClaim", "demo-mine") == nil {
+		t.Fatal("the project's own volume must still be rendered")
+	}
+	pod := service(t, out, "app").Pods[0]
+	claims := map[string]bool{}
+	for _, v := range pod.Spec.Volumes {
+		if v.PersistentVolumeClaim != nil {
+			claims[v.PersistentVolumeClaim.ClaimName] = true
+		}
+	}
+	if !claims["live-models"] {
+		t.Fatalf("app does not mount the existing claim live-models: %+v", pod.Spec.Volumes)
+	}
+	for _, m := range pod.Spec.Containers[0].VolumeMounts {
+		if (m.MountPath == "/etc/certs" || m.MountPath == "/etc/conf") && m.SubPath != "" {
+			t.Errorf(
+				"external %s mounted with subPath %q: an external object has its own keys, so it is mounted whole",
+				m.MountPath,
+				m.SubPath,
+			)
+		}
+	}
+}
