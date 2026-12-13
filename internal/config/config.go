@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 )
 
@@ -63,6 +64,36 @@ type Target struct {
 	VolumeSize string `json:"volumeSize,omitempty"`
 	// StorageClass for those claims; default the cluster's default class.
 	StorageClass string `json:"storageClass,omitempty"`
+	// Publish is how published ports are reached; default: forwarded to
+	// this machine.
+	Publish *Publish `json:"publish,omitempty"`
+}
+
+// Publish ways.
+const (
+	// PublishForward forwards published ports to this machine.
+	PublishForward = "forward"
+	// PublishLoadBalancer serves them from one Service of type
+	// LoadBalancer, through the cluster's load balancer controller.
+	PublishLoadBalancer = "loadBalancer"
+)
+
+// Publish is how a remote target makes published ports reachable.
+type Publish struct {
+	// Annotations for the LoadBalancer Service: the controller's settings
+	// (for AWS: scheme, target type, Elastic IP allocations, ...).
+	Annotations map[string]string `json:"annotations,omitempty"`
+	// Type is PublishForward (the default) or PublishLoadBalancer.
+	Type string `json:"type,omitempty"`
+	// Name is the LoadBalancer Service's name; default <project>-published.
+	Name string `json:"name,omitempty"`
+	// LoadBalancerClass picks the controller, e.g. service.k8s.aws/nlb.
+	LoadBalancerClass string `json:"loadBalancerClass,omitempty"`
+}
+
+// LoadBalanced reports whether the target publishes through a load balancer.
+func (t Target) LoadBalanced() bool {
+	return t.Publish != nil && t.Publish.Type == PublishLoadBalancer
 }
 
 // DefaultVolumeSize is a remote named volume's size when none is given.
@@ -241,6 +272,14 @@ func (f *File) normalizeTargets() error {
 				return fmt.Errorf("target %q: volumeSize %q is not a quantity such as 1Gi", name, t.VolumeSize)
 			}
 			t.Registry = strings.TrimSuffix(t.Registry, "/")
+			if err := checkPublish(name, t.Publish); err != nil {
+				return err
+			}
+		} else if t.Publish != nil {
+			return fmt.Errorf(
+				"target %q: publish: is for context: targets; a kind cluster's ports are always on this machine",
+				name,
+			)
 		}
 		if t.Kind != nil {
 			k, err := normalizeKind(name, *t.Kind)
@@ -250,6 +289,32 @@ func (f *File) normalizeTargets() error {
 			t.Kind = &k
 		}
 		f.Targets[name] = t
+	}
+	return nil
+}
+
+// checkPublish validates a context target's publish: block.
+func checkPublish(target string, p *Publish) error {
+	if p == nil {
+		return nil
+	}
+	switch p.Type {
+	case "", PublishForward:
+		if p.Name != "" || p.LoadBalancerClass != "" || len(p.Annotations) > 0 {
+			return fmt.Errorf(
+				"target %q: publish: name, loadBalancerClass and annotations need type: %s",
+				target,
+				PublishLoadBalancer,
+			)
+		}
+	case PublishLoadBalancer:
+		if p.Name != "" {
+			if errs := validation.IsDNS1035Label(p.Name); len(errs) > 0 {
+				return fmt.Errorf("target %q: publish.name %q: %s", target, p.Name, strings.Join(errs, "; "))
+			}
+		}
+	default:
+		return fmt.Errorf("target %q: publish.type %q: want %s or %s", target, p.Type, PublishForward, PublishLoadBalancer)
 	}
 	return nil
 }

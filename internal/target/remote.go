@@ -12,9 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -46,8 +48,10 @@ type Remote struct {
 	volumeSize   string
 	storageClass string
 	dir          string
-	arch         string // the nodes' architecture, once Platform has run
-	mixed        bool   // nodes of more than one architecture
+	// lb, when set, publishes ports through a LoadBalancer Service.
+	lb    *render.LoadBalancer
+	arch  string // the nodes' architecture, once Platform has run
+	mixed bool   // nodes of more than one architecture
 }
 
 // NewRemote returns the target for a context: entry.
@@ -64,7 +68,16 @@ func NewRemote(project string, t config.Target) (*Remote, error) {
 	if size == "" {
 		size = config.DefaultVolumeSize
 	}
+	var lb *render.LoadBalancer
+	if t.LoadBalanced() {
+		name := t.Publish.Name
+		if name == "" {
+			name = compose.DNSName(project) + "-published"
+		}
+		lb = &render.LoadBalancer{Name: name, Class: t.Publish.LoadBalancerClass, Annotations: t.Publish.Annotations}
+	}
 	return &Remote{
+		lb:           lb,
 		project:      project,
 		kubeContext:  t.Context,
 		kubeconfig:   t.Kubeconfig,
@@ -184,6 +197,7 @@ func (r *Remote) RenderOptions(o *render.Options) {
 	o.ClaimSize = r.volumeSize
 	o.StorageClass = r.storageClass
 	o.NoNodePorts = true
+	o.LoadBalancer = r.lb
 	o.ImageRef = func(image string, built bool) string {
 		if !built {
 			return image
@@ -308,6 +322,11 @@ func (r *Remote) writePushed(m map[string]bool) error {
 // Publish implements Target: the background forwarder (package forward),
 // replaced only when the set of ports changes.
 func (r *Remote) Publish(ctx context.Context, ports []Port) error {
+	if r.lb != nil {
+		// The LoadBalancer Service is one of the project's objects, applied
+		// with the rest; a forwarder from an earlier forward setup goes.
+		return forward.Stop(ctx, r.dir)
+	}
 	spec := forward.Spec{Kubeconfig: r.kubeconfig, Context: r.kubeContext, Namespace: r.namespace}
 	for _, p := range ports {
 		if p.Protocol != "tcp" {
@@ -340,6 +359,9 @@ func (r *Remote) Publish(ctx context.Context, ports []Port) error {
 
 // Bindings implements Target.
 func (r *Remote) Bindings(ctx context.Context) ([]Binding, error) {
+	if r.lb != nil {
+		return r.lbBindings(ctx)
+	}
 	rec, ok := forward.Running(ctx, r.dir)
 	if !ok {
 		return nil, nil
@@ -372,4 +394,61 @@ func (r *Remote) Down(ctx context.Context, w io.Writer, req DownRequest) error {
 		}
 	}
 	return nil
+}
+
+// lbBindings reads the published ports back from the LoadBalancer Service:
+// its address once the controller has provisioned one, and which service
+// each port belongs to from the Service's own annotation.
+func (r *Remote) lbBindings(ctx context.Context) ([]Binding, error) {
+	cfg, err := forward.RestConfig(r.kubeconfig, r.kubeContext)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	svc, err := cs.CoreV1().Services(r.namespace).Get(ctx, r.lb.Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	host := "<pending>"
+	if ing := svc.Status.LoadBalancer.Ingress; len(ing) > 0 {
+		host = ing[0].Hostname
+		if host == "" {
+			host = ing[0].IP
+		}
+	}
+	owners := render.ParsePortsAnnotation(svc.Annotations[render.AnnotationPorts])
+	out := make([]Binding, 0, len(svc.Spec.Ports))
+	for _, p := range svc.Spec.Ports {
+		service, target, proto, ok := parseOwner(owners[p.Name])
+		if !ok {
+			continue
+		}
+		out = append(out, Binding{
+			Service: service, Target: target, Protocol: proto, HostIP: host, HostPort: fmt.Sprint(p.Port),
+		})
+	}
+	return out, nil
+}
+
+// parseOwner reads "service:target/proto".
+func parseOwner(v string) (service string, target uint32, proto string, ok bool) {
+	service, rest, found := strings.Cut(v, ":")
+	if !found {
+		return "", 0, "", false
+	}
+	port, proto, found := strings.Cut(rest, "/")
+	if !found {
+		return "", 0, "", false
+	}
+	n, err := strconv.ParseUint(port, 10, 32)
+	if err != nil {
+		return "", 0, "", false
+	}
+	return service, uint32(n), proto, true
 }

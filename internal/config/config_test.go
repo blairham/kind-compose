@@ -169,3 +169,26 @@ func TestContextTargetOptions(t *testing.T) {
 		t.Fatalf("err = %v, want a volumeSize error", err)
 	}
 }
+
+func TestPublishValidation(t *testing.T) {
+	cases := map[string]string{
+		"targets: {k: {kind: {}, publish: {type: loadBalancer}}}":                  "is for context: targets",
+		"targets: {r: {context: c, publish: {type: nodePort}}}":                    "publish.type",
+		"targets: {r: {context: c, publish: {name: game}}}":                        "need type: loadBalancer",
+		"targets: {r: {context: c, publish: {type: loadBalancer, name: Game_LB}}}": "publish.name",
+		"targets: {r: {context: c, publish: {type: loadBalancer, name: game}}}":    "",
+		"targets: {r: {context: c, publish: {type: forward}}}":                     "",
+	}
+	for yml, want := range cases {
+		dir := t.TempDir()
+		write(t, dir, "compose.yaml", "services: {web: {image: nginx}}\n")
+		write(t, dir, "kind-compose.yml", "compose: compose.yaml\n"+yml+"\n")
+		_, err := config.Load("", dir)
+		switch {
+		case want == "" && err != nil:
+			t.Errorf("%s: %v", yml, err)
+		case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+			t.Errorf("%s: got %v, want an error containing %q", yml, err, want)
+		}
+	}
+}
