@@ -86,8 +86,12 @@ homebrew_bottles:
     # A prerelease does not move the formula.
     skip_upload: auto
     # kcompose is the short alias; the help names whichever was typed.
-    extra_install: |
-      bin.install_symlink "kind-compose" => "kcompose"
+    # bottles.files puts it in the bottle and the source build alike;
+    # extra_install would run only when building from source.
+    bottles:
+      files:
+        - dst: bin/kcompose
+          link: kind-compose
     test: |
       system "#{bin}/kind-compose", "version"
       system "#{bin}/kcompose", "version"
