@@ -826,9 +826,58 @@ func (k *Kind) Down(ctx context.Context, w io.Writer, req DownRequest) error {
 		return err
 	}
 	if k.shared {
+		if err := k.removeNodeImages(ctx, w, node, req.Images); err != nil {
+			return err
+		}
 		return k.downShared(ctx, w, node, req)
 	}
 	return k.downOwned(ctx, w, node, req)
+}
+
+// removeNodeImages drops down --rmi's images from a shared cluster's running
+// node, and from the record of what was loaded, so the next up loads them
+// again. It removes each image's own tag, never an image ID: two projects
+// that built the same content share an ID, and removing it would take the
+// other project's image from under its running pods. An owned cluster needs
+// none of this: it is stopped or deleted with its images.
+func (k *Kind) removeNodeImages(ctx context.Context, w io.Writer, node *docker.Container, images []string) error {
+	if len(images) == 0 || node == nil || node.State != docker.StateRunning {
+		return nil
+	}
+	loaded := k.readLoaded()
+	for _, image := range images {
+		output.Progress(w, "Removing image %s from %s", image, k.Describe())
+		out, err := docker.Output(ctx, "exec", k.node(), "ctr", "--namespace", "k8s.io", "images", "rm", nodeImageRef(image))
+		if err != nil && !strings.Contains(err.Error()+string(out), "not found") {
+			return fmt.Errorf("removing image %s from %s: %w", image, k.Describe(), err)
+		}
+		delete(loaded, image)
+	}
+	if _, err := os.Stat(k.dir); err != nil {
+		return nil //nolint:nilerr // no state dir: nothing recorded to drop
+	}
+	return k.writeLoaded(loaded)
+}
+
+// nodeImageRef is how containerd on a node names an image docker calls
+// image: a fully qualified reference with a tag.
+func nodeImageRef(image string) string {
+	ref := image
+	if i := strings.Index(ref, "@"); i < 0 {
+		last := ref[strings.LastIndex(ref, "/")+1:]
+		if !strings.Contains(last, ":") {
+			ref += ":latest"
+		}
+	}
+	first, _, hasSlash := strings.Cut(ref, "/")
+	switch {
+	case !hasSlash:
+		return "docker.io/library/" + ref
+	case strings.ContainsAny(first, ".:") || first == "localhost":
+		return ref
+	default:
+		return "docker.io/" + ref
+	}
 }
 
 // planDown is Down's dry run: what would be stopped, deleted or removed.
