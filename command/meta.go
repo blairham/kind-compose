@@ -48,7 +48,7 @@ type GeneralOptions struct {
 var dryRunCommands = map[string]bool{
 	cmdUp: true, cmdDown: true, cmdStart: true, cmdStop: true, cmdKill: true,
 	cmdPs: true, cmdLogs: true, cmdPort: true, cmdConfig: true, cmdConvert: true,
-	cmdImages: true, cmdLs: true, cmdKubeconfig: true, cmdVersion: true,
+	cmdImages: true, cmdLs: true, cmdKubeconfig: true, cmdDescribe: true, cmdVersion: true,
 }
 
 // generalOptionsUsage is the help block for the general options.

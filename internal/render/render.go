@@ -384,8 +384,14 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 
 // Labels selecting the pods of a service.
 func (r *renderer) selector(service string) map[string]string {
+	return Selector(r.p.Name, service)
+}
+
+// Selector is the labels every pod of a project's service carries, one-off
+// containers (run) included.
+func Selector(project, service string) map[string]string {
 	return map[string]string{
-		LabelProject: compose.DNSName(r.p.Name),
+		LabelProject: compose.DNSName(project),
 		LabelService: compose.DNSName(service),
 	}
 }
