@@ -96,6 +96,23 @@ judge exactly what `up` would apply. Problems are collected and reported togethe
 | `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
 | `depends_on:` conditions | `up` starts each service once its dependencies meet them |
 
+### Restarts and lost pods
+
+| `restart:` (or `deploy.restart_policy.condition`) | pod `restartPolicy` | a killed container |
+| --- | --- | --- |
+| unset or `"no"` (compose's default) | `Never` | stays dead |
+| `on-failure[:N]` (`on-failure`) | `OnFailure` | restarts after a non-zero exit, which includes a SIGKILL |
+| `always`, `unless-stopped` (`any`) | `Always` | restarts |
+
+A container killed by a chaos tool, the OOM killer or a crash comes back only under `on-failure` or
+`always`/`unless-stopped`. A service whose recovery you test needs one of those; the default leaves it down.
+
+On a **kind** target every service runs as bare pods with no controller behind them. A pod deleted
+by anything other than kind-compose (`kubectl delete`, a chaos tool, a lost node) is not recreated
+until the next `kind-compose up`. There is nothing for `kubectl scale` or `kubectl rollout` to act
+on, so tools that scale a workload or stop it gracefully through its controller need a remote
+(`context:`) target, where `always`/`unless-stopped` services run under a StatefulSet.
+
 `kind-compose convert` prints the objects without touching a cluster. Compose features with no
 Kubernetes equivalent (`ulimits`, `devices`, ...) are reported as warnings, never silently dropped.
 
