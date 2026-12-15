@@ -52,6 +52,10 @@ type DownRequest struct {
 	// VolumeNames are the project's own named volumes (resolved names,
 	// external ones excluded), removed when Volumes is set.
 	VolumeNames []string
+	// Images are the images `down --rmi` removes. A kind cluster that stays
+	// up (a shared one) drops them from its node too, or every project that
+	// builds would leave a copy there forever.
+	Images []string
 	// Volumes removes named volumes as well (`down -v`).
 	Volumes bool
 	// DryRun reports what Down would do without doing it.

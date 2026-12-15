@@ -156,24 +156,34 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 			return err
 		}
 	}
-	if err := e.Target.Down(ctx, e.Err, target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames()}); err != nil {
+	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames(), Images: e.rmiImages(o.RemoveImages)}
+	if err := e.Target.Down(ctx, e.Err, req); err != nil {
 		return err
 	}
 	return e.removeImages(ctx, o.RemoveImages)
 }
 
-// removeImages is down's --rmi: "all" the services' images, or "local" only
-// those without an image: name (built here); "" none.
-func (e *Engine) removeImages(ctx context.Context, mode string) error {
+// rmiImages are the images down's --rmi names: "all" the services' images,
+// or "local" only those without an image: name (built here); "" none.
+func (e *Engine) rmiImages(mode string) []string {
 	if mode == "" {
 		return nil
 	}
+	var out []string
 	for _, n := range e.Project.ServiceNames() {
 		s := e.Project.Services[n]
 		if mode == "local" && s.Image != "" {
 			continue
 		}
-		img := render.ImageName(e.Project, &s)
+		out = append(out, render.ImageName(e.Project, &s))
+	}
+	return out
+}
+
+// removeImages is down's --rmi: "all" the services' images, or "local" only
+// those without an image: name (built here); "" none.
+func (e *Engine) removeImages(ctx context.Context, mode string) error {
+	for _, img := range e.rmiImages(mode) {
 		if docker.ImageID(ctx, img) == "" {
 			continue
 		}

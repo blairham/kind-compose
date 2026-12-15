@@ -187,7 +187,9 @@ Down Options:
 
   -rmi=<local|all>
     Remove images used by services: local removes only those built from a
-    build: section without an image: name; all removes every one.
+    build: section without an image: name; all removes every one. On a
+    shared kind cluster they are removed from its node too (by tag, so
+    another project's image of the same content stays).
 
   -remove-orphans
     Remove containers for services no longer in the compose file (down

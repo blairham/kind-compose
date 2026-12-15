@@ -72,7 +72,11 @@ context.
   it is. On a shared cluster each project keeps to its own namespace and its own port proxy
   (`<cluster>-<project>-ports`); `down` never stops it and `down -v` removes only the project's volumes.
   It is never recreated, so when kind-compose creates one it mounts the home directory for every later
-  project's binds, and a bind outside what it mounts is an error naming the path.
+  project's binds, and a bind outside what it mounts is an error naming the path. `down --rmi` removes the
+  project's images from a shared cluster's node as well, each by its own tag (`ctr images rm`), never
+  by image ID: two projects that built the same content share one, and removing it would pull the
+  image from under the other project's pods. It also drops them from `images.json`, so the next `up`
+  loads them again.
 - **Remote (`context:`) targets** reach an existing cluster through an explicit kube context — never the
   current one — and never create, stop or delete it. Built images are pushed to `registry:` under a
   content tag (`<registry>/<name>:kc-<image id>`), so a rebuild is always a new reference; they are built
