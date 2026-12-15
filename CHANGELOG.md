@@ -7,6 +7,18 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.3.0](https://github.com/blairham/kind-compose/compare/v0.2.0...v0.3.0) (2026-12-15)
+
+
+### Added
+
+* describe prints the running project as JSON ([#17](https://github.com/blairham/kind-compose/issues/17)) ([69a3df7](https://github.com/blairham/kind-compose/commit/69a3df7107247d40b5fd463a0404059895134bde))
+
+
+### Fixed
+
+* down --rmi also removes images from a shared kind cluster's node ([#19](https://github.com/blairham/kind-compose/issues/19)) ([9489251](https://github.com/blairham/kind-compose/commit/9489251da80bf5b31e5b2d46048985f2296d0762))
+
 ## [0.2.0](https://github.com/blairham/kind-compose/compare/v0.1.0...v0.2.0) (2026-12-13)
 
 
