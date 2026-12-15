@@ -22,6 +22,7 @@ the container's own status.
 | [`build`](#build) | Build or rebuild services |
 | [`config`](#config) | Parse, resolve and render the compose file in canonical format |
 | [`convert`](#convert) | Print the Kubernetes objects up would apply |
+| [`describe`](#describe) | Print where the running project is and how to find its pods, as JSON |
 | [`images`](#images) | List images used by the services |
 | [`kill`](#kill) | Force stop service containers |
 | [`kubeconfig`](#kubeconfig) | Print the path of the project's kubeconfig (for kubectl, k9s, ...) |
@@ -614,6 +615,63 @@ Usage: kind-compose convert [options]
   ConfigMaps and Secrets for configs and secrets, and one Pod per replica.
   Compose features that have no Kubernetes equivalent are reported as
   warnings on standard error. Needs no cluster.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
+## describe
+
+Print where the running project is and how to find its pods, as JSON.
+
+```text
+Usage: kind-compose describe [options]
+
+  Print the running project as one JSON object, for tools that drive it
+  through Kubernetes rather than through kind-compose: the kubeconfig, the
+  context, the namespace and the target's type (kind for a kind cluster
+  kind-compose manages, context for an existing cluster), and for each
+  service the labels that select its pods, its container's name and ports,
+  the ports published on this machine, and the StatefulSet that runs it
+  when one does.
+
+  matchLabels also selects the service's one-off containers (run);
+  labelSelector, in kubectl's -l syntax, leaves them out.
+
+  The project must be running: run kind-compose up first.
 
 General Options:
 

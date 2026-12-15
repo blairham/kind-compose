@@ -76,6 +76,7 @@ const (
 	cmdImages     = "images"
 	cmdLs         = "ls"
 	cmdKubeconfig = "kubeconfig"
+	cmdDescribe   = "describe"
 	cmdVersion    = "version"
 )
 
@@ -103,6 +104,7 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 		cmdImages:     func() (cli.Command, error) { return &ImagesCommand{Meta: m()}, nil },
 		cmdLs:         func() (cli.Command, error) { return &LsCommand{Meta: m()}, nil },
 		cmdKubeconfig: func() (cli.Command, error) { return &KubeconfigCommand{Meta: m()}, nil },
+		cmdDescribe:   func() (cli.Command, error) { return &DescribeCommand{Meta: m()}, nil },
 		cmdVersion:    func() (cli.Command, error) { return &VersionCommand{Meta: m()}, nil },
 
 		forward.DaemonCommand: func() (cli.Command, error) { return &ForwardDaemonCommand{Meta: m()}, nil },

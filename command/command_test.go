@@ -264,6 +264,16 @@ func TestCommandsWithoutACluster(t *testing.T) {
 		}
 	})
 
+	t.Run("describe needs the project running", func(t *testing.T) {
+		// Without a container runtime the kind target cannot even look; with
+		// one and no cluster it says the project is not running. Either way
+		// nothing reaches stdout, where a caller would parse it.
+		r := run(t, "-project-directory", dir, "describe")
+		if r.code != 1 || r.err == "" || r.out != "" {
+			t.Fatalf("describe without a cluster: %d %q %q", r.code, r.out, r.err)
+		}
+	})
+
 	t.Run("an unknown target is an error", func(t *testing.T) {
 		r := run(t, "-project-directory", dir, "-target", "prod", "convert")
 		if r.code == 0 || !strings.Contains(r.err, `no target named "prod"`) {
