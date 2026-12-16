@@ -93,6 +93,10 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 			files = append(files, abs)
 		}
 	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no compose file found in %s (looked for %v); name one with -f",
+			f.Dir, config.ComposeFileNames)
+	}
 	name := o.ProjectName
 	if name == "" {
 		name = f.Name
