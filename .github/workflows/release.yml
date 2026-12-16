@@ -73,9 +73,9 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       snapshot: ${{ inputs.dry-run == true }}
-      # blairham/goreleaser homebrew-bottles-layout-v3: goreleaser/goreleaser#7342's
+      # blairham/goreleaser homebrew-bottles-layout-v4: goreleaser/goreleaser#7342's
       # head plus keg layout, for the formula's kcompose symlink.
-      goreleaser-ref: 9cc743e8e59b1b2917aa17fa32732067b02aa8d6
+      goreleaser-ref: 232fb741a1e52b5ba532d33d2b2e2d6b86ccf568
     secrets:
       # A token with contents:write on blairham/homebrew-tap.
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
