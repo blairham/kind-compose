@@ -89,6 +89,7 @@ homebrew_bottles:
     # bottles.files puts it in the bottle and the source build alike;
     # extra_install would run only when building from source.
     bottles:
+      github_packages: blairham/kind-compose
       files:
         - dst: bin/kcompose
           link: kind-compose
