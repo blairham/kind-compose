@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.3.2](https://github.com/blairham/kind-compose/compare/v0.3.1...v0.3.2) (2026-12-16)
+
+
+### Fixed
+
+* -f works from a directory without a compose file ([#25](https://github.com/blairham/kind-compose/issues/25)) ([c17a5ea](https://github.com/blairham/kind-compose/commit/c17a5ea25d5d195e336c1ceb57e4ed3f34cd96b8))
+
 ## [0.3.1](https://github.com/blairham/kind-compose/compare/v0.3.0...v0.3.1) (2026-12-15)
 
 
