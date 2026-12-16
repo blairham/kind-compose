@@ -230,7 +230,8 @@ func (f *File) normalize() error {
 }
 
 // composeFiles defaults the compose list to docker compose's lookup and makes
-// every entry absolute.
+// every entry absolute. Finding none is not an error here: -f may name the
+// files, as with docker compose; the engine refuses a run that has none.
 func (f *File) composeFiles() error {
 	if len(f.Compose) == 0 {
 		for _, name := range ComposeFileNames {
@@ -239,9 +240,6 @@ func (f *File) composeFiles() error {
 				break
 			}
 		}
-	}
-	if len(f.Compose) == 0 {
-		return fmt.Errorf("no compose file found in %s (looked for %v)", f.Dir, ComposeFileNames)
 	}
 	for i, c := range f.Compose {
 		if !filepath.IsAbs(c) {

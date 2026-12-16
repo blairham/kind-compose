@@ -274,6 +274,20 @@ func TestCommandsWithoutACluster(t *testing.T) {
 		}
 	})
 
+	// docker compose takes -f from any directory; so must we, even where the
+	// directory has no compose file of its own.
+	t.Run("-f needs no compose file in the directory", func(t *testing.T) {
+		empty := t.TempDir()
+		r := run(t, "-project-directory", empty, "-f", compose, "config", "-services")
+		if r.code != 0 || strings.TrimSpace(r.out) != "web" {
+			t.Fatalf("-f %s from an empty directory: %d %q %q", compose, r.code, r.out, r.err)
+		}
+		r = run(t, "-project-directory", empty, "config", "-services")
+		if r.code == 0 || !strings.Contains(r.err, "no compose file found in "+empty) {
+			t.Fatalf("no -f and no compose file: %d %q %q", r.code, r.out, r.err)
+		}
+	})
+
 	t.Run("an unknown target is an error", func(t *testing.T) {
 		r := run(t, "-project-directory", dir, "-target", "prod", "convert")
 		if r.code == 0 || !strings.Contains(r.err, `no target named "prod"`) {
