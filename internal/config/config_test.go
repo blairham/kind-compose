@@ -131,6 +131,12 @@ func TestKindTargetOptions(t *testing.T) {
 		},
 		{body: "targets: {local: {kind: {shared: true}}}", err: "needs a name"},
 		{body: "targets: {local: {kind: {create: always}}}", err: `not "always"`},
+		{
+			body:   "targets: {local: {kind: {name: k8s, shared: true, isolation: vcluster}}}",
+			create: config.CreateIfMissing, shared: true,
+		},
+		{body: "targets: {local: {kind: {isolation: vcluster}}}", err: "needs a shared cluster"},
+		{body: "targets: {local: {kind: {name: k8s, shared: true, isolation: vm}}}", err: `not "vm"`},
 	}
 	for _, c := range cases {
 		write(t, dir, "kind-compose.yml", c.body)

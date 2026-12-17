@@ -77,6 +77,22 @@ context.
   by image ID: two projects that built the same content share one, and removing it would pull the
   image from under the other project's pods. It also drops them from `images.json`, so the next `up`
   loads them again.
+- **`isolation: vcluster` on a shared kind cluster** runs the project in its own vcluster (OSS, pinned
+  `VClusterVersion`, Helm's Go SDK with its cache in the state dir) in the project's host namespace.
+  `VCluster` wraps `Kind`: everything on the node (images, volumes, binds, the port proxy) is the kind
+  target's, because synced pods run there and a NodePort Service inside the vcluster gets the host's
+  node port; only the API is the vcluster's. That API is reached through a second proxy container
+  (`<cluster>-<project>-vc`) to the vcluster Service's https node port, not a port-forward, which drops.
+  Its kubeconfig (`vcluster.kubeconfig` in the state dir) comes from the `vc-vc` secret, re-pointed at
+  that proxy, context `vcluster-<project>`. Values: network policy on, with ingress from the kind
+  network's subnets (published ports arrive from the node's address) and egress to
+  `monitoring`/`app=prometheus`:9090; resource quota with `services.nodeports: 32` (the vcluster's own
+  Service takes two, and the default is none) and a LimitRange; the metrics-server integration only
+  when the host serves `metrics.k8s.io`. A matching release is left alone, so a second `up` is fast.
+  `down -v` uninstalls without waiting (Helm's watcher was seen to wait on deletes that had finished),
+  then deletes the host namespace only if kind-compose labeled it. A pod the host refuses stays Pending
+  with only a `SyncError` warning inside the vcluster, so `up --wait`'s timeout quotes each stuck pod's
+  waiting reason or latest warning (`internal/engine/stuck.go`). `context:` targets cannot use it yet.
 - **Remote (`context:`) targets** reach an existing cluster through an explicit kube context — never the
   current one — and never create, stop or delete it. Built images are pushed to `registry:` under a
   content tag (`<registry>/<name>:kc-<image id>`), so a rebuild is always a new reference; they are built

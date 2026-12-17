@@ -45,7 +45,18 @@ targets:
       name: k8s          # kind context kind-k8s
       shared: true
       # create: never    # fail instead of creating it (or: up -create-cluster=never)
+      # isolation: vcluster
 ```
+
+On a shared cluster each project gets its own namespace. With `isolation: vcluster` it gets its own
+virtual cluster ([vcluster](https://www.vcluster.com), OSS, pinned) in that namespace instead: its own
+CRDs, cluster-scoped objects and operators (two projects can each install Chaos Mesh), with network
+policy keeping other projects' pods out of it. `up` installs it (about 45s the first time, and about
+300 MiB while it runs), and `kubectl`, `describe` and every command after that talk to the vcluster.
+Images, named volumes, bind mounts and published ports work as on any shared cluster. `down` keeps the
+vcluster; `down -v` removes it with the namespace. A pod the host cluster refuses (over the vcluster's
+quota, or against a pod security level) is reported by `up --wait` with the host's reason.
+
 Any existing cluster — EKS, GKE, a colleague's kind — is a `context:` target. kind-compose uses the
 context you name, never your current one, and never creates or deletes the cluster:
 
