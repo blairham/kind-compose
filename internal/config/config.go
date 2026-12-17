@@ -112,7 +112,17 @@ type KindTarget struct {
 	// kind-k8s. kind-compose may create it but never stops or deletes it;
 	// each project keeps to its own namespace. Requires Name.
 	Shared bool `json:"shared,omitempty"`
+	// Isolation is how a project on a shared cluster is kept apart from the
+	// cluster's other users: IsolationNamespace (the default), or
+	// IsolationVCluster, its own virtual cluster in that namespace.
+	Isolation string `json:"isolation,omitempty"`
 }
+
+// Isolation values.
+const (
+	IsolationNamespace = "namespace"
+	IsolationVCluster  = "vcluster"
+)
 
 // Values of KindTarget.Create.
 const (
@@ -321,6 +331,17 @@ func checkPublish(target string, p *Publish) error {
 func normalizeKind(target string, k KindTarget) (KindTarget, error) {
 	if k.Shared && k.Name == "" {
 		return k, fmt.Errorf("target %q: a shared kind cluster needs a name (e.g. name: k8s)", target)
+	}
+	switch k.Isolation {
+	case "", IsolationNamespace:
+	case IsolationVCluster:
+		if !k.Shared {
+			return k, fmt.Errorf("target %q: isolation: %s needs a shared cluster (shared: true): "+
+				"a project's own cluster is isolated already", target, IsolationVCluster)
+		}
+	default:
+		return k, fmt.Errorf("target %q: isolation must be %s or %s, not %q",
+			target, IsolationNamespace, IsolationVCluster, k.Isolation)
 	}
 	if k.Create == "" {
 		k.Create = CreateIfMissing

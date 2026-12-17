@@ -125,7 +125,11 @@ type Target interface {
 // New returns the target for a kind-compose.yml target entry.
 func New(project string, t config.Target) (Target, error) {
 	if t.Kind != nil {
-		return NewKind(project, t.Kind)
+		k, err := NewKind(project, t.Kind)
+		if err != nil || t.Kind.Isolation != config.IsolationVCluster {
+			return k, err
+		}
+		return NewVCluster(k)
 	}
 	return NewRemote(project, t)
 }

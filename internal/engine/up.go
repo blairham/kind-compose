@@ -588,7 +588,7 @@ func (e *Engine) waitAll(
 		}
 		if err := e.waitCondition(ctx, cs, s, cond); err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
-				return fmt.Errorf("timed out waiting for %s", s.Name)
+				return fmt.Errorf("timed out waiting for %s%s", s.Name, e.stuckReasons(context.WithoutCancel(ctx), cs, s.Name))
 			}
 			return err
 		}
