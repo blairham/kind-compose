@@ -7,6 +7,14 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.4.0](https://github.com/blairham/kind-compose/compare/v0.3.2...v0.4.0) (2026-12-17)
+
+
+### Added
+
+* isolation: vcluster runs a project in its own virtual cluster ([#31](https://github.com/blairham/kind-compose/issues/31)) ([8ce2628](https://github.com/blairham/kind-compose/commit/8ce262869fef314e02182d040877afc61d126ccd)), closes [#30](https://github.com/blairham/kind-compose/issues/30)
+* **release:** host the homebrew bottles on GitHub Packages ([#28](https://github.com/blairham/kind-compose/issues/28)) ([fad1a02](https://github.com/blairham/kind-compose/commit/fad1a02c042186b716d314d11f91c75ba2e24598))
+
 ## [0.3.2](https://github.com/blairham/kind-compose/compare/v0.3.1...v0.3.2) (2026-12-16)
 
 
