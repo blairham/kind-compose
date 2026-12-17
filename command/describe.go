@@ -27,6 +27,10 @@ Usage: kind-compose describe [options]
   the ports published on this machine, and the StatefulSet that runs it
   when one does.
 
+  Under isolation: vcluster the kubeconfig and context are the vcluster's,
+  and host names the real cluster under it: its kubeconfig, its context and
+  the namespace that holds the vcluster.
+
   matchLabels also selects the service's one-off containers (run);
   labelSelector, in kubectl's -l syntax, leaves them out.
 
