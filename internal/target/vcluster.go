@@ -190,9 +190,11 @@ func (v *VCluster) connectVCluster(ctx context.Context, host *Cluster, waitReady
 	if err != nil {
 		return nil, err
 	}
+	hostRef := *host
+	hostRef.Namespace = v.hostNamespace()
 	c := &Cluster{
 		Config: cfg, Namespace: compose.DNSName(v.project),
-		Kubeconfig: v.vcKubeconfig(), Context: v.vcContext(),
+		Kubeconfig: v.vcKubeconfig(), Context: v.vcContext(), Host: &hostRef,
 	}
 	if waitReady {
 		if err = waitVClusterReady(ctx, c); err != nil {

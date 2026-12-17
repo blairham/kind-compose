@@ -141,3 +141,23 @@ func TestDescribeTargetType(t *testing.T) {
 		}
 	}
 }
+
+// A project in a vcluster names the real cluster under it, so a tool can put
+// what must run once per real cluster (a Prometheus reading the kubelets)
+// there; a project without isolation names none.
+func TestDescribeNamesTheHostUnderAVCluster(t *testing.T) {
+	d, out := describeFixture(t, "services:\n  web: {image: nginx}\n", false, nil)
+	if d.Host != nil {
+		t.Errorf("host %+v without isolation", d.Host)
+	}
+	c := &target.Cluster{
+		Kubeconfig: "/state/demo/vcluster.kubeconfig", Context: "vcluster-demo", Namespace: "demo",
+		Host: &target.Cluster{Kubeconfig: "/state/demo/kubeconfig", Context: "kind-k8s", Namespace: "demo"},
+	}
+	d = describe("demo", "local", targetTypeKind, "vcluster demo on kind cluster k8s", c, out, nil)
+	if d.Context != "vcluster-demo" || d.Host == nil || *d.Host != (HostDescription{
+		Kubeconfig: "/state/demo/kubeconfig", Context: "kind-k8s", Namespace: "demo",
+	}) {
+		t.Errorf("describe context %q, host %+v", d.Context, d.Host)
+	}
+}

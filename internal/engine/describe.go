@@ -21,12 +21,25 @@ type Description struct {
 	Target  string `json:"target"`
 	// TargetType is "kind" for a kind cluster kind-compose manages, or
 	// "context" for an existing cluster reached through a kube context.
-	TargetType string               `json:"targetType"`
-	Cluster    string               `json:"cluster"`
-	Kubeconfig string               `json:"kubeconfig"`
-	Context    string               `json:"context"`
-	Namespace  string               `json:"namespace"`
-	Services   []ServiceDescription `json:"services"`
+	TargetType string `json:"targetType"`
+	Cluster    string `json:"cluster"`
+	Kubeconfig string `json:"kubeconfig"`
+	Context    string `json:"context"`
+	Namespace  string `json:"namespace"`
+	// Host is set when the project runs in a virtual cluster
+	// (isolation: vcluster): the cluster that runs it, and the namespace
+	// that holds it there. Kubeconfig and Context above are the virtual
+	// cluster's. What must run once per real cluster, or read the real
+	// nodes (a Prometheus scraping the kubelets), belongs on Host.
+	Host     *HostDescription     `json:"host,omitempty"`
+	Services []ServiceDescription `json:"services"`
+}
+
+// HostDescription is the real cluster under a virtual one.
+type HostDescription struct {
+	Kubeconfig string `json:"kubeconfig"`
+	Context    string `json:"context"`
+	Namespace  string `json:"namespace"`
 }
 
 // ServiceDescription is one service of a Description.
@@ -118,6 +131,9 @@ func describe(
 		Context:    c.Context,
 		Namespace:  c.Namespace,
 		Services:   make([]ServiceDescription, 0, len(out.Services)),
+	}
+	if h := c.Host; h != nil {
+		d.Host = &HostDescription{Kubeconfig: h.Kubeconfig, Context: h.Context, Namespace: h.Namespace}
 	}
 	for _, s := range out.Services {
 		labels := render.Selector(project, s.Name)
