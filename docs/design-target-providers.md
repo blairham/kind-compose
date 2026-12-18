@@ -111,12 +111,44 @@ message ConfigureResponse {
   repeated string handles = 1;    // "kind", "remote": which handles this file can produce
   bool vcluster_install = 2;      // can Install into a vcluster
   repeated string warnings = 3;
+  string output_prefix = 4;       // e.g. "KIND_AWS_"; every output name starts with it
+  map<string, string> outputs = 5;
 }
 ```
 
 `kind-compose config`, `--dry-run` and every `up` call it first. A target whose combination the
 provider cannot do (`isolation: vcluster` without `vcluster_install`, say) is refused here, before
 anything is created.
+
+#### Outputs
+
+The values a project's compose files may interpolate: endpoints, ports, bucket names.
+
+```yaml
+# docker-compose.yml
+services:
+  api:
+    environment:
+      DATABASE_HOST: ${KIND_AWS_RDS_ORDERS_ENDPOINT}
+      KAFKA_BOOTSTRAP: ${KIND_AWS_MSK_EVENTS_BOOTSTRAP}
+```
+
+- **They come from `Configure`, not `Describe`**, so they are computed from the provider's file
+  alone. `kind-compose config` and `--dry-run` resolve them with no cluster, and a project's model
+  never depends on what a cluster happened to report. A provider that can only learn a value from a
+  running cluster does not offer it as an output; that value belongs in `Describe`.
+- **Lowest precedence.** kind-compose adds outputs to the environment compose interpolation reads,
+  below `.env` and the shell. A user can always override one, as with any compose variable.
+- **One prefix per provider.** `output_prefix` is uppercase and ends in `_`. An output name outside it
+  is a provider error. A `${...}` that starts with the prefix but names no output is an error too,
+  naming the closest output, so a typo fails at `config` instead of as an empty string at run time.
+  Compose itself would substitute an empty string.
+- **Values, never credentials.** A password is never an output, for the same reason it is never in
+  `Describe`: compose prints the interpolated model (`kind-compose config`). Credentials stay
+  `SecretRef`s (see *Open questions*).
+- **Checked against reality.** After `Install`, kind-compose compares each output with what `Describe`
+  reports for the same endpoint. A difference is a provider bug, and `up` reports it as an error
+  rather than running services against the wrong address.
 
 ### Ensure
 
@@ -239,7 +271,7 @@ recorded, because another project may have joined since.
 | `down` | Nothing on the provider. The project's objects go as today; the cluster and its services stay |
 | `down -v` | The project's objects and volumes; `Uninstall`; then `Delete` if the cluster is `OWNED` |
 | `describe` | `Describe` |
-| `config` | `Configure` |
+| `config` | `Configure`; the printed model has the outputs interpolated |
 | `--dry-run` | `dry_run` on every call. With no cluster, `Ensure` returns `NotFound` and the plan is rendered only, as for a kind cluster that does not exist yet |
 | `ps`, `logs`, `exec`, `run`, ... | Nothing: they read the recorded handle and connect |
 
@@ -281,6 +313,11 @@ What kind-aws needs, tracked in blairham/kind-aws#87:
 - **Mount the home directory** on clusters it creates, and report it in `mounts`, so a project's binds
   work as on a shared kind cluster. Today kind-aws mounts nothing, so every bind would be refused.
 - **Record the in-cluster state** above.
+- **Declare outputs** under `KIND_AWS_`: `RDS_<ID>_ENDPOINT` and `_PORT`,
+  `ELASTICACHE_<ID>_PRIMARY_ENDPOINT` and `_READER_ENDPOINT`, `MSK_<NAME>_BOOTSTRAP`,
+  `S3_ENDPOINT` and `S3_<BUCKET>_NAME`. `<ID>` is the resource's identifier, uppercased, with `-`
+  turned into `_`. All of them qualify because kind-aws's file states the endpoint names, and kind-aws
+  never derives AWS's generated parts.
 
 What goes away: kind-compose-provider's `internal/kindaws`, which runs the kind-aws CLI itself. A
 scenario that wants AWS stand-ins names a kind-aws target in its `kind-compose.yml`. k3s-provider
@@ -290,7 +327,9 @@ reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its 
 
 - **The contract, without a cluster:** a fake provider in kind-compose's tests that records calls, so
   each command's sequence above is a table test, including `down -v` on `OWNED` and `SHARED` handles
-  and a recorded digest that differs from the lock.
+  and a recorded digest that differs from the lock. Outputs too: `config` resolves them with no cluster,
+  `.env` and the shell override them, a misspelled prefixed name fails, and an output that `Describe`
+  contradicts fails `up`.
 - **kind-aws's side:** its existing real-cluster checks, run through the plugin instead of the CLI.
   Also two projects on one cluster, where the first project's `down -v` uninstalls its own instance,
   leaves the other's, and is refused `Delete`.
@@ -311,8 +350,8 @@ reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its 
   the services need in order to come back.
 - **Pod Identity under a vcluster** (kind-aws#50): a vcluster's pods do not get credentials from the
   host's agent today, so a project that needs associations cannot use `isolation: vcluster` yet.
-- **Endpoints in compose.** Whether a project's services can interpolate `Describe` values. Today the
-  stand-ins answer at the real AWS names, so apps need none.
+- **Credentials in compose.** Outputs carry no secrets. Whether a provider's `SecretRef`s should
+  become compose `secrets:` with `external: true`, which kind-compose already mounts whole, is open.
 - **More than one provider per target.** One for now. A second would need an order between their
   `Install`s and a rule for who owns the cluster.
 - **Other local clusters** (k3d, minikube) as a third handle kind.
