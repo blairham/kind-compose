@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -78,12 +79,13 @@ const (
 	cmdKubeconfig = "kubeconfig"
 	cmdDescribe   = "describe"
 	cmdVersion    = "version"
+	cmdPluginExec = "plugin exec"
 )
 
 // Commands returns every command by name.
 func Commands(meta Meta) map[string]cli.CommandFactory {
 	m := func() Meta { return meta }
-	return map[string]cli.CommandFactory{
+	cmds := map[string]cli.CommandFactory{
 		cmdUp:         func() (cli.Command, error) { return &UpCommand{Meta: m()}, nil },
 		cmdDown:       func() (cli.Command, error) { return &DownCommand{Meta: m()}, nil },
 		cmdPs:         func() (cli.Command, error) { return &PsCommand{Meta: m()}, nil },
@@ -107,8 +109,17 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 		cmdDescribe:   func() (cli.Command, error) { return &DescribeCommand{Meta: m()}, nil },
 		cmdVersion:    func() (cli.Command, error) { return &VersionCommand{Meta: m()}, nil },
 
+		cmdPluginExec: func() (cli.Command, error) { return &PluginExecCommand{Meta: m()}, nil },
+
 		forward.DaemonCommand: func() (cli.Command, error) { return &ForwardDaemonCommand{Meta: m()}, nil },
 	}
+	// The plugin registry's shared commands: init, update, providers ...,
+	// cache prune, dev ... None shares a name with a compose command.
+	maps.Copy(cmds, registryCommands(meta))
+	for name, synopsis := range groups {
+		cmds[name] = func() (cli.Command, error) { return &groupCommand{name: name, synopsis: synopsis}, nil }
+	}
+	return cmds
 }
 
 // Run runs the command line with the process's streams and returns the exit

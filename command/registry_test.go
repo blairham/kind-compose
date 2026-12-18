@@ -1,0 +1,171 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package command
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/blairham/plugin-registry/address"
+	"github.com/blairham/plugin-registry/artifact"
+	"github.com/blairham/plugin-registry/devconfig"
+	"github.com/blairham/plugin-registry/host"
+	"github.com/blairham/plugin-registry/publish"
+	"github.com/blairham/plugin-registry/signature"
+	"github.com/blairham/plugin-registry/source"
+	"github.com/blairham/plugin-registry/version"
+
+	"github.com/blairham/kind-compose/internal/config"
+)
+
+// fakeProvider is the provider the tests publish: it prints its arguments
+// and exits 3, so plugin exec's output and exit code are both its own.
+const fakeProvider = "#!/bin/sh\necho \"fake-provider $*\"\nexit 3\n"
+
+// registryProject is a project whose kind-compose.yml requires the provider
+// "fake", published dev-signed to a local OCI layout that mirrors
+// ghcr.io/blairham, with this machine's dev file trusting the key. Nothing
+// touches the network or the real home directory.
+type registryProject struct {
+	dir  string // the project: kind-compose.yml, and kind-compose.lock once resolved
+	data string // XDG_DATA_HOME: the plugins land in data/kind-compose/plugins/registry
+}
+
+func newRegistryProject(t *testing.T) registryProject {
+	t.Helper()
+	p := registryProject{dir: t.TempDir(), data: t.TempDir()}
+	layout := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", p.data)
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("CI", "") // CI freezes the lock; these tests write one
+
+	priv, pub, err := signature.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := signature.LoadKeypair(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubPath := filepath.Join(t.TempDir(), "dev-key.pub.pem")
+	if err = os.WriteFile(pubPath, pub, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	devPath, err := devconfig.Path(config.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := devconfig.Load(devPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Trust(config.RegistryNamespace, pubPath); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Save(devPath); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := address.Parse("blairham/kind-compose/provider/fake", address.Defaults{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := source.Open(t.Context(), source.LayoutScheme+layout, a.Repository(), source.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := version.Parse("0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plat := artifact.Platform{OS: host.Platform().OS, Architecture: host.Platform().Architecture}
+	_, err = publish.Publish(t.Context(), publish.Options{
+		Target:   dst,
+		Signer:   signature.KeySigner{Keypair: kp},
+		Address:  a,
+		Version:  v,
+		Protocol: providerProtocol,
+		Binaries: []artifact.Binary{{Platform: plat, Data: []byte(fakeProvider)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := "requires:\n  providers:\n    kind-compose/provider/fake: \"~> 0.1\"\n" +
+		"mirrors:\n  ghcr.io/blairham: " + source.LayoutScheme + layout + "\n"
+	if err = os.WriteFile(filepath.Join(p.dir, "kind-compose.yml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(p.dir)
+	return p
+}
+
+func registryCLI(t *testing.T, want int, args ...string) (string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	if code := RunCustom(args, strings.NewReader(""), &out, &errOut); code != want {
+		t.Fatalf("%v: exit %d, want %d\nstdout: %s\nstderr: %s", args, code, want, out.String(), errOut.String())
+	}
+	return out.String(), errOut.String()
+}
+
+func TestInitPinsTheRequiredProvider(t *testing.T) {
+	p := newRegistryProject(t)
+	initOut, _ := registryCLI(t, 0, "init")
+	if !strings.Contains(initOut, "ghcr.io/blairham/kind-compose/provider/fake") ||
+		!strings.Contains(initOut, "Wrote "+filepath.Join(p.dir, lockFile)) {
+		t.Fatalf("init did not pin the provider beside kind-compose.yml:\n%s", initOut)
+	}
+	lock, err := os.ReadFile(filepath.Join(p.dir, lockFile))
+	if err != nil {
+		t.Fatalf("no lock beside kind-compose.yml: %v", err)
+	}
+	if !strings.Contains(string(lock), "kind-compose/provider/fake") {
+		t.Fatalf("the lock does not name the provider:\n%s", lock)
+	}
+	// It runs from a path that names it, in kind-compose's own plugin directory.
+	out, _ := registryCLI(t, 0, "providers", "path", "kind-compose/provider/fake")
+	want := filepath.Join(p.data, "kind-compose", "plugins", "registry",
+		"blairham", "provider", "fake", "0.1.0", "fake-provider")
+	if strings.TrimSpace(out) != want {
+		t.Fatalf("providers path = %q, want %q", strings.TrimSpace(out), want)
+	}
+}
+
+func TestPluginExecRunsTheLockedProvider(t *testing.T) {
+	newRegistryProject(t)
+	out, _ := registryCLI(t, 3, "plugin", "exec", "fake", "--", "s3", "sync", "-x")
+	if strings.TrimSpace(out) != "fake-provider s3 sync -x" {
+		t.Fatalf("plugin exec ran %q, want the provider with its arguments", out)
+	}
+	// It pinned the provider on first use, as any run does.
+	if _, err := os.Stat(lockFile); err != nil {
+		t.Fatalf("plugin exec wrote no lock: %v", err)
+	}
+}
+
+func TestPluginExecRefusesAnUnrequiredProvider(t *testing.T) {
+	newRegistryProject(t)
+	_, errOut := registryCLI(t, 1, "plugin", "exec", "other")
+	if !strings.Contains(errOut, "kind-compose/provider/other") {
+		t.Fatalf("the refusal does not name the provider: %s", errOut)
+	}
+}
+
+func TestFrozenInitRefusesAnUnlockedProvider(t *testing.T) {
+	newRegistryProject(t)
+	t.Setenv("CI", "true")
+	_, errOut := registryCLI(t, 1, "init")
+	if !strings.Contains(errOut, "kind-compose/provider/fake") {
+		t.Fatalf("a frozen init did not refuse the unpinned provider: %s", errOut)
+	}
+	if _, err := os.Stat(lockFile); err == nil {
+		t.Fatal("a frozen init wrote a lock")
+	}
+}

@@ -36,11 +36,19 @@ const DefaultTarget = "local"
 // File is kind-compose.yml.
 type File struct {
 	Targets map[string]Target `json:"targets,omitempty"`
-	Name    string            `json:"name,omitempty"`
-	Default string            `json:"default,omitempty"`
-	Path    string            `json:"-"`
-	Dir     string            `json:"-"`
-	Compose StringList        `json:"compose,omitempty"`
+	// Mirrors maps "<registry>/<namespace>" to where plugins are read from
+	// instead: another registry, http://host:port, or oci-layout:///dir.
+	Mirrors map[string]string `json:"mirrors,omitempty"`
+	// Requires names the plugins the project needs, pinned in
+	// kind-compose.lock beside this file.
+	Requires Requires `json:"requires,omitempty"`
+	// Trust replaces the default signer policy for plugins.
+	Trust   []Trust    `json:"trust,omitempty"`
+	Name    string     `json:"name,omitempty"`
+	Default string     `json:"default,omitempty"`
+	Path    string     `json:"-"`
+	Dir     string     `json:"-"`
+	Compose StringList `json:"compose,omitempty"`
 }
 
 // Target is one place the project can run. Exactly one of Kind or Context is
@@ -229,6 +237,9 @@ func (f *File) normalize() error {
 		f.Targets = map[string]Target{DefaultTarget: {Kind: &KindTarget{}}}
 	}
 	if err := f.normalizeTargets(); err != nil {
+		return err
+	}
+	if err := f.checkPlugins(); err != nil {
 		return err
 	}
 	if f.Default != "" {
