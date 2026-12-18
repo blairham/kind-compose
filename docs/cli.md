@@ -20,20 +20,36 @@ the container's own status.
 | [`exec`](#exec) | Execute a command in a running container |
 | [`run`](#run) | Run a one-off command on a service |
 | [`build`](#build) | Build or rebuild services |
+| [`cache`](#cache) | Manage kind-compose's downloaded plugins |
+| [`cache prune`](#cache prune) | Remove cached plugins no lock on this machine pins |
 | [`config`](#config) | Parse, resolve and render the compose file in canonical format |
 | [`convert`](#convert) | Print the Kubernetes objects up would apply |
 | [`describe`](#describe) | Print where the running project is and how to find its pods, as JSON |
+| [`dev`](#dev) | Run local builds in place of plugins |
+| [`dev link`](#dev link) | Run a local build in place of a plugin |
+| [`dev list`](#dev list) | List dev overrides and trusted dev keys |
+| [`dev trust`](#dev trust) | Trust a dev signing key for local layouts |
+| [`dev unlink`](#dev unlink) | Stop overriding a plugin |
 | [`images`](#images) | List images used by the services |
+| [`init`](#init) | Pin, verify and fetch every required plugin |
 | [`kill`](#kill) | Force stop service containers |
 | [`kubeconfig`](#kubeconfig) | Print the path of the project's kubeconfig (for kubectl, k9s, ...) |
 | [`ls`](#ls) | List running projects |
+| [`plugin`](#plugin) | Run a plugin's own command line |
+| [`plugin exec`](#plugin exec) | Run a required provider's own command line at its locked version |
 | [`port`](#port) | Print the public port for a port binding |
+| [`providers`](#providers) | Search, list and locate the target providers kind-compose.yml requires |
+| [`providers list`](#providers list) | Show required, locked, cached and overridden plugins |
+| [`providers mirror`](#providers mirror) | Copy everything the lock pins to a directory |
+| [`providers path`](#providers path) | Print the binary a plugin runs from |
+| [`providers search`](#providers search) | Search the plugin index |
 | [`pull`](#pull) | Pull service images |
 | [`push`](#push) | Push service images |
 | [`restart`](#restart) | Restart service containers |
 | [`rm`](#rm) | Remove stopped service containers |
 | [`start`](#start) | Start services |
 | [`stop`](#stop) | Stop services |
+| [`update`](#update) | Move pins to the newest versions their constraints allow |
 | [`version`](#version) | Print the version |
 
 ## up
@@ -543,6 +559,24 @@ Build Options:
     Always attempt to pull a newer version of the base images.
 ```
 
+## cache
+
+Manage kind-compose's downloaded plugins.
+
+```text
+Usage: kind-compose cache <subcommand> [args]
+
+  Manage kind-compose's downloaded plugins.
+```
+
+## cache prune
+
+Remove cached plugins no lock on this machine pins.
+
+```text
+Usage: kind-compose cache prune
+```
+
 ## config
 
 Parse, resolve and render the compose file in canonical format.
@@ -716,6 +750,56 @@ General Options:
     cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
 ```
 
+## dev
+
+Run local builds in place of plugins.
+
+```text
+Usage: kind-compose dev <subcommand> [args]
+
+  Run local builds in place of plugins.
+```
+
+## dev link
+
+Run a local build in place of a plugin.
+
+```text
+Usage: kind-compose dev link <address> <path>
+
+  <path> is a binary, or a Go module directory that is built when its
+  sources change. The lock is never touched; a frozen run (CI) refuses
+  to start with an override set.
+```
+
+## dev list
+
+List dev overrides and trusted dev keys.
+
+```text
+Usage: kind-compose dev list
+```
+
+## dev trust
+
+Trust a dev signing key for local layouts.
+
+```text
+Usage: kind-compose dev trust <namespace> <public-key.pem>
+
+  Trusts signatures made with this key on plugins and indexes read from a
+  local OCI layout, never from a registry. plugin-registry dev keygen
+  makes the key.
+```
+
+## dev unlink
+
+Stop overriding a plugin.
+
+```text
+Usage: kind-compose dev unlink <address>
+```
+
 ## images
 
 List images used by the services.
@@ -761,6 +845,22 @@ General Options:
     RBAC judge them; nothing is built, pushed, created or deleted. Lines
     are marked DRY-RUN MODE, as docker compose marks them. Commands that
     cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
+## init
+
+Pin, verify and fetch every required plugin.
+
+```text
+Usage: kind-compose init [-locked]
+
+  Resolves every required plugin the lock does not pin yet, verifies its
+  signature, fetches it for this machine, and writes the lock. Then names
+  any pinned version that has since been yanked.
+
+  -locked
+    Change nothing: fail if the lock does not already answer every
+    requirement. The default when CI is set.
 ```
 
 ## kill
@@ -911,6 +1011,33 @@ Ls Options:
     Show stopped projects too.
 ```
 
+## plugin
+
+Run a plugin's own command line.
+
+```text
+Usage: kind-compose plugin <subcommand> [args]
+
+  Run a plugin's own command line.
+```
+
+## plugin exec
+
+Run a required provider's own command line at its locked version.
+
+```text
+Usage: kind-compose plugin exec <provider> [--] [args...]
+
+  Runs the provider kind-compose.yml requires (kind-compose/provider/<provider>)
+  at the version kind-compose.lock pins, with args, as its own command line:
+
+    kind-compose plugin exec kind-aws -- s3 sync ./data s3://bucket
+
+  The binary is fetched and verified first when this machine lacks it, and a
+  dev override (kind-compose dev link) runs in its place. The exit code is the
+  plugin's own.
+```
+
 ## port
 
 Print the public port for a port binding.
@@ -963,6 +1090,54 @@ Port Options:
 
   -index=<n>
     Accepted for compatibility: a published port reaches every replica.
+```
+
+## providers
+
+Search, list and locate the target providers kind-compose.yml requires.
+
+```text
+Usage: kind-compose providers <subcommand> [args]
+
+  Search, list and locate the target providers kind-compose.yml requires.
+```
+
+## providers list
+
+Show required, locked, cached and overridden plugins.
+
+```text
+Usage: kind-compose providers list
+```
+
+## providers mirror
+
+Copy everything the lock pins to a directory.
+
+```text
+Usage: kind-compose providers mirror <dir>
+
+  Writes every pinned version, for every platform the lock covers, with
+  its signatures and the plugin index, to an OCI layout at <dir>. Point a
+  mirror at oci-layout://<dir> to resolve from it with no network.
+```
+
+## providers path
+
+Print the binary a plugin runs from.
+
+```text
+Usage: kind-compose providers path <address>
+
+  Installs the pinned version first if the cache lacks it.
+```
+
+## providers search
+
+Search the plugin index.
+
+```text
+Usage: kind-compose providers search [-namespace=<ns>] <text>
 ```
 
 ## pull
@@ -1273,6 +1448,18 @@ Stop Options:
 
   -t, -timeout=<seconds>
     The shutdown grace period, overriding each service's stop_grace_period.
+```
+
+## update
+
+Move pins to the newest versions their constraints allow.
+
+```text
+Usage: kind-compose update [<address>...]
+
+  Moves each pin (or only the named ones) to the newest version its
+  constraint allows, verifies it, and writes the lock. A version whose tag
+  now names different content is refused, not followed.
 ```
 
 ## version

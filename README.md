@@ -88,6 +88,30 @@ a server-side dry run, so the cluster's validation, admission (Pod Security, pol
 judge exactly what `up` would apply. Problems are collected and reported together, with exit status 1.
 `down --dry-run` lists what `down` would stop and remove.
 
+### Plugins
+
+kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry):
+target providers, of which kind-aws will be the first. A project names the ones it needs:
+
+```yaml
+requires:
+  providers:
+    kind-compose/provider/kind-aws: "~> 0.9"
+```
+
+`kind-compose init` resolves each to the newest version the range allows, verifies its signature,
+downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock. Then every
+run uses exactly the pinned build, and in CI (`CI` set) a provider the lock lacks is an error, not a
+download. Downloads live in `~/.local/share/kind-compose/plugins/registry/` (`$XDG_DATA_HOME` moves
+it), each at a path that names it, such as `blairham/provider/kind-aws/0.9.0/kind-aws-provider`.
+
+- `kind-compose update` moves pins to the newest versions their ranges allow.
+- `kind-compose providers list|search|path|mirror` shows, finds, locates and mirrors them.
+- `kind-compose plugin exec kind-aws -- s3 sync ...` runs a provider's own command line at its locked
+  version.
+- `kind-compose dev link <address> <path>` runs a local build instead; `cache prune` removes downloads
+  no lock on this machine pins.
+
 ## How compose maps onto Kubernetes
 
 | compose | Kubernetes |
