@@ -125,8 +125,12 @@ type Target interface {
 	Down(ctx context.Context, w io.Writer, req DownRequest) error
 }
 
-// New returns the target for a kind-compose.yml target entry.
-func New(project string, t config.Target) (Target, error) {
+// New returns the target for a kind-compose.yml target entry. providers
+// resolves a provider: target's plugin; nil refuses provider targets.
+func New(project, name string, t config.Target, providers Providers) (Target, error) {
+	if t.Provider != "" {
+		return NewProvider(project, name, t, providers)
+	}
 	if t.Kind != nil {
 		k, err := NewKind(project, t.Kind)
 		if err != nil || t.Kind.Isolation != config.IsolationVCluster {

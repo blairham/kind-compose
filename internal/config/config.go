@@ -61,6 +61,15 @@ type Target struct {
 	// always explicit: kind-compose never falls back to the current context.
 	Context    string `json:"context,omitempty"`
 	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// Provider names a target provider plugin (requires.providers'
+	// kind-compose/provider/<name>) that gives this target its cluster and
+	// the services beside the project. ProviderConfig is the provider's own
+	// file, made absolute; kind-compose never reads it.
+	Provider       string `json:"provider,omitempty"`
+	ProviderConfig string `json:"config,omitempty"`
+	// Isolation is IsolationVCluster to run the project in its own vcluster
+	// on a provider's kind cluster. A kind: target sets it in kind:.
+	Isolation string `json:"isolation,omitempty"`
 	// Namespace defaults to the project name.
 	Namespace string `json:"namespace,omitempty"`
 	// Registry is where images built for a remote cluster are pushed, e.g.
@@ -274,7 +283,17 @@ func (f *File) composeFiles() error {
 // makes its kubeconfig path absolute.
 func (f *File) normalizeTargets() error {
 	for name, t := range f.Targets {
+		if t.Provider != "" {
+			p, err := f.normalizeProvider(name, t)
+			if err != nil {
+				return err
+			}
+			f.Targets[name] = p
+			continue
+		}
 		switch {
+		case t.ProviderConfig != "" || t.Isolation != "":
+			return fmt.Errorf("target %q: config: and isolation: are for provider: targets", name)
 		case t.Kind != nil && t.Context != "":
 			return fmt.Errorf("target %q: set either kind or context, not both", name)
 		case t.Kind == nil && t.Context == "":

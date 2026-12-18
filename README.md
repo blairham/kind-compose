@@ -97,7 +97,18 @@ target providers, of which kind-aws will be the first. A project names the ones 
 requires:
   providers:
     kind-compose/provider/kind-aws: "~> 0.9"
+targets:
+  local:
+    provider: kind-aws
+    config: kind-aws.yml   # the provider's own file
+    isolation: vcluster    # optional
 ```
+
+A `provider:` target's cluster and the services beside the project come from the provider; kind-compose
+runs the project on that cluster as it would on a shared kind cluster or a `context:` target. `down`
+leaves the provider's cluster and services alone; `down -v` uninstalls the services and deletes the
+cluster if the provider made it for this project, using the exact provider build that set it up. See
+[docs/design-target-providers.md](docs/design-target-providers.md).
 
 `kind-compose init` resolves each to the newest version the range allows, verifies its signature,
 downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock. Then every

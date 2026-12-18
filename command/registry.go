@@ -4,6 +4,7 @@
 package command
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/hashicorp/cli"
 
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/target"
+	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
 )
 
 // kind-compose is a plugin registry host (github.com/blairham/plugin-registry):
@@ -26,7 +29,7 @@ const (
 	// providerProtocol is the target provider contract's protocol version
 	// (docs/design-target-providers.md). The host accepts it and the one
 	// before it.
-	providerProtocol = 1
+	providerProtocol = kcplugin.ProtocolVersion
 )
 
 // providerAddress is the registry address of the provider a name names.
@@ -77,4 +80,59 @@ func registryCommands(meta Meta) map[string]cli.CommandFactory {
 		Group: providersGroup,
 		Host:  func() (*host.Host, error) { return meta.registryHost("") },
 	})
+}
+
+// registryProviders resolves provider: targets' plugins through the plugin
+// registry host, on first use, for the kind-compose.yml the run loaded.
+type registryProviders struct {
+	host   func() (*host.Host, error)
+	cached *host.Host
+}
+
+func (r *registryProviders) get() (*host.Host, error) {
+	if r.cached != nil {
+		return r.cached, nil
+	}
+	h, err := r.host()
+	if err != nil {
+		return nil, err
+	}
+	r.cached = h
+	return h, nil
+}
+
+// Provider implements target.Providers.
+func (r *registryProviders) Provider(ctx context.Context, name string) (target.ProviderBinary, error) {
+	h, err := r.get()
+	if err != nil {
+		return target.ProviderBinary{}, err
+	}
+	addr := providerAddress(name)
+	path, err := h.Plugin(ctx, addr)
+	if err != nil {
+		return target.ProviderBinary{}, err
+	}
+	a, err := h.Parse(addr)
+	if err != nil {
+		return target.ProviderBinary{}, err
+	}
+	ver := "dev" // a dev override is in no lock
+	if l, lerr := h.Lock(); lerr == nil {
+		if e, ok := l.Plugins[a.String()]; ok {
+			ver = e.Version
+		}
+	}
+	d, err := target.FileDigest(path)
+	if err != nil {
+		return target.ProviderBinary{}, err
+	}
+	return target.ProviderBinary{Address: a.String(), Version: ver, Path: path, Digest: d}, nil
+}
+
+// Env implements target.Providers.
+func (r *registryProviders) Env() []string {
+	if h, err := r.get(); err == nil {
+		return h.PluginEnv()
+	}
+	return nil
 }
