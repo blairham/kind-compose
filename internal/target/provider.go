@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -231,7 +232,8 @@ func (p *Provider) Describe() string {
 
 // Up implements Target: Configure, Ensure, the handle's own target's Up,
 // then Install into what that returned.
-func (p *Provider) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error) {
+func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cluster, error) {
+	w := &lockedWriter{w: out} // the provider's stderr is copied in from another goroutine
 	bin, err := p.providers.Provider(ctx, p.cfg.Provider)
 	if err != nil {
 		return nil, err
@@ -416,7 +418,8 @@ func (p *Provider) Bindings(ctx context.Context) ([]Binding, error) {
 // (Uninstall), then the project's volumes (the handle's target), then the
 // cluster if the provider owns it (Delete), all through the binary that set
 // the target up.
-func (p *Provider) Down(ctx context.Context, w io.Writer, req DownRequest) error {
+func (p *Provider) Down(ctx context.Context, out io.Writer, req DownRequest) error {
+	w := &lockedWriter{w: out} // the provider's stderr is copied in from another goroutine
 	s, err := p.readState()
 	if err != nil || s == nil {
 		return err
@@ -463,4 +466,18 @@ func (p *Provider) Down(ctx context.Context, w io.Writer, req DownRequest) error
 	}
 	p.state, p.inner = nil, nil
 	return os.RemoveAll(p.dir)
+}
+
+// lockedWriter serializes writes: kind-compose's progress lines and the
+// provider's own stderr, which go-plugin copies from another goroutine, share
+// one stream.
+type lockedWriter struct {
+	w  io.Writer
+	mu sync.Mutex
+}
+
+func (l *lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
 }
