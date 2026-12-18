@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/blairham/plugin-registry/host"
 	"github.com/hashicorp/cli"
 	flags "github.com/jessevdk/go-flags"
 
@@ -186,6 +187,7 @@ func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
 		Profiles:     g.Profiles,
 		EnvFiles:     g.EnvFiles,
 		DryRun:       g.DryRun,
+		Providers:    &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
 	}, m.Out, m.Err)
 }
 

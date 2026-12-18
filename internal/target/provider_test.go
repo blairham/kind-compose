@@ -1,0 +1,323 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package target
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/pkg/plugin"
+	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
+)
+
+// The test binary is also the fake provider: go-plugin launches it with the
+// handshake cookie set, and TestMain serves fakeProvider instead of running
+// tests. FAKE_* variables, inherited from the test, steer it, and it appends
+// the name of every call it answers to $FAKE_LOG.
+func TestMain(m *testing.M) {
+	if plugin.Launched() && os.Getenv("FAKE_LOG") != "" {
+		plugin.Serve(&fakeProvider{})
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+type fakeProvider struct {
+	targetv1.UnimplementedTargetProviderServer
+}
+
+func record(call string, c *targetv1.Common, extra string) {
+	f, err := os.OpenFile(os.Getenv("FAKE_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()                                                                       //nolint:errcheck // test log
+	fmt.Fprintf(f, "%s dry=%t target=%s %s\n", call, c.GetDryRun(), c.GetTarget(), extra) //nolint:errcheck // test log
+}
+
+func (fakeProvider) Configure(_ context.Context, r *targetv1.ConfigureRequest) (*targetv1.ConfigureResponse, error) {
+	record("Configure", r.GetCommon(), "")
+	return &targetv1.ConfigureResponse{
+		Handles:         []string{"remote"},
+		VclusterInstall: os.Getenv("FAKE_VCLUSTER") != "",
+		Warnings:        []string{"a fake provider"},
+	}, nil
+}
+
+func (fakeProvider) Ensure(r *targetv1.EnsureRequest, s grpc.ServerStreamingServer[targetv1.Event]) error {
+	record("Ensure", r.GetCommon(), "create="+r.GetCreate().String())
+	if os.Getenv("FAKE_ENSURE") == "notfound" {
+		return status.Error(codes.NotFound, "no cluster, and told not to create one")
+	}
+	if err := s.Send(
+		&targetv1.Event{Event: &targetv1.Event_Progress{Progress: &targetv1.Progress{Line: "Cluster fake  Ready"}}},
+	); err != nil {
+		return err
+	}
+	own := targetv1.Ownership_OWNERSHIP_SHARED
+	if os.Getenv("FAKE_OWNED") != "" {
+		own = targetv1.Ownership_OWNERSHIP_OWNED
+	}
+	return s.Send(&targetv1.Event{Event: &targetv1.Event_Result{Result: &targetv1.EnsureResult{Cluster: &targetv1.Cluster{
+		Id: "fake-1", Kubeconfig: os.Getenv("FAKE_KUBECONFIG"), Context: "fake", Ownership: own,
+		Handle: &targetv1.Cluster_Remote{Remote: &targetv1.RemoteHandle{}},
+	}}}})
+}
+
+func (fakeProvider) Install(r *targetv1.InstallRequest, _ grpc.ServerStreamingServer[targetv1.Event]) error {
+	record("Install", r.GetCommon(), "into="+r.GetInto().GetContext()+"/"+r.GetInto().GetNamespace())
+	return nil
+}
+
+func (fakeProvider) Uninstall(r *targetv1.UninstallRequest, _ grpc.ServerStreamingServer[targetv1.Event]) error {
+	record("Uninstall", r.GetCommon(), "into="+r.GetInto().GetContext()+"/"+r.GetInto().GetNamespace())
+	return nil
+}
+
+func (fakeProvider) Delete(r *targetv1.DeleteRequest, _ grpc.ServerStreamingServer[targetv1.Event]) error {
+	record("Delete", r.GetCommon(), "cluster="+r.GetCluster().GetId())
+	return nil
+}
+
+// testProviders resolves every provider to this test binary.
+type testProviders struct{ t *testing.T }
+
+func (p testProviders) Provider(context.Context, string) (ProviderBinary, error) {
+	d, err := FileDigest(os.Args[0])
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return ProviderBinary{
+		Address: "ghcr.io/blairham/kind-compose/provider/fake",
+		Version: "0.1.0",
+		Path:    os.Args[0],
+		Digest:  d,
+	}, nil
+}
+
+func (testProviders) Env() []string { return nil }
+
+// providerFixture is a provider target whose fake provider hands back a
+// remote cluster: a stub API server that answers the version check.
+type providerFixture struct {
+	p   *Provider
+	log string
+}
+
+func newProviderFixture(t *testing.T, cfg config.Target) providerFixture {
+	t.Helper()
+	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"major":"1","minor":"33","gitVersion":"v1.33.0"}`))
+	}))
+	t.Cleanup(api.Close)
+	kc := filepath.Join(t.TempDir(), "kubeconfig")
+	body := "apiVersion: v1\nkind: Config\nclusters:\n- name: fake\n  cluster: {server: " + api.URL + "}\n" +
+		"contexts:\n- name: fake\n  context: {cluster: fake, user: fake}\nusers:\n- name: fake\n  user: {token: x}\ncurrent-context: fake\n"
+	if err := os.WriteFile(kc, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("FAKE_LOG", log)
+	t.Setenv("FAKE_KUBECONFIG", kc)
+	t.Setenv("FAKE_OWNED", "")
+	t.Setenv("FAKE_ENSURE", "")
+	t.Setenv("FAKE_VCLUSTER", "")
+	cfg.Provider, cfg.ProviderConfig = "fake", "/project/fake.yml"
+	p, err := NewProvider("shop", "local", cfg, testProviders{t})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return providerFixture{p: p, log: log}
+}
+
+// calls returns, and forgets, the calls the provider has answered.
+func (f providerFixture) calls(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(f.log)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(f.log); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func wantCalls(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("calls:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Fatalf("call %d = %q, want %q", i+1, got[i], want[i])
+		}
+	}
+}
+
+func TestProviderUpInstallsIntoTheProjectNamespaceAndRecords(t *testing.T) {
+	f := newProviderFixture(t, config.Target{Namespace: "shop-ns"})
+	var w bytes.Buffer
+	c, err := f.p.Up(t.Context(), &w, Requirements{Create: config.CreateNever})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Context != "fake" || c.Namespace != "shop-ns" {
+		t.Fatalf("cluster = %s/%s, want the handle's context and the target's namespace", c.Context, c.Namespace)
+	}
+	wantCalls(t, f.calls(t),
+		"Configure dry=false target=local",
+		"Ensure dry=false target=local create=CREATE_NEVER",
+		"Install dry=false target=local into=fake/shop-ns")
+	if !strings.Contains(w.String(), "Cluster fake  Ready") || !strings.Contains(w.String(), "Warning: a fake provider") {
+		t.Fatalf("the provider's progress and warnings were not shown:\n%s", w.String())
+	}
+
+	// Every later command works from the record; only up calls Ensure.
+	again, err := NewProvider("shop", "local", f.p.cfg, testProviders{t})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.calls(t); len(got) != 0 {
+		t.Fatalf("Connect called the provider: %v", got)
+	}
+	if !strings.Contains(again.Describe(), "provider fake") {
+		t.Fatalf("Describe = %q", again.Describe())
+	}
+}
+
+func TestProviderDownLeavesTheProviderAlone(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_OWNED", "1")
+	if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	f.calls(t)
+	if err := f.p.Down(t.Context(), discard(), DownRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.calls(t); len(got) != 0 {
+		t.Fatalf("plain down called the provider: %v", got)
+	}
+	if _, err := os.Stat(f.p.statePath()); err != nil {
+		t.Fatalf("plain down dropped the record: %v", err)
+	}
+}
+
+func TestProviderDownVolumes(t *testing.T) {
+	for _, owned := range []bool{true, false} {
+		t.Run(fmt.Sprintf("owned=%t", owned), func(t *testing.T) {
+			f := newProviderFixture(t, config.Target{})
+			if owned {
+				t.Setenv("FAKE_OWNED", "1")
+			}
+			if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+				t.Fatal(err)
+			}
+			f.calls(t)
+			if err := f.p.Down(t.Context(), discard(), DownRequest{Volumes: true}); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"Uninstall dry=false target=local into=fake/shop"}
+			if owned {
+				want = append(want, "Delete dry=false target=local cluster=fake-1")
+			}
+			wantCalls(t, f.calls(t), want...)
+			if _, err := os.Stat(f.p.dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("down -v left the target's state: %v", err)
+			}
+		})
+	}
+}
+
+func TestProviderDownRunsTheBinaryThatSetItUp(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	f.calls(t)
+	// The recorded binary is gone: its digest no longer matches.
+	s, err := f.p.readState()
+	if err != nil || s == nil {
+		t.Fatalf("no state: %v", err)
+	}
+	s.Binary.Digest = "sha256:0000"
+	if err = f.p.writeState(s); err != nil {
+		t.Fatal(err)
+	}
+	err = f.p.Down(t.Context(), discard(), DownRequest{Volumes: true})
+	if err == nil || !strings.Contains(err.Error(), "0.1.0") ||
+		!strings.Contains(err.Error(), "no longer on this machine") {
+		t.Fatalf("Down = %v, want a refusal naming the version that set the target up", err)
+	}
+	if got := f.calls(t); len(got) != 0 {
+		t.Fatalf("a different binary was run: %v", got)
+	}
+}
+
+func TestProviderDryRunWithNoCluster(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_ENSURE", "notfound")
+	_, err := f.p.Up(t.Context(), discard(), Requirements{DryRun: true})
+	if !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("Up = %v, want ErrNotRunning", err)
+	}
+	wantCalls(t, f.calls(t), "Configure dry=true", "Ensure dry=true")
+	if _, err := os.Stat(f.p.statePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a dry run recorded state")
+	}
+}
+
+func TestProviderRefusesVClusterItCannotInstallInto(t *testing.T) {
+	f := newProviderFixture(t, config.Target{Isolation: config.IsolationVCluster})
+	_, err := f.p.Up(t.Context(), discard(), Requirements{})
+	if err == nil || !strings.Contains(err.Error(), "cannot install into a vcluster") {
+		t.Fatalf("Up = %v, want a refusal", err)
+	}
+	wantCalls(t, f.calls(t), "Configure")
+}
+
+func TestProviderStateIsJSON(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(f.p.statePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s map[string]any
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"binary", "cluster", "into"} {
+		if _, ok := s[k]; !ok {
+			t.Fatalf("state has no %q:\n%s", k, b)
+		}
+	}
+}
+
+func discard() *bytes.Buffer { return &bytes.Buffer{} }

@@ -47,13 +47,13 @@ current-context: my-vcluster
 // is isolated already.
 func TestVClusterNeedsASharedCluster(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
-	own, err := New("app", config.Target{Kind: &config.KindTarget{Isolation: config.IsolationVCluster}})
+	own, err := New("app", "local", config.Target{Kind: &config.KindTarget{Isolation: config.IsolationVCluster}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "shared") {
 		t.Fatalf("target %v, err %v; want a refusal naming shared", own, err)
 	}
-	tg, err := New("app", config.Target{Kind: &config.KindTarget{
+	tg, err := New("app", "local", config.Target{Kind: &config.KindTarget{
 		Name: "k8s", Shared: true, Isolation: config.IsolationVCluster,
-	}})
+	}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

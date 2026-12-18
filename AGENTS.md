@@ -28,14 +28,26 @@ context.
   `registryHost` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
   plugins in `$XDG_DATA_HOME/kind-compose/plugins/registry`), and the registry's shared commands
   (`init`, `update`, `providers ...`, `cache prune`, `dev ...`) come from its `hostcmd` package.
-  `command/plugin.go` adds `plugin exec` and the group parents. The `provider:` target itself waits on
-  the target provider contract (docs/design-target-providers.md, kind-compose#43).
+  `command/plugin.go` adds `plugin exec` and the group parents. `registryProviders` resolves a
+  `provider:` target's plugin for the engine.
+- `pkg/plugin/` — public: what a target provider imports. The handshake, `Serve`/`Launched` for the
+  provider's side, `Open`/`Stream` for kind-compose's, and the gRPC stubs in `targetv1`, generated
+  from `proto/kindcompose/target/v1/target.proto` (protoc with protoc-gen-go v1.36.11 and
+  protoc-gen-go-grpc v1.6.1). The contract is `docs/design-target-providers.md`.
 - `internal/compose/` — loads compose files with `compose-go`, the loader docker compose uses, so
   interpolation, `.env`, profiles, extends and overrides behave identically.
 - `internal/render/` — compose project → Kubernetes objects. Pure: everything target-specific comes in
   through `render.Options`. Tested without a cluster.
 - `internal/target/` — where a project runs. `Target` is the seam; `Kind` (kind clusters) and `Remote`
-  (`context:` targets) implement it.
+  (`context:` targets) implement it. `Provider` (`provider:` targets) runs a target provider plugin:
+  `up` calls `Configure` and `Ensure`, drives the handle's cluster through `Kind` (shared, never
+  created, stopped or deleted by kind-compose; `VCluster` under `isolation: vcluster`) or `Remote`,
+  then `Install`s into what that returned. It records the binary's digest, the handle and the install
+  location in `provider-<target>/provider.json`; every later command reads that record (only `up`
+  calls `Ensure`), and `down -v` runs `Uninstall`, the inner target's `down -v`, then `Delete` for an
+  `OWNED` cluster, all through the recorded binary, refusing if its digest no longer matches.
+  Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary
+  itself (`TestMain`), with a stub API server answering the remote handle's version check.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
   `port-forward-daemon` command.
 - `internal/docker/` — the docker CLI: builds, image lookup/export, the port proxy.

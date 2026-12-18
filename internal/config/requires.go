@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/blairham/plugin-registry/address"
 	"github.com/blairham/plugin-registry/version"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 // Plugin addresses: kind-compose's plugins are published as
@@ -66,3 +69,61 @@ func (f *File) checkPlugins() error {
 }
 
 var errIncompleteTrust = errors.New("namespace, issuer and identity are all required")
+
+// normalizeProvider checks a provider: target. The provider decides the
+// cluster, so kind: and context: beside it are errors; kind-compose's own
+// keys (namespace, registry, volumeSize, storageClass, publish) keep their
+// meanings for its half.
+func (f *File) normalizeProvider(name string, t Target) (Target, error) {
+	switch {
+	case t.Kind != nil || t.Context != "" || t.Kubeconfig != "":
+		return t, fmt.Errorf("target %q: a provider decides the cluster, so kind, context and kubeconfig cannot be set", name)
+	case t.ProviderConfig == "":
+		return t, fmt.Errorf("target %q: provider %s needs config: <the provider's file>", name, t.Provider)
+	case t.Isolation != "" && t.Isolation != IsolationNamespace && t.Isolation != IsolationVCluster:
+		return t, fmt.Errorf(
+			"target %q: isolation %q: want %s or %s",
+			name,
+			t.Isolation,
+			IsolationNamespace,
+			IsolationVCluster,
+		)
+	}
+	addr := Host + "/" + ProviderKind + "/" + t.Provider
+	if _, err := address.Parse(addr, address.Defaults{Namespace: RegistryNamespace}); err != nil {
+		return t, fmt.Errorf("target %q: provider %q: %w", name, t.Provider, err)
+	}
+	if !f.requires(addr) {
+		return t, fmt.Errorf("target %q: provider %s is not in requires.providers: add %s: \"<version range>\"",
+			name, t.Provider, addr)
+	}
+	if !filepath.IsAbs(t.ProviderConfig) {
+		t.ProviderConfig = filepath.Join(f.Dir, t.ProviderConfig)
+	}
+	if t.VolumeSize == "" {
+		t.VolumeSize = DefaultVolumeSize
+	}
+	if _, err := resource.ParseQuantity(t.VolumeSize); err != nil {
+		return t, fmt.Errorf("target %q: volumeSize %q is not a quantity such as 1Gi", name, t.VolumeSize)
+	}
+	t.Registry = strings.TrimSuffix(t.Registry, "/")
+	return t, checkPublish(name, t.Publish)
+}
+
+// requires reports whether requires.providers names addr, short or full.
+func (f *File) requires(addr string) bool {
+	want, err := address.Parse(addr, address.Defaults{Namespace: RegistryNamespace})
+	if err != nil {
+		return false
+	}
+	for k := range f.Requires.Providers {
+		if a, err := address.Parse(
+			k,
+			address.Defaults{Namespace: RegistryNamespace},
+		); err == nil &&
+			a.String() == want.String() {
+			return true
+		}
+	}
+	return false
+}

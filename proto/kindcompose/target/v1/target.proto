@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// The target provider contract (docs/design-target-providers.md): a plugin
+// that gives a kind-compose target its cluster, and the services that run in
+// it beside the project. kind-compose drives the cluster itself.
+syntax = "proto3";
+
+package kindcompose.target.v1;
+
+option go_package = "github.com/blairham/kind-compose/pkg/plugin/targetv1;targetv1";
+
+service TargetProvider {
+  // Configure validates the provider's file, with no cluster, and reports
+  // what the provider supports.
+  rpc Configure(ConfigureRequest) returns (ConfigureResponse);
+  // Ensure creates the cluster when it is missing, or adopts the existing
+  // one, idempotently. Its stream ends with exactly one EnsureResult.
+  rpc Ensure(EnsureRequest) returns (stream Event);
+  // Install installs the services the provider's file declares into one
+  // namespace, and waits until they are ready.
+  rpc Install(InstallRequest) returns (stream Event);
+  // Describe reports what Install made.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Uninstall removes what Install made in one namespace, data included.
+  rpc Uninstall(UninstallRequest) returns (stream Event);
+  // Delete deletes an OWNED cluster.
+  rpc Delete(DeleteRequest) returns (stream Event);
+}
+
+// Common is carried by every request.
+message Common {
+  string project = 1;   // the compose project's name
+  string target = 2;    // the target's name in kind-compose.yml
+  string config = 3;    // the absolute path of the provider's file; kind-compose never parses it
+  string state_dir = 4; // a directory for this project and target that the provider may write
+  bool dry_run = 5;     // report what would be done; change nothing
+}
+
+message Event {
+  oneof event {
+    Progress progress = 1;   // one line for the user
+    EnsureResult result = 2; // Ensure's last event; nothing else sends one
+  }
+}
+
+message Progress {
+  string line = 1;
+}
+
+message ConfigureRequest {
+  Common common = 1;
+}
+
+message ConfigureResponse {
+  repeated string handles = 1;    // "kind", "remote": which handles this file can produce
+  bool vcluster_install = 2;      // can Install into a vcluster
+  repeated string warnings = 3;
+  string output_prefix = 4;       // e.g. "KIND_AWS_"; every output name starts with it
+  map<string, string> outputs = 5; // values a project's compose files may interpolate
+}
+
+enum Create {
+  CREATE_UNSPECIFIED = 0; // IF_MISSING
+  CREATE_IF_MISSING = 1;
+  CREATE_NEVER = 2;
+}
+
+message EnsureRequest {
+  Common common = 1;
+  Create create = 2;
+}
+
+message EnsureResult {
+  Cluster cluster = 1;
+}
+
+enum Ownership {
+  OWNERSHIP_UNSPECIFIED = 0; // treated as SHARED
+  OWNERSHIP_OWNED = 1;       // this project made the cluster and no other project uses it
+  OWNERSHIP_SHARED = 2;
+}
+
+message Cluster {
+  string id = 1;           // stable while the cluster exists; recorded in state
+  string kubeconfig = 2;   // a file the provider owns, never the user's
+  string context = 3;
+  Ownership ownership = 4;
+  oneof handle {
+    KindHandle kind = 5;
+    RemoteHandle remote = 6;
+  }
+}
+
+message KindHandle {
+  string name = 1;            // the kind cluster's name
+  repeated string mounts = 2; // host paths mounted on every node at the same path
+}
+
+message RemoteHandle {}
+
+// Kube is where Install, Describe and Uninstall act.
+message Kube {
+  string kubeconfig = 1;
+  string context = 2;
+  string namespace = 3;
+}
+
+message InstallRequest {
+  Common common = 1;
+  Cluster cluster = 2; // the handle Ensure returned
+  Kube into = 3;
+}
+
+message DescribeRequest {
+  Common common = 1;
+  Cluster cluster = 2;
+  Kube into = 3;
+}
+
+message DescribeResponse {
+  repeated Service services = 1;
+  repeated Association associations = 2;
+  SecretRef ca = 3; // the CA the services' certificates chain to, if any
+  map<string, string> attributes = 4;
+}
+
+message Service {
+  string type = 1; // "rds", "elasticache", "msk", "s3"
+  string name = 2; // the name in the provider's file
+  bool ready = 3;
+  repeated Endpoint endpoints = 4;
+  repeated SecretRef credentials = 5;
+}
+
+message Endpoint {
+  string role = 1; // "primary", "reader", "broker", "bootstrap", ...
+  string host = 2;
+  uint32 port = 3;
+  bool tls = 4;
+}
+
+message Association {
+  string id = 1;
+  string namespace = 2;
+  string service_account = 3;
+  string role_arn = 4;
+}
+
+message SecretRef {
+  string namespace = 1;
+  string name = 2;
+  repeated string keys = 3;
+}
+
+message UninstallRequest {
+  Common common = 1;
+  Cluster cluster = 2;
+  Kube into = 3;
+}
+
+message DeleteRequest {
+  Common common = 1;
+  Cluster cluster = 2;
+}

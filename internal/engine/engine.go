@@ -47,6 +47,9 @@ type Options struct {
 	// DryRun is docker compose's --dry-run: commands that change something
 	// say what they would do, and change nothing.
 	DryRun bool
+	// Providers resolves a provider: target's plugin; nil refuses provider
+	// targets.
+	Providers target.Providers
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -115,7 +118,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := target.New(p.Name, tcfg)
+	t, err := target.New(p.Name, tname, tcfg, o.Providers)
 	if err != nil {
 		return nil, err
 	}
