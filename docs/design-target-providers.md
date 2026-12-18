@@ -291,6 +291,11 @@ Every command after `up` reads the recorded handle; only `up` calls `Ensure`. `d
 creates a cluster in order to delete it, and it runs the recorded digest, not whatever the lock says
 now.
 
+That only works while the binary is still on the machine. `kind-compose cache prune` keeps every digest
+that a target's recorded state names, beside what the locks pin, so pruning after `update` never strands
+a standing environment. A digest that is gone anyway (a new machine, a hand-deleted directory) makes
+`down -v` fail and name the version to pin, as the registry design says.
+
 The provider records its own state **in the cluster**, so a second machine or a lost state dir still
 sees it. For kind-aws that is the `kind-aws-services` ConfigMap each instance already has, plus:
 
@@ -310,8 +315,10 @@ What kind-aws needs, tracked in blairham/kind-aws#87:
 - **Adopt a context:** a `context:` (and `kubeconfig:`) in `kind-aws.yml` means a services-only file,
   as `kind-aws services install -context` is today. `Ensure` returns a `remote` handle and creates
   nothing.
-- **Mount the home directory** on clusters it creates, and report it in `mounts`, so a project's binds
-  work as on a shared kind cluster. Today kind-aws mounts nothing, so every bind would be refused.
+- **Mount the home directory** on clusters it creates **through `Ensure`**, and report it in `mounts`,
+  so a project's binds work as on a shared kind cluster. Today kind-aws mounts nothing, so every bind
+  would be refused. A cluster made by `kind-aws create` keeps mounting nothing: someone running the CLI
+  by hand has not asked for their home directory to be visible to every pod on the node.
 - **Record the in-cluster state** above.
 - **Declare outputs** under `KIND_AWS_`: `RDS_<ID>_ENDPOINT` and `_PORT`,
   `ELASTICACHE_<ID>_PRIMARY_ENDPOINT` and `_READER_ENDPOINT`, `MSK_<NAME>_BOOTSTRAP`,
