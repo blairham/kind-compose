@@ -143,6 +143,11 @@ services:
   is a provider error. A `${...}` that starts with the prefix but names no output is an error too,
   naming the closest output, so a typo fails at `config` instead of as an empty string at run time.
   Compose itself would substitute an empty string.
+- **Checked against `Describe` after `Install`.** An output whose value is host-shaped (a host with a
+  dot, `host:port`, or a comma list of them) must name a host that `Describe` reports for an endpoint,
+  with that port when one is given, or the name of a service it reports (a bucket). A contradiction
+  fails `up`. Other values (a bare port, a plain name) are not checked, and neither is a provider
+  that does not implement `Describe`.
 - **Values, never credentials.** A password is never an output, for the same reason it is never in
   `Describe`: compose prints the interpolated model (`kind-compose config`). Credentials stay
   `SecretRef`s (see *Open questions*).

@@ -96,6 +96,13 @@ type Binding struct {
 }
 
 // Target is one place a project can run.
+// Outputter is a target whose provider offers values the compose files may
+// interpolate (docs/design-target-providers.md, *Outputs*). They depend on
+// the provider's file alone, so no cluster is needed.
+type Outputter interface {
+	Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error)
+}
+
 type Target interface {
 	// Describe names the target for messages, e.g. "kind cluster kind-compose-app".
 	Describe() string

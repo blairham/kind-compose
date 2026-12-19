@@ -108,9 +108,8 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if workDir == "" {
 		workDir = filepath.Dir(files[0])
 	}
-	p, err := compose.Load(ctx, compose.Options{
-		Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles,
-	})
+	co := compose.Options{Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles}
+	p, err := compose.Load(ctx, co)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +120,17 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	t, err := target.New(p.Name, tname, tcfg, o.Providers)
 	if err != nil {
 		return nil, err
+	}
+	// A provider's outputs need the project's name, which the first load
+	// settles; the project is then loaded again with them.
+	if out, ok := t.(target.Outputter); ok {
+		if co.OutputPrefix, co.Outputs, err = out.Outputs(ctx); err != nil {
+			return nil, err
+		}
+		co.Name = p.Name
+		if p, err = compose.Load(ctx, co); err != nil {
+			return nil, err
+		}
 	}
 	if o.DryRun {
 		// Everything a dry run reports goes to the progress stream,
