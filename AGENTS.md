@@ -50,6 +50,7 @@ context.
   in `engine.New`, which loads the project again with them below `.env` and the shell
   (`compose.Options.Outputs`); a `${...}` with the provider's prefix that names no output fails the
   load. `up` checks them against `Describe` after `Install` (`checkOutputs`).
+  `describe` adds the recorded binary's `Describe` as its `provider` object (`ProviderDescriber`).
   Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary
   itself (`TestMain`), with a stub API server answering the remote handle's version check.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden

@@ -12,6 +12,7 @@ package target
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -96,6 +97,12 @@ type Binding struct {
 }
 
 // Target is one place a project can run.
+// ProviderDescriber is a target whose provider describes what it installed
+// beside the project: kind-compose describe adds it as "provider".
+type ProviderDescriber interface {
+	ProviderDescription(ctx context.Context) (json.RawMessage, error)
+}
+
 // Outputter is a target whose provider offers values the compose files may
 // interpolate (docs/design-target-providers.md, *Outputs*). They depend on
 // the provider's file alone, so no cluster is needed.
