@@ -7,6 +7,15 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.7.0](https://github.com/blairham/kind-compose/compare/v0.6.1...v0.7.0) (2026-12-19)
+
+
+### Added
+
+* cache prune keeps the provider binaries projects recorded ([#57](https://github.com/blairham/kind-compose/issues/57)) ([d4a23f4](https://github.com/blairham/kind-compose/commit/d4a23f45b2a440cc0c029b90a231459085ee4ae5))
+* describe includes a provider target's own Describe ([#56](https://github.com/blairham/kind-compose/issues/56)) ([75eff22](https://github.com/blairham/kind-compose/commit/75eff222233f6eae149c1de598b6ab85853ecf10))
+* interpolate a provider target's outputs into the compose files ([#54](https://github.com/blairham/kind-compose/issues/54)) ([f86263d](https://github.com/blairham/kind-compose/commit/f86263dd8e19221fc13b6a81146c4555e547f1a7))
+
 ## [0.6.1](https://github.com/blairham/kind-compose/compare/v0.6.0...v0.6.1) (2026-12-19)
 
 
