@@ -630,3 +630,31 @@ func contradicted(outputs map[string]string, d *targetv1.DescribeResponse) []str
 var hostShaped = regexp.MustCompile(
 	`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$`,
 )
+
+// ProviderDescription implements ProviderDescriber: the recorded binary's
+// Describe of what Install made, as protojson. Nothing recorded (no up yet),
+// or a provider that does not implement Describe, is nil.
+func (p *Provider) ProviderDescription(ctx context.Context) (json.RawMessage, error) {
+	s, err := p.readState()
+	if err != nil || s == nil {
+		return nil, err
+	}
+	c, err := s.cluster()
+	if err != nil {
+		return nil, err
+	}
+	prov, err := p.open(ctx, s.Binary, io.Discard)
+	if err != nil {
+		return nil, err
+	}
+	defer prov.Close()
+	into := &targetv1.Kube{Kubeconfig: s.Into.Kubeconfig, Context: s.Into.Context, Namespace: s.Into.Namespace}
+	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{Common: p.common(false), Cluster: c, Into: into})
+	if status.Code(err) == codes.Unimplemented {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, p.callErr("Describe", err)
+	}
+	return protojson.MarshalOptions{UseProtoNames: false}.Marshal(d)
+}

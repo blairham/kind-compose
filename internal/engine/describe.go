@@ -33,6 +33,10 @@ type Description struct {
 	// nodes (a Prometheus scraping the kubelets), belongs on Host.
 	Host     *HostDescription     `json:"host,omitempty"`
 	Services []ServiceDescription `json:"services"`
+	// Provider is a provider: target's Describe of the services it installed
+	// beside the project (endpoints, credentials as Secret references, the
+	// CA), as the provider reported it. Absent for other targets.
+	Provider json.RawMessage `json:"provider,omitempty"`
 }
 
 // HostDescription is the real cluster under a virtual one.
@@ -97,6 +101,11 @@ func (e *Engine) Describe(ctx context.Context) error {
 		return err
 	}
 	d := describe(e.Project.Name, e.TargetName, e.targetType(), e.Target.Describe(), c, out, bindings)
+	if pd, ok := e.Target.(target.ProviderDescriber); ok {
+		if d.Provider, err = pd.ProviderDescription(ctx); err != nil {
+			return err
+		}
+	}
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(d)

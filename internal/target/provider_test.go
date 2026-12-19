@@ -434,3 +434,41 @@ func TestProviderUpChecksOutputsAgainstDescribe(t *testing.T) {
 		})
 	}
 }
+
+// describe's provider object is the recorded binary's Describe; nothing
+// before up, and nothing from a provider without Describe.
+func TestProviderDescription(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	if d, err := f.p.ProviderDescription(t.Context()); d != nil || err != nil {
+		t.Fatalf("before up: %s, %v; want nothing", d, err)
+	}
+	if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	f.calls(t)
+	if d, err := f.p.ProviderDescription(t.Context()); d != nil || err != nil {
+		t.Fatalf("without Describe: %s, %v; want nothing", d, err)
+	}
+	t.Setenv(
+		"FAKE_DESCRIBE",
+		`{"services":[{"type":"rds","name":"orders","credentials":[{"namespace":"shop","name":"rds-orders","keys":["password"]}]}]}`,
+	)
+	d, err := f.p.ProviderDescription(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Services []struct {
+			Name        string `json:"name"`
+			Credentials []struct {
+				Name string `json:"name"`
+			} `json:"credentials"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(d, &got); err != nil || len(got.Services) != 1 || got.Services[0].Name != "orders" ||
+		got.Services[0].Credentials[0].Name != "rds-orders" {
+		t.Fatalf("description %s (%v), want the provider's services", d, err)
+	}
+	// The recorded binary, asked once without Describe and once with.
+	wantCalls(t, f.calls(t), "Describe dry=false", "Describe dry=false")
+}
