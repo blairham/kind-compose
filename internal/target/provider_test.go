@@ -5,6 +5,7 @@ package target
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/render"
 	"github.com/blairham/kind-compose/pkg/plugin"
 	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
@@ -53,7 +55,7 @@ func record(call string, c *targetv1.Common, extra string) {
 func (fakeProvider) Configure(_ context.Context, r *targetv1.ConfigureRequest) (*targetv1.ConfigureResponse, error) {
 	record("Configure", r.GetCommon(), "")
 	return &targetv1.ConfigureResponse{
-		Handles:         []string{"remote"},
+		Handles:         []string{cmp.Or(os.Getenv("FAKE_HANDLE"), "remote")},
 		VclusterInstall: os.Getenv("FAKE_VCLUSTER") != "",
 		Warnings:        []string{"a fake provider"},
 	}, nil
@@ -139,6 +141,7 @@ func newProviderFixture(t *testing.T, cfg config.Target) providerFixture {
 	t.Setenv("FAKE_OWNED", "")
 	t.Setenv("FAKE_ENSURE", "")
 	t.Setenv("FAKE_VCLUSTER", "")
+	t.Setenv("FAKE_HANDLE", "")
 	cfg.Provider, cfg.ProviderConfig = "fake", "/project/fake.yml"
 	p, err := NewProvider("shop", "local", cfg, testProviders{t})
 	if err != nil {
@@ -189,6 +192,9 @@ func TestProviderUpInstallsIntoTheProjectNamespaceAndRecords(t *testing.T) {
 		"Configure dry=false target=local",
 		"Ensure dry=false target=local create=CREATE_NEVER",
 		"Install dry=false target=local into=fake/shop-ns")
+	if strings.Contains(w.String(), `"@level"`) {
+		t.Errorf("go-plugin's own log reached the output:\n%s", w.String())
+	}
 	if !strings.Contains(w.String(), "Cluster fake  Ready") || !strings.Contains(w.String(), "Warning: a fake provider") {
 		t.Fatalf("the provider's progress and warnings were not shown:\n%s", w.String())
 	}
@@ -321,3 +327,25 @@ func TestProviderStateIsJSON(t *testing.T) {
 }
 
 func discard() *bytes.Buffer { return &bytes.Buffer{} }
+
+// Render runs before up's Ensure, so before the first up a provider target
+// renders as the handle Configure names: a kind cluster takes binds, a
+// remote one does not.
+func TestProviderRendersAsItsConfiguredHandleBeforeUp(t *testing.T) {
+	for _, c := range []struct {
+		handle string
+		binds  bool
+	}{{"kind", true}, {"remote", false}} {
+		t.Run(c.handle, func(t *testing.T) {
+			f := newProviderFixture(t, config.Target{})
+			t.Setenv("FAKE_HANDLE", c.handle)
+			var o render.Options
+			f.p.RenderOptions(&o)
+			if o.BindMounts != c.binds {
+				t.Errorf("BindMounts = %v, want %v", o.BindMounts, c.binds)
+			}
+			f.p.RenderOptions(&o)
+			wantCalls(t, f.calls(t), "Configure")
+		})
+	}
+}

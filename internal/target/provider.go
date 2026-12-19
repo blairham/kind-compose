@@ -66,6 +66,7 @@ func FileDigest(path string) (string, error) {
 // cluster it never creates, stops or deletes, or a context: target.
 type Provider struct {
 	inner     Target
+	handle    *string // configuredHandle's answer, asked once
 	providers Providers
 	state     *providerState
 	cfg       config.Target
@@ -375,9 +376,47 @@ func (p *Provider) RenderOptions(o *render.Options) {
 		in.RenderOptions(o)
 		return
 	}
+	// Before the first up there is no handle yet, but render runs first:
+	// render as the handle the provider says its file produces, so a kind
+	// cluster's binds are not refused as a remote cluster's would be. The
+	// kind target's Up still checks them against the mounts Ensure reports.
+	if p.configuredHandle() == "kind" {
+		if in, err := p.innerFor(&targetv1.Cluster{
+			Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{}},
+		}); err == nil {
+			in.RenderOptions(o)
+			return
+		}
+	}
 	if r, err := NewRemote(p.project, p.cfg); err == nil {
 		r.RenderOptions(o)
 	}
+}
+
+// configuredHandle is the one handle the provider's Configure says its file
+// produces, or "" when it names none, several, or the provider cannot be
+// started (up reports that error itself).
+func (p *Provider) configuredHandle() string {
+	if p.handle != nil {
+		return *p.handle
+	}
+	ctx := context.Background()
+	handle := ""
+	defer func() { p.handle = &handle }()
+	bin, err := p.providers.Provider(ctx, p.cfg.Provider)
+	if err != nil {
+		return handle
+	}
+	prov, err := p.open(ctx, bin, io.Discard)
+	if err != nil {
+		return handle
+	}
+	defer prov.Close()
+	conf, err := prov.Configure(ctx, &targetv1.ConfigureRequest{Common: p.common(true)})
+	if err == nil && len(conf.GetHandles()) == 1 {
+		handle = conf.GetHandles()[0]
+	}
+	return handle
 }
 
 // LoadImages implements Target.
