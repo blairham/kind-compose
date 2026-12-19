@@ -77,6 +77,9 @@ func Serve(impl targetv1.TargetProviderServer) {
 		HandshakeConfig: Handshake,
 		Plugins:         map[string]goplugin.Plugin{DispenseKey: &TargetPlugin{Impl: impl}},
 		GRPCServer:      goplugin.DefaultGRPCServer,
+		// go-plugin logs its own handshake at debug to stderr, which the host
+		// copies into the user's output.
+		Logger: hclog.NewNullLogger(),
 	})
 }
 
