@@ -11,8 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"google.golang.org/grpc/codes"
@@ -65,14 +70,14 @@ func FileDigest(path string) (string, error) {
 // cluster through the target kind-compose already has for it: a shared kind
 // cluster it never creates, stops or deletes, or a context: target.
 type Provider struct {
-	inner     Target
-	handle    *string // configuredHandle's answer, asked once
-	providers Providers
-	state     *providerState
-	cfg       config.Target
-	project   string
-	name      string
-	dir       string
+	inner      Target
+	configured *targetv1.ConfigureResponse // a dry-run Configure's answer, asked once
+	providers  Providers
+	state      *providerState
+	cfg        config.Target
+	project    string
+	name       string
+	dir        string
 }
 
 // providerState is what up records for the commands after it: the binary
@@ -271,6 +276,9 @@ func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cl
 	if req.DryRun {
 		return c, nil
 	}
+	if cerr := p.checkOutputs(ctx, prov, cluster, into); cerr != nil {
+		return nil, cerr
+	}
 	raw, err := protojson.Marshal(cluster)
 	if err != nil {
 		return nil, err
@@ -294,6 +302,7 @@ func (p *Provider) ensure(
 	if err != nil {
 		return nil, p.callErr("Configure", err)
 	}
+	p.configured = conf
 	for _, warning := range conf.GetWarnings() {
 		progress("Warning: " + warning)
 	}
@@ -397,27 +406,66 @@ func (p *Provider) RenderOptions(o *render.Options) {
 // produces, or "" when it names none, several, or the provider cannot be
 // started (up reports that error itself).
 func (p *Provider) configuredHandle() string {
-	if p.handle != nil {
-		return *p.handle
+	conf, err := p.configure(context.Background())
+	if err != nil || len(conf.GetHandles()) != 1 {
+		return ""
 	}
-	ctx := context.Background()
-	handle := ""
-	defer func() { p.handle = &handle }()
+	return conf.GetHandles()[0]
+}
+
+// configure is the provider's answer to a dry-run Configure, asked once:
+// it depends on the provider's file alone.
+func (p *Provider) configure(ctx context.Context) (*targetv1.ConfigureResponse, error) {
+	if p.configured != nil {
+		return p.configured, nil
+	}
 	bin, err := p.providers.Provider(ctx, p.cfg.Provider)
 	if err != nil {
-		return handle
+		return nil, err
 	}
 	prov, err := p.open(ctx, bin, io.Discard)
 	if err != nil {
-		return handle
+		return nil, err
 	}
 	defer prov.Close()
 	conf, err := prov.Configure(ctx, &targetv1.ConfigureRequest{Common: p.common(true)})
-	if err == nil && len(conf.GetHandles()) == 1 {
-		handle = conf.GetHandles()[0]
+	if err != nil {
+		return nil, p.callErr("Configure", err)
 	}
-	return handle
+	p.configured = conf
+	return conf, nil
 }
+
+// Outputs implements Outputter: the values the project's compose files may
+// interpolate, and their prefix. A name outside the prefix, or a prefix that
+// is not upper case ending in _, is the provider's error.
+func (p *Provider) Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error) {
+	conf, err := p.configure(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	prefix, outputs = conf.GetOutputPrefix(), conf.GetOutputs()
+	if len(outputs) == 0 {
+		return prefix, nil, nil
+	}
+	if !validPrefix.MatchString(prefix) {
+		return "", nil, fmt.Errorf("provider %s: output prefix %q is not upper case ending in _", p.cfg.Provider, prefix)
+	}
+	var bad []string
+	for name := range outputs {
+		if !strings.HasPrefix(name, prefix) {
+			bad = append(bad, name)
+		}
+	}
+	if len(bad) > 0 {
+		slices.Sort(bad)
+		return "", nil, fmt.Errorf("provider %s: outputs outside its prefix %s: %s",
+			p.cfg.Provider, prefix, strings.Join(bad, ", "))
+	}
+	return prefix, outputs, nil
+}
+
+var validPrefix = regexp.MustCompile(`^[A-Z][A-Z0-9_]*_$`)
 
 // LoadImages implements Target.
 func (p *Provider) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
@@ -520,3 +568,65 @@ func (l *lockedWriter) Write(b []byte) (int, error) {
 	defer l.mu.Unlock()
 	return l.w.Write(b)
 }
+
+// checkOutputs fails up when an output contradicts what the provider's
+// Describe reports, now that the services exist. An output is checked when
+// its value is host-shaped: a host, host:port, or a comma list of them, where
+// a host has a dot. Each host must be one Describe reports for an endpoint
+// (with that port, when one is given) or the name of a service it reports,
+// as a bucket is. Anything else, a bare port or a plain name, is not
+// checked. A provider that does not implement Describe is not checked.
+func (p *Provider) checkOutputs(
+	ctx context.Context, prov *plugin.Provider, cluster *targetv1.Cluster, into *targetv1.Kube,
+) error {
+	_, outputs, err := p.Outputs(ctx)
+	if err != nil || len(outputs) == 0 {
+		return err
+	}
+	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{Common: p.common(false), Cluster: cluster, Into: into})
+	if status.Code(err) == codes.Unimplemented {
+		return nil
+	}
+	if err != nil {
+		return p.callErr("Describe", err)
+	}
+	if bad := contradicted(outputs, d); len(bad) > 0 {
+		return fmt.Errorf("provider %s: outputs that Describe contradicts: %s", p.cfg.Provider, strings.Join(bad, "; "))
+	}
+	return nil
+}
+
+// contradicted are the outputs whose hosts d does not report, described.
+func contradicted(outputs map[string]string, d *targetv1.DescribeResponse) []string {
+	ports := map[string][]uint32{} // host → its endpoints' ports
+	names := map[string]bool{}
+	for _, s := range d.GetServices() {
+		names[s.GetName()] = true
+		for _, e := range s.GetEndpoints() {
+			ports[e.GetHost()] = append(ports[e.GetHost()], e.GetPort())
+		}
+	}
+	var bad []string
+	for _, name := range slices.Sorted(maps.Keys(outputs)) {
+		for _, part := range strings.Split(outputs[name], ",") {
+			host, port, hasPort := strings.Cut(strings.TrimSpace(part), ":")
+			if !hostShaped.MatchString(host) || names[host] {
+				continue
+			}
+			known, ok := ports[host]
+			n, perr := strconv.ParseUint(port, 10, 32)
+			switch {
+			case !ok:
+				bad = append(bad, fmt.Sprintf("%s names %s, which Describe does not report", name, host))
+			case hasPort && (perr != nil || !slices.Contains(known, uint32(n))):
+				bad = append(bad, fmt.Sprintf("%s names %s:%s, but Describe reports port %v there", name, host, port, known))
+			}
+		}
+	}
+	return bad
+}
+
+// hostShaped is a DNS name with at least one dot.
+var hostShaped = regexp.MustCompile(
+	`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$`,
+)

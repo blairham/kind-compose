@@ -46,6 +46,10 @@ context.
   location in `provider-<target>/provider.json`; every later command reads that record (only `up`
   calls `Ensure`), and `down -v` runs `Uninstall`, the inner target's `down -v`, then `Delete` for an
   `OWNED` cluster, all through the recorded binary, refusing if its digest no longer matches.
+  Its outputs (`Outputter`, from a dry-run `Configure` asked once) reach the compose interpolation
+  in `engine.New`, which loads the project again with them below `.env` and the shell
+  (`compose.Options.Outputs`); a `${...}` with the provider's prefix that names no output fails the
+  load. `up` checks them against `Describe` after `Install` (`checkOutputs`).
   Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary
   itself (`TestMain`), with a stub API server answering the remote handle's version check.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden

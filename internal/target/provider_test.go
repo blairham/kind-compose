@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/render"
@@ -58,7 +59,31 @@ func (fakeProvider) Configure(_ context.Context, r *targetv1.ConfigureRequest) (
 		Handles:         []string{cmp.Or(os.Getenv("FAKE_HANDLE"), "remote")},
 		VclusterInstall: os.Getenv("FAKE_VCLUSTER") != "",
 		Warnings:        []string{"a fake provider"},
+		OutputPrefix:    os.Getenv("FAKE_PREFIX"),
+		Outputs:         fakeOutputs(),
 	}, nil
+}
+
+// fakeOutputs are FAKE_OUTPUTS, name=value pairs separated by spaces.
+func fakeOutputs() map[string]string {
+	out := map[string]string{}
+	for _, kv := range strings.Fields(os.Getenv("FAKE_OUTPUTS")) {
+		k, v, _ := strings.Cut(kv, "=")
+		out[k] = v
+	}
+	return out
+}
+
+// Describe answers FAKE_DESCRIBE, a DescribeResponse in protojson; without
+// it the fake implements no Describe.
+func (fakeProvider) Describe(_ context.Context, r *targetv1.DescribeRequest) (*targetv1.DescribeResponse, error) {
+	record("Describe", r.GetCommon(), "")
+	raw := os.Getenv("FAKE_DESCRIBE")
+	if raw == "" {
+		return nil, status.Error(codes.Unimplemented, "no Describe")
+	}
+	d := &targetv1.DescribeResponse{}
+	return d, protojson.Unmarshal([]byte(raw), d)
 }
 
 func (fakeProvider) Ensure(r *targetv1.EnsureRequest, s grpc.ServerStreamingServer[targetv1.Event]) error {
@@ -142,6 +167,9 @@ func newProviderFixture(t *testing.T, cfg config.Target) providerFixture {
 	t.Setenv("FAKE_ENSURE", "")
 	t.Setenv("FAKE_VCLUSTER", "")
 	t.Setenv("FAKE_HANDLE", "")
+	t.Setenv("FAKE_PREFIX", "")
+	t.Setenv("FAKE_OUTPUTS", "")
+	t.Setenv("FAKE_DESCRIBE", "")
 	cfg.Provider, cfg.ProviderConfig = "fake", "/project/fake.yml"
 	p, err := NewProvider("shop", "local", cfg, testProviders{t})
 	if err != nil {
@@ -346,6 +374,63 @@ func TestProviderRendersAsItsConfiguredHandleBeforeUp(t *testing.T) {
 			}
 			f.p.RenderOptions(&o)
 			wantCalls(t, f.calls(t), "Configure")
+		})
+	}
+}
+
+func TestProviderOutputs(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_PREFIX", "FAKE_")
+	t.Setenv("FAKE_OUTPUTS", "FAKE_DB_ENDPOINT=db.fake.example FAKE_DB_PORT=5432")
+	prefix, out, err := f.p.Outputs(t.Context())
+	if err != nil || prefix != "FAKE_" || out["FAKE_DB_ENDPOINT"] != "db.fake.example" || len(out) != 2 {
+		t.Fatalf("Outputs = %q %v %v", prefix, out, err)
+	}
+	wantCalls(t, f.calls(t), "Configure dry=true target=local")
+	if _, _, err := f.p.Outputs(t.Context()); err != nil || len(f.calls(t)) != 0 {
+		t.Errorf("a second Outputs asked the provider again (%v)", err)
+	}
+
+	for _, tc := range []struct{ prefix, outputs, want string }{
+		{"FAKE_", "FAKE_A=1 OTHER_B=2", "outside its prefix FAKE_: OTHER_B"},
+		{"fake_", "fake_A=1", `output prefix "fake_" is not upper case`},
+		{"FAKE", "FAKE_A=1", `output prefix "FAKE" is not upper case ending in _`},
+	} {
+		f := newProviderFixture(t, config.Target{})
+		t.Setenv("FAKE_PREFIX", tc.prefix)
+		t.Setenv("FAKE_OUTPUTS", tc.outputs)
+		if _, _, err := f.p.Outputs(t.Context()); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("prefix %q outputs %q: %v, want %q", tc.prefix, tc.outputs, err, tc.want)
+		}
+	}
+}
+
+// After Install, up compares the outputs with Describe: one that names an
+// endpoint Describe does not report fails it.
+func TestProviderUpChecksOutputsAgainstDescribe(t *testing.T) {
+	const describe = `{"services":[` +
+		`{"type":"rds","name":"orders","endpoints":[{"role":"primary","host":"orders.fake.example","port":3306}]},` +
+		`{"type":"msk","name":"events","endpoints":[{"host":"b-1.events.example","port":9094},{"host":"b-2.events.example","port":9094}]},` +
+		`{"type":"s3","name":"my.bucket"}]}`
+	for _, tc := range []struct{ name, outputs, describe, want string }{
+		{"agrees", "FAKE_DB=orders.fake.example FAKE_PORT=3306 FAKE_BOOT=b-1.events.example:9094,b-2.events.example:9094 FAKE_BUCKET=my.bucket", describe, ""},
+		{"no Describe", "FAKE_DB=elsewhere.example", "", ""},
+		{"wrong host", "FAKE_DB=order.fake.example", describe, "FAKE_DB names order.fake.example, which Describe does not report"},
+		{"wrong port", "FAKE_BOOT=b-1.events.example:9092", describe, "FAKE_BOOT names b-1.events.example:9092, but Describe reports port [9094]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newProviderFixture(t, config.Target{})
+			t.Setenv("FAKE_PREFIX", "FAKE_")
+			t.Setenv("FAKE_OUTPUTS", tc.outputs)
+			t.Setenv("FAKE_DESCRIBE", tc.describe)
+			_, err := f.p.Up(t.Context(), discard(), Requirements{})
+			if tc.want == "" && err != nil {
+				t.Fatalf("up: %v", err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("up: %v, want %q", err, tc.want)
+			}
+			wantCalls(t, f.calls(t), "Configure dry=false", "Ensure", "Install", "Describe dry=false")
 		})
 	}
 }
