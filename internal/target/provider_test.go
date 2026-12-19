@@ -472,3 +472,28 @@ func TestProviderDescription(t *testing.T) {
 	// The recorded binary, asked once without Describe and once with.
 	wantCalls(t, f.calls(t), "Describe dry=false", "Describe dry=false")
 }
+
+// cache prune keeps what up recorded: RecordedProviders lists every
+// project's recorded binary, and refuses on a record it cannot read.
+func TestRecordedProviders(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	if got, err := RecordedProviders(); err != nil || len(got) != 0 {
+		t.Fatalf("before up: %v, %v; want nothing", got, err)
+	}
+	if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := FileDigest(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := RecordedProviders(); err != nil || len(got) != 1 || got[0] != want {
+		t.Fatalf("after up: %v, %v; want [%s]", got, err, want)
+	}
+	if err := os.WriteFile(f.p.statePath(), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordedProviders(); err == nil {
+		t.Fatal("an unreadable record was skipped; prune would remove what it names")
+	}
+}

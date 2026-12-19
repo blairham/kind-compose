@@ -658,3 +658,53 @@ func (p *Provider) ProviderDescription(ctx context.Context) (json.RawMessage, er
 	}
 	return protojson.MarshalOptions{UseProtoNames: false}.Marshal(d)
 }
+
+// RecordedProviders are the digests of the provider binaries every project's
+// provider: target recorded under the state directory: down -v runs exactly
+// those, so cache prune must keep them whatever the locks pin now. A record
+// that cannot be read is an error, so prune refuses rather than guess.
+// Projects run with another KIND_COMPOSE_STATE_DIR are not seen.
+func RecordedProviders() ([]string, error) {
+	base, err := StateDir()
+	if err != nil {
+		return nil, err
+	}
+	projects, err := os.ReadDir(base)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, proj := range projects {
+		if !proj.IsDir() {
+			continue
+		}
+		if out, err = recordedIn(filepath.Join(base, proj.Name()), out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// recordedIn adds to out the binaries one project's provider targets recorded.
+func recordedIn(project string, out []string) ([]string, error) {
+	targets, err := os.ReadDir(project)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range targets {
+		if !t.IsDir() || !strings.HasPrefix(t.Name(), "provider-") {
+			continue
+		}
+		s, err := (&Provider{dir: filepath.Join(project, t.Name())}).readState()
+		if err != nil {
+			return nil, err
+		}
+		if s != nil && s.Binary.Digest != "" && !slices.Contains(out, s.Binary.Digest) {
+			out = append(out, s.Binary.Digest)
+		}
+	}
+	return out, nil
+}

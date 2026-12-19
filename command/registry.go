@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/blairham/plugin-registry/digest"
 	"github.com/blairham/plugin-registry/host"
 	"github.com/blairham/plugin-registry/hostcmd"
 	"github.com/hashicorp/cli"
@@ -59,6 +60,15 @@ func (m Meta) registryHost(path string) (*host.Host, error) {
 		Protocols: map[string]int{config.ProviderKind: providerProtocol},
 		Requires:  f.Requires.Providers,
 		Mirrors:   f.Mirrors,
+	}
+	// down -v runs the binary up recorded, so cache prune keeps it.
+	h.InUse = func() ([]digest.Digest, error) {
+		recorded, err := target.RecordedProviders()
+		out := make([]digest.Digest, 0, len(recorded))
+		for _, d := range recorded {
+			out = append(out, digest.Digest(d))
+		}
+		return out, err
 	}
 	for _, t := range f.Trust {
 		h.Trust = append(h.Trust, host.Trust{Namespace: t.Namespace, Issuer: t.Issuer, Identity: t.Identity})

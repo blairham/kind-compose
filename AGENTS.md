@@ -46,6 +46,8 @@ context.
   location in `provider-<target>/provider.json`; every later command reads that record (only `up`
   calls `Ensure`), and `down -v` runs `Uninstall`, the inner target's `down -v`, then `Delete` for an
   `OWNED` cluster, all through the recorded binary, refusing if its digest no longer matches.
+  `cache prune` keeps every recorded binary (`target.RecordedProviders`, the registry host's `InUse`),
+  so an `update` followed by a prune never leaves a project unable to tear down.
   Its outputs (`Outputter`, from a dry-run `Configure` asked once) reach the compose interpolation
   in `engine.New`, which loads the project again with them below `.env` and the shell
   (`compose.Options.Outputs`); a `${...}` with the provider's prefix that names no output fails the
