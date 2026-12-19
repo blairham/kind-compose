@@ -7,6 +7,14 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.6.0](https://github.com/blairham/kind-compose/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Added
+
+* pin target provider plugins in kind-compose.lock ([#45](https://github.com/blairham/kind-compose/issues/45)) ([dddca7c](https://github.com/blairham/kind-compose/commit/dddca7c759b07c6d0715fdf8923a717845680297))
+* run projects on target provider plugins ([#48](https://github.com/blairham/kind-compose/issues/48)) ([1477604](https://github.com/blairham/kind-compose/commit/14776046b4a6158a468c5ba4e87583cd9d54b6ef))
+
 ## [0.5.0](https://github.com/blairham/kind-compose/compare/v0.4.0...v0.5.0) (2026-12-17)
 
 
