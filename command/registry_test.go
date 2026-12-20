@@ -178,6 +178,12 @@ func TestFrozenInitRefusesAnUnlockedProvider(t *testing.T) {
 // publishSource publishes a source plugin at kind-compose/source/fragments.
 func (p registryProject) publishSource(t *testing.T, v string) {
 	t.Helper()
+	p.publishSourceBinary(t, v, []byte("source "+v))
+}
+
+// publishSourceBinary publishes bin as kind-compose/source/fragments at v.
+func (p registryProject) publishSourceBinary(t *testing.T, v string, bin []byte) {
+	t.Helper()
 	a, err := address.Parse("blairham/kind-compose/source/fragments", address.Defaults{})
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +199,7 @@ func (p registryProject) publishSource(t *testing.T, v string) {
 	plat := artifact.Platform{OS: host.Platform().OS, Architecture: host.Platform().Architecture}
 	if _, err = publish.Publish(t.Context(), publish.Options{
 		Target: dst, Signer: p.signer, Address: a, Version: ver, Protocol: sourceProtocol,
-		Binaries: []artifact.Binary{{Platform: plat, Data: []byte("source " + v)}},
+		Binaries: []artifact.Binary{{Platform: plat, Data: bin}},
 	}); err != nil {
 		t.Fatal(err)
 	}

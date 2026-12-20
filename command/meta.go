@@ -188,6 +188,10 @@ func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
 		EnvFiles:     g.EnvFiles,
 		DryRun:       g.DryRun,
 		Providers:    &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
+		Fragments: &registrySources{
+			host:   func() (*host.Host, error) { return m.registryHost(g.Config) },
+			stderr: m.Err,
+		},
 	}, m.Out, m.Err)
 }
 
