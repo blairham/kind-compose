@@ -7,7 +7,7 @@
 - the source plugin contract (`proto/kindcompose/source/v1`), the render cache, the placement check
   and the merge run on every command that loads the project.
 
-Still to come: the `fragments` commands, the model recorded at `up`, and the CLI layer (`--preset`,
+`up` also records the names `down` needs (see Lifecycle). Still to come: the `fragments` commands and the CLI layer (`--preset`,
 `--set`, `--feature`). No source plugin exists yet (step 3).
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
@@ -268,8 +268,18 @@ change: they are entries in the same lock.
 - **Teardown must not depend on the current render.** `down` already removes a project's Kubernetes
   objects by its label, so an `update` between `up` and `down` cannot make it miss a service the old
   version created. But the volume names `down -v` passes to the target and the images `down --rmi`
-  removes are read from the model. `up` therefore records the rendered model in the state dir, and
-  `down` reads names from that record, falling back to a fresh render only when there is none.
+  removes are read from the model. So, as built:
+  - `up` records those names (volumes, and images for `--rmi all` and `--rmi local`) in
+    `<state dir>/<project>/fragments-model.json`. It writes them before it creates anything, so an
+    `up` that fails partway still leaves `down` the names.
+  - Each `up` adds to the record rather than replacing it, since what an earlier one created may
+    still be there.
+  - `down`, `down -v` and `down --rmi`, dry runs included, act on the record's names together with
+    the current model's.
+  - `down -v` removes the record once the volumes are gone.
+
+  `down` still renders, so it needs a source plugin and a lock that still answer. What the record
+  saves it from is the render having changed. Only projects with `fragments:` write a record.
 - **Run records.** chaos-lab's run record already carries `kind-compose.lock`, which now names every
   fragment digest a run used.
 

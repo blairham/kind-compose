@@ -88,6 +88,11 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	if out, err = e.Render(ctx); err != nil {
 		return err
 	}
+	// Recorded before anything is created, so an up that fails part way
+	// still leaves down the names of what it made.
+	if rerr := e.recordModel(); rerr != nil {
+		return rerr
+	}
 	if derr := e.deploy(ctx, cs, out, imageSel, o); derr != nil {
 		return derr
 	}
