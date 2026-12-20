@@ -38,6 +38,8 @@ context.
   provider's side, `Open`/`Stream` for kind-compose's, and the gRPC stubs in `targetv1`, generated
   from `proto/kindcompose/target/v1/target.proto` (protoc with protoc-gen-go v1.36.11 and
   protoc-gen-go-grpc v1.6.1). The contract is `docs/design-target-providers.md`.
+- `pkg/vcluster/` — public: `HostName`, the name a vcluster gives what it syncs to the host, so a
+  provider can find a vcluster pod's ServiceAccount there (measured on vcluster 0.38.1).
 - `internal/compose/` — loads compose files with `compose-go`, the loader docker compose uses, so
   interpolation, `.env`, profiles, extends and overrides behave identically.
 - `internal/render/` — compose project → Kubernetes objects. Pure: everything target-specific comes in

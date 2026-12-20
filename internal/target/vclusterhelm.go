@@ -69,6 +69,12 @@ func vclusterValues(ctx context.Context, host *Cluster) (map[string]any, error) 
 	if err != nil {
 		return nil, err
 	}
+	return vclusterValuesFor(subnets, hasMetricsAPI(host)), nil
+}
+
+// vclusterValuesFor is vclusterValues for the kind network's subnets, with
+// the metrics server when the host serves the metrics API.
+func vclusterValuesFor(subnets []string, metrics bool) map[string]any {
 	var ingress []any
 	for _, s := range subnets {
 		ingress = append(ingress, map[string]any{"from": []any{map[string]any{"ipBlock": map[string]any{"cidr": s}}}})
@@ -97,11 +103,14 @@ func vclusterValues(ctx context.Context, host *Cluster) (map[string]any, error) 
 			"resourceQuota": map[string]any{keyEnabled: true, "quota": maps.Clone(vclusterQuota)},
 			"limitRange":    map[string]any{keyEnabled: true},
 		},
+		// A pod runs as its own ServiceAccount's copy on the host, so a target
+		// provider can grant it Pod Identity there (vcluster.HostName).
+		"sync": map[string]any{"toHost": map[string]any{"serviceAccounts": map[string]any{keyEnabled: true}}},
 	}
-	if hasMetricsAPI(host) {
+	if metrics {
 		v["integrations"] = map[string]any{"metricsServer": map[string]any{keyEnabled: true}}
 	}
-	return v, nil
+	return v
 }
 
 // kindSubnets are the kind docker network's IPv4 and IPv6 subnets.

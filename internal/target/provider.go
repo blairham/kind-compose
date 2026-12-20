@@ -93,6 +93,44 @@ type installedInto struct {
 	Kubeconfig string `json:"kubeconfig"`
 	Context    string `json:"context"`
 	Namespace  string `json:"namespace"`
+	// VCluster is set under isolation: vcluster, where the above is the
+	// vcluster's.
+	VCluster *installedVCluster `json:"vcluster,omitempty"`
+}
+
+type installedVCluster struct {
+	Kubeconfig string `json:"kubeconfig"`
+	Context    string `json:"context"`
+	Namespace  string `json:"namespace"` // where the vcluster runs on the host
+	Name       string `json:"name"`
+}
+
+// installedIn is where Install puts the services: c, and under isolation:
+// vcluster its host and the vcluster's name.
+func installedIn(c *Cluster) installedInto {
+	in := installedInto{Kubeconfig: c.Kubeconfig, Context: c.Context, Namespace: c.Namespace}
+	if c.Host != nil {
+		in.VCluster = &installedVCluster{
+			Kubeconfig: c.Host.Kubeconfig, Context: c.Host.Context, Namespace: c.Host.Namespace,
+			Name: vclusterRelease,
+		}
+	}
+	return in
+}
+
+func (i installedInto) kube() *targetv1.Kube {
+	return &targetv1.Kube{Kubeconfig: i.Kubeconfig, Context: i.Context, Namespace: i.Namespace}
+}
+
+func (i installedInto) vcluster() *targetv1.VCluster {
+	if i.VCluster == nil {
+		return nil
+	}
+	v := i.VCluster
+	return &targetv1.VCluster{
+		Host: &targetv1.Kube{Kubeconfig: v.Kubeconfig, Context: v.Context, Namespace: v.Namespace},
+		Name: v.Name,
+	}
 }
 
 // NewProvider returns the provider target name of kind-compose.yml.
@@ -263,9 +301,9 @@ func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cl
 	if err != nil {
 		return nil, err
 	}
-	into := &targetv1.Kube{Kubeconfig: c.Kubeconfig, Context: c.Context, Namespace: c.Namespace}
+	into := installedIn(c)
 	install, err := prov.Install(ctx, &targetv1.InstallRequest{
-		Common: p.common(req.DryRun), Cluster: cluster, Into: into,
+		Common: p.common(req.DryRun), Cluster: cluster, Into: into.kube(), Vcluster: into.vcluster(),
 	})
 	if err == nil {
 		_, err = plugin.Stream(install, progress)
@@ -285,8 +323,7 @@ func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cl
 		return nil, err
 	}
 	err = p.writeState(&providerState{
-		Binary: bin, Cluster: raw,
-		Into: installedInto{Kubeconfig: c.Kubeconfig, Context: c.Context, Namespace: c.Namespace},
+		Binary: bin, Cluster: raw, Into: into,
 	})
 	return c, err
 }
@@ -363,10 +400,10 @@ func (p *Provider) Namespace() string {
 	if in, err := p.recorded(); err == nil {
 		return in.Namespace()
 	}
-	if p.cfg.Namespace != "" {
+	if p.cfg.Namespace != "" && p.cfg.Isolation != config.IsolationVCluster {
 		return p.cfg.Namespace
 	}
-	return compose.DNSName(p.project)
+	return compose.DNSName(p.project) // a vcluster's project namespace is always this
 }
 
 // Platform implements Target.
@@ -529,8 +566,9 @@ func (p *Provider) Down(ctx context.Context, out io.Writer, req DownRequest) err
 	}
 	defer prov.Close()
 	progress := func(line string) { output.Progress(w, "%s", line) }
-	into := &targetv1.Kube{Kubeconfig: s.Into.Kubeconfig, Context: s.Into.Context, Namespace: s.Into.Namespace}
-	un, err := prov.Uninstall(ctx, &targetv1.UninstallRequest{Common: p.common(req.DryRun), Cluster: c, Into: into})
+	un, err := prov.Uninstall(ctx, &targetv1.UninstallRequest{
+		Common: p.common(req.DryRun), Cluster: c, Into: s.Into.kube(), Vcluster: s.Into.vcluster(),
+	})
 	if err == nil {
 		_, err = plugin.Stream(un, progress)
 	}
@@ -578,13 +616,15 @@ func (l *lockedWriter) Write(b []byte) (int, error) {
 // as a bucket is. Anything else, a bare port or a plain name, is not
 // checked. A provider that does not implement Describe is not checked.
 func (p *Provider) checkOutputs(
-	ctx context.Context, prov *plugin.Provider, cluster *targetv1.Cluster, into *targetv1.Kube,
+	ctx context.Context, prov *plugin.Provider, cluster *targetv1.Cluster, into installedInto,
 ) error {
 	_, outputs, err := p.Outputs(ctx)
 	if err != nil || len(outputs) == 0 {
 		return err
 	}
-	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{Common: p.common(false), Cluster: cluster, Into: into})
+	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{
+		Common: p.common(false), Cluster: cluster, Into: into.kube(), Vcluster: into.vcluster(),
+	})
 	if status.Code(err) == codes.Unimplemented {
 		return nil
 	}
@@ -649,8 +689,9 @@ func (p *Provider) ProviderDescription(ctx context.Context) (json.RawMessage, er
 		return nil, err
 	}
 	defer prov.Close()
-	into := &targetv1.Kube{Kubeconfig: s.Into.Kubeconfig, Context: s.Into.Context, Namespace: s.Into.Namespace}
-	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{Common: p.common(false), Cluster: c, Into: into})
+	d, err := prov.Describe(ctx, &targetv1.DescribeRequest{
+		Common: p.common(false), Cluster: c, Into: s.Into.kube(), Vcluster: s.Into.vcluster(),
+	})
 	if status.Code(err) == codes.Unimplemented {
 		return nil, nil
 	}
