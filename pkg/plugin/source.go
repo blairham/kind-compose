@@ -1,0 +1,112 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package plugin
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+
+	"github.com/hashicorp/go-hclog"
+	goplugin "github.com/hashicorp/go-plugin"
+	"google.golang.org/grpc"
+
+	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
+)
+
+// A source plugin renders a project's fragments into compose services
+// (docs/design-fragments.md; the gRPC service is sourcev1, generated from
+// proto/kindcompose/source/v1). It is launched, served and opened as a target
+// provider is, under its own handshake, so neither kind can be started as
+// the other.
+
+// SourceProtocolVersion is the source contract's version.
+const SourceProtocolVersion = 1
+
+// SourceHandshake is the go-plugin handshake every source plugin answers.
+var SourceHandshake = goplugin.HandshakeConfig{
+	ProtocolVersion:  SourceProtocolVersion,
+	MagicCookieKey:   Handshake.MagicCookieKey,
+	MagicCookieValue: "kind-compose-source-plugin",
+}
+
+// SourceDispenseKey is the plugin kind a source plugin serves.
+const SourceDispenseKey = "source"
+
+// SourcePlugin adapts a SourcePluginServer to hashicorp/go-plugin.
+type SourcePlugin struct {
+	goplugin.NetRPCUnsupportedPlugin // gRPC only
+	Impl                             sourcev1.SourcePluginServer
+}
+
+// GRPCServer registers the plugin's implementation.
+func (p *SourcePlugin) GRPCServer(_ *goplugin.GRPCBroker, s *grpc.Server) error {
+	sourcev1.RegisterSourcePluginServer(s, p.Impl)
+	return nil
+}
+
+// GRPCClient returns the generated client.
+func (p *SourcePlugin) GRPCClient(_ context.Context, _ *goplugin.GRPCBroker, c *grpc.ClientConn) (any, error) {
+	return sourcev1.NewSourcePluginClient(c), nil
+}
+
+// LaunchedAsSource reports whether kind-compose launched this process as a
+// source plugin.
+func LaunchedAsSource() bool {
+	return os.Getenv(SourceHandshake.MagicCookieKey) == SourceHandshake.MagicCookieValue
+}
+
+// ServeSource serves impl to kind-compose and returns when kind-compose is
+// done with it.
+func ServeSource(impl sourcev1.SourcePluginServer) {
+	goplugin.Serve(&goplugin.ServeConfig{
+		HandshakeConfig: SourceHandshake,
+		Plugins:         map[string]goplugin.Plugin{SourceDispenseKey: &SourcePlugin{Impl: impl}},
+		GRPCServer:      goplugin.DefaultGRPCServer,
+		Logger:          hclog.NewNullLogger(),
+	})
+}
+
+// Source is a running source plugin process.
+type Source struct {
+	sourcev1.SourcePluginClient
+	client *goplugin.Client
+}
+
+// Close stops the plugin process.
+func (s *Source) Close() { s.client.Kill() }
+
+// OpenSource starts the source plugin binary at path with env added to this
+// process's environment; its own log lines go to stderr.
+func OpenSource(ctx context.Context, path string, env []string, stderr io.Writer) (*Source, error) {
+	cmd := exec.CommandContext(ctx, path) //nolint:gosec // a verified, pinned plugin
+	cmd.Env = append(os.Environ(), env...)
+	client := goplugin.NewClient(&goplugin.ClientConfig{
+		HandshakeConfig:  SourceHandshake,
+		Plugins:          map[string]goplugin.Plugin{SourceDispenseKey: &SourcePlugin{}},
+		Cmd:              cmd,
+		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
+		Logger:           hclog.New(&hclog.LoggerOptions{Output: io.Discard, Level: hclog.Off}),
+		Stderr:           stderr,
+	})
+	rpc, err := client.Client()
+	if err != nil {
+		client.Kill()
+		return nil, fmt.Errorf("starting source plugin %s: %w", path, err)
+	}
+	raw, err := rpc.Dispense(SourceDispenseKey)
+	if err != nil {
+		client.Kill()
+		return nil, fmt.Errorf("source plugin %s: %w", path, err)
+	}
+	c, ok := raw.(sourcev1.SourcePluginClient)
+	if !ok {
+		client.Kill()
+		return nil, errors.New("plugin " + path + " does not serve the source plugin contract")
+	}
+	return &Source{SourcePluginClient: c, client: client}, nil
+}

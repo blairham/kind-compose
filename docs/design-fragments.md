@@ -1,8 +1,14 @@
 # Design: fragments, as a kind-compose plugin
 
-**Status:** being built. Step 1 (the registry) is done. Of step 2, the config (`requires.sources`,
-`fragments:`, `presets:`, `patches:`, `kind-compose.local.yml`) is read and checked, and `init` and
-`update` pin fragments; nothing renders them yet.
+**Status:** being built. Step 1 (the registry) is done. Of step 2, these are in place:
+- the config (`requires.sources`, `fragments:`, `presets:`, `patches:`, `kind-compose.local.yml`) is
+  read and checked;
+- `init` and `update` pin fragments;
+- the source plugin contract (`proto/kindcompose/source/v1`), the render cache, the placement check
+  and the merge run on every command that loads the project.
+
+Still to come: the `fragments` commands, the model recorded at `up`, and the CLI layer (`--preset`,
+`--set`, `--feature`). No source plugin exists yet (step 3).
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
 **Supersedes:** that design's "Phase 2: fragments and configuration overrides", which pointed here.
@@ -153,8 +159,21 @@ cached fragment layers; the plugin never touches the network or the registry.
 | `Render(request)` | Given the instances, their fragments (by path), inputs, features, preset, patches and local file, return a compose model and its **provenance**: for every value, the layer that set it and each layer it overrode |
 
 The plugin must be **deterministic**: no clock, no environment, no network, no randomness. The host
-records a hash of each request and its response in the project's state dir, so it can skip a call
-whose request is unchanged and report when a plugin returns two answers to one request.
+keeps each response under a hash of the plugin binary's digest and the request's deterministic
+encoding, in `$XDG_CACHE_HOME/kind-compose/renders/<hash>/` (`compose.yml`, and the whole response,
+provenance included, as `response.pb`). A command whose request is unchanged loads the cached model
+and never starts the plugin. With `KIND_COMPOSE_RENDER_VERIFY` set, the host renders anyway and fails
+if the answer differs from the cached one: that is how a plugin returning two answers to one request
+is caught.
+- A cached model is checked again on every load, since the cache is a file anyone can edit, and one
+  that fails the check is never cached.
+- The request carries the preset the local file selects. `--preset` comes with the CLI layer.
+- A project renders through exactly one source plugin. A second one in `requires.sources` is an error
+  until there is a reason to choose between them.
+
+The render cache sits in the user's cache directory, not the project's state dir as first drafted.
+The state dir is keyed by project name, which is only settled after the merged model is loaded, and a
+cache keyed by the whole request is correct across projects anyway.
 
 ### What a fragment may not say
 
@@ -165,8 +184,21 @@ where it runs. The host refuses rendered output that sets:
 - `deploy.placement`, `x-kind-compose.tolerations` and `x-kind-compose.serviceAccount`;
 - anything a target decides: cluster, context, namespace, registry.
 
+As built (`internal/fragments/check.go`), that is:
+- a published port, in the short or the long syntax;
+- a bind mount, short or long;
+- `deploy.placement`, or any service-level `x-kind-compose`;
+- `network_mode`, `pid` or `ipc` set to `host`;
+- a volume whose `driver_opts.device` names a host path;
+- any top-level key other than `services`, `volumes`, `networks`, `configs` and `secrets` (so no
+  `name:` and no top-level `x-` keys).
+
 The project sets those, through `patches:` or its own compose files. The check is in the host, not
 only the plugin, so a source plugin cannot widen it.
+
+The rendered model is loaded first, then the project's own compose files, through compose-go as
+before. Interpolation, `.env` and profiles therefore apply to the merged model. A service named in
+both is an error naming the fragment instance and the file, and it suggests `patches:`.
 
 ## Configuration layers
 

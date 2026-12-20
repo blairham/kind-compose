@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// The source plugin contract (docs/design-fragments.md): a plugin that turns
+// a project's fragments into compose services before anything else runs.
+// kind-compose resolves, pins and verifies the fragments and passes the
+// plugin paths to their layers; the plugin never touches the network or the
+// registry.
+//
+// A source plugin must be deterministic: the same request always gets the
+// same response. No clock, no environment, no network, no randomness.
+syntax = "proto3";
+
+package kindcompose.source.v1;
+
+option go_package = "github.com/blairham/kind-compose/pkg/plugin/sourcev1;sourcev1";
+
+service SourcePlugin {
+  // Inspect reports one fragment's inputs, features and outputs.
+  rpc Inspect(InspectRequest) returns (InspectResponse);
+  // Render turns the project's fragment instances into a compose model.
+  rpc Render(RenderRequest) returns (RenderResponse);
+}
+
+// Fragment is one pinned, verified fragment version.
+message Fragment {
+  // Address is the fragment's full address: ghcr.io/acme/kind-compose/fragment/kafka.
+  string address = 1;
+  string version = 2;
+  // Digest is its manifest digest, as kind-compose.lock pins it.
+  string digest = 3;
+  // Layer is the path to the fragment's files: a tar, read-only.
+  string layer = 4;
+}
+
+message InspectRequest {
+  Fragment fragment = 1;
+}
+
+message Input {
+  string name = 1;
+  // Type is the fragment's own name for the input's type: string, int, list, ...
+  string type = 2;
+  // Default is the input's default value as JSON; empty when it has none.
+  bytes default_json = 3;
+  string description = 4;
+  bool required = 5;
+}
+
+message Feature {
+  string name = 1;
+  // On reports whether the feature is on unless a project turns it off.
+  bool on = 2;
+  string description = 3;
+}
+
+message Output {
+  string name = 1;
+  string description = 2;
+}
+
+message InspectResponse {
+  repeated Input inputs = 1;
+  repeated Feature features = 2;
+  repeated Output outputs = 3;
+}
+
+// Instance is one entry under kind-compose.yml's fragments:.
+message Instance {
+  // Name is the instance name, which prefixes its services.
+  string name = 1;
+  // Address is the full address of the fragment it uses.
+  string address = 2;
+  // With is the instance's inputs, as a JSON object.
+  bytes with_json = 3;
+  // Features are +name or -name.
+  repeated string features = 4;
+}
+
+// Preset is the selected entry of kind-compose.yml's presets:.
+message Preset {
+  string name = 1;
+  // Fragments are the instances it runs; none means every one.
+  repeated string fragments = 2;
+  // Features and With are by instance name.
+  map<string, Features> features = 3;
+  map<string, bytes> with_json = 4;
+}
+
+message Features {
+  repeated string features = 1;
+}
+
+// Patch is one entry of kind-compose.yml's patches:, in order.
+message Patch {
+  // Op is set, delete, append or remove.
+  string op = 1;
+  string path = 2;
+  // Value is JSON; empty for delete.
+  bytes value_json = 3;
+}
+
+// Local is kind-compose.local.yml's inputs and features, by instance name.
+message Local {
+  map<string, Features> features = 1;
+  map<string, bytes> with_json = 2;
+}
+
+// RenderRequest is everything a render depends on. kind-compose hashes it to
+// skip a render whose request is unchanged.
+message RenderRequest {
+  // Fragments are every pinned fragment, those instances require included,
+  // ordered by address.
+  repeated Fragment fragments = 1;
+  // Instances are ordered by name.
+  repeated Instance instances = 2;
+  // Preset is unset when none is selected.
+  Preset preset = 3;
+  repeated Patch patches = 4;
+  Local local = 5;
+}
+
+// Setting is one layer's value for one path.
+message Setting {
+  // Layer names it: defaults, a required fragment's address, features,
+  // preset, patches, local or cli.
+  string layer = 1;
+  bytes value_json = 2;
+}
+
+// Provenance is every layer that set one value, lowest first: the last one
+// won.
+message Provenance {
+  // Path is the value's path in the model: services.kafka-1.environment.X.
+  string path = 1;
+  repeated Setting settings = 2;
+}
+
+message RenderResponse {
+  // Compose is the rendered model, a compose file holding services and the
+  // volumes, networks, configs and secrets they use: never placement.
+  bytes compose = 1;
+  repeated Provenance provenance = 2;
+  // Warnings are shown on every render: a patch that edits a fragment's
+  // service, for one.
+  repeated string warnings = 3;
+}

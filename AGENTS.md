@@ -37,7 +37,18 @@ context.
 - `pkg/plugin/` — public: what a target provider imports. The handshake, `Serve`/`Launched` for the
   provider's side, `Open`/`Stream` for kind-compose's, and the gRPC stubs in `targetv1`, generated
   from `proto/kindcompose/target/v1/target.proto` (protoc with protoc-gen-go v1.36.11 and
-  protoc-gen-go-grpc v1.6.1). The contract is `docs/design-target-providers.md`.
+  protoc-gen-go-grpc v1.6.1). The contract is `docs/design-target-providers.md`. A source plugin
+  (`source.go`) imports the same package: its own handshake cookie (`SourceHandshake`, so neither
+  kind can be started as the other), `ServeSource`/`LaunchedAsSource`, `OpenSource`, and the stubs
+  in `sourcev1` from `proto/kindcompose/source/v1/source.proto`. That contract is
+  `docs/design-fragments.md`.
+- `internal/fragments/` — kind-compose's side of the source contract: `Request` (kind-compose.yml
+  plus the lock's pins, ordered so one project gives one request), `Renderer` (the render cache,
+  keyed on the plugin digest and the request; `KIND_COMPOSE_RENDER_VERIFY` re-renders and compares),
+  and `Check`, the placement check every rendered model passes, cached or not. `command/sources.go`
+  feeds it from the registry host, and `engine.New` (`internal/engine/fragments.go`) loads the
+  rendered model ahead of the project's files, refusing a service both define. The command tests'
+  binary is itself the fake source plugin (`TestMain` in `command/sources_test.go`).
 - `pkg/vcluster/` — public: `HostName`, the name a vcluster gives what it syncs to the host, so a
   provider can find a vcluster pod's ServiceAccount there (measured on vcluster 0.38.1).
 - `internal/compose/` — loads compose files with `compose-go`, the loader docker compose uses, so
