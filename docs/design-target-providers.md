@@ -209,12 +209,26 @@ message InstallRequest {
   Common common = 1;
   Cluster cluster = 2;            // the handle Ensure returned
   Kube into = 3;                  // kubeconfig, context, namespace to install into
+  VCluster vcluster = 4;          // under isolation: vcluster: its host and name
+}
+
+message VCluster {
+  Kube host = 1;                  // the host cluster, and the namespace the vcluster runs in
+  string name = 2;                // the vcluster's name
 }
 ```
 
 `into` is usually the handle's own cluster and the project's namespace. Under `isolation: vcluster` it
 is the vcluster's kubeconfig and context, so the services and their DNS names stay inside the
 vcluster, never on the host. That is the decision chaos-lab's local mode is built on.
+
+Under `isolation: vcluster`, `vcluster` (on `Install`, `Describe` and `Uninstall`) says where the
+vcluster runs. kind-compose's vclusters sync ServiceAccounts to the host, so a pod in one runs as
+its ServiceAccount's host copy, `pkg/vcluster.HostName(<sa>, into.namespace, vcluster.name)` in
+`vcluster.host.namespace`. A provider grants Pod Identity to that one, on the host, as an EKS
+association names a host ServiceAccount, and `Uninstall` removes it. The host's webhook and agent
+need to know nothing about vclusters. The project's namespace in a vcluster is always its DNS name,
+so `namespace:` does not move it, and `Common.namespace` says so.
 
 For kind-aws, `Install` is `kind-aws services install` with the project's namespace, plus the
 project's own Pod Identity associations (`podIdentity:` in the file). It is idempotent, and safe to
@@ -361,8 +375,6 @@ reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its 
 
 - **`Stop`.** Whether an `OWNED` cluster should stop on `down`, as an owned kind cluster does, and what
   the services need in order to come back.
-- **Pod Identity under a vcluster** (kind-aws#50): a vcluster's pods do not get credentials from the
-  host's agent today, so a project that needs associations cannot use `isolation: vcluster` yet.
 - **Credentials in compose.** Outputs carry no secrets. Whether a provider's `SecretRef`s should
   become compose `secrets:` with `external: true`, which kind-compose already mounts whole, is open.
 - **More than one provider per target.** One for now. A second would need an order between their

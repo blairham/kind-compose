@@ -111,12 +111,24 @@ message InstallRequest {
   Common common = 1;
   Cluster cluster = 2; // the handle Ensure returned
   Kube into = 3;
+  VCluster vcluster = 4; // set under isolation: vcluster, where into is the vcluster's
+}
+
+// VCluster is the vcluster into is, under isolation: vcluster: where it runs on
+// the host, and its name. It syncs ServiceAccounts to the host, so a pod in
+// it runs as the host ServiceAccount named by kind-compose's
+// pkg/vcluster.HostName(name, into.namespace, vcluster.name), in
+// host.namespace, and a provider associates that one, as on EKS.
+message VCluster {
+  Kube host = 1;   // the host cluster, and the namespace the vcluster runs in
+  string name = 2; // the vcluster's name
 }
 
 message DescribeRequest {
   Common common = 1;
   Cluster cluster = 2;
   Kube into = 3;
+  VCluster vcluster = 4;
 }
 
 message DescribeResponse {
@@ -158,6 +170,7 @@ message UninstallRequest {
   Common common = 1;
   Cluster cluster = 2;
   Kube into = 3;
+  VCluster vcluster = 4;
 }
 
 message DeleteRequest {
