@@ -497,3 +497,21 @@ func TestRecordedProviders(t *testing.T) {
 		t.Fatal("an unreadable record was skipped; prune would remove what it names")
 	}
 }
+
+// Every call carries the install namespace, so Configure's outputs may
+// depend on it; it is Install's into.namespace.
+func TestCommonCarriesTheInstallNamespace(t *testing.T) {
+	for _, tc := range []struct{ ns, want string }{{"", "shop"}, {"shop-ns", "shop-ns"}} {
+		f := newProviderFixture(t, config.Target{Namespace: tc.ns})
+		if got := f.p.common(true).GetNamespace(); got != tc.want {
+			t.Errorf("namespace: %q: Common.Namespace = %q, want %q", tc.ns, got, tc.want)
+		}
+		c, err := f.p.Up(t.Context(), discard(), Requirements{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Namespace != tc.want {
+			t.Errorf("namespace: %q: installed into %q, want %q", tc.ns, c.Namespace, tc.want)
+		}
+	}
+}

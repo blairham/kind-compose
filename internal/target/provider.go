@@ -158,11 +158,12 @@ func (s *providerState) cluster() (*targetv1.Cluster, error) {
 // common is what every request carries.
 func (p *Provider) common(dryRun bool) *targetv1.Common {
 	return &targetv1.Common{
-		Project:  p.project,
-		Target:   p.name,
-		Config:   p.cfg.ProviderConfig,
-		StateDir: filepath.Join(p.dir, "plugin"),
-		DryRun:   dryRun,
+		Project:   p.project,
+		Target:    p.name,
+		Config:    p.cfg.ProviderConfig,
+		StateDir:  filepath.Join(p.dir, "plugin"),
+		Namespace: p.Namespace(),
+		DryRun:    dryRun,
 	}
 }
 

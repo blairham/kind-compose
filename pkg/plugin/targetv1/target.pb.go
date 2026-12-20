@@ -134,6 +134,7 @@ type Common struct {
 	Config        string                 `protobuf:"bytes,3,opt,name=config,proto3" json:"config,omitempty"`                     // the absolute path of the provider's file; kind-compose never parses it
 	StateDir      string                 `protobuf:"bytes,4,opt,name=state_dir,json=stateDir,proto3" json:"state_dir,omitempty"` // a directory for this project and target that the provider may write
 	DryRun        bool                   `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`      // report what would be done; change nothing
+	Namespace     string                 `protobuf:"bytes,6,opt,name=namespace,proto3" json:"namespace,omitempty"`               // where Install puts the services: Install's into.namespace, known before Configure
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -201,6 +202,13 @@ func (x *Common) GetDryRun() bool {
 		return x.DryRun
 	}
 	return false
+}
+
+func (x *Common) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
 }
 
 type Event struct {
@@ -1384,13 +1392,14 @@ var File_kindcompose_target_v1_target_proto protoreflect.FileDescriptor
 
 const file_kindcompose_target_v1_target_proto_rawDesc = "" +
 	"\n" +
-	"\"kindcompose/target/v1/target.proto\x12\x15kindcompose.target.v1\"\x88\x01\n" +
+	"\"kindcompose/target/v1/target.proto\x12\x15kindcompose.target.v1\"\xa6\x01\n" +
 	"\x06Common\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x16\n" +
 	"\x06config\x18\x03 \x01(\tR\x06config\x12\x1b\n" +
 	"\tstate_dir\x18\x04 \x01(\tR\bstateDir\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRun\"\x8e\x01\n" +
+	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x1c\n" +
+	"\tnamespace\x18\x06 \x01(\tR\tnamespace\"\x8e\x01\n" +
 	"\x05Event\x12=\n" +
 	"\bprogress\x18\x01 \x01(\v2\x1f.kindcompose.target.v1.ProgressH\x00R\bprogress\x12=\n" +
 	"\x06result\x18\x02 \x01(\v2#.kindcompose.target.v1.EnsureResultH\x00R\x06resultB\a\n" +
