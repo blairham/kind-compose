@@ -422,11 +422,15 @@ func (e *Engine) downDryRun(ctx context.Context, o DownOptions) error {
 			return err
 		}
 	}
-	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames(), DryRun: true}
+	rec, err := e.readRecord()
+	if err != nil {
+		return err
+	}
+	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: union(e.volumeNames(), rec.Volumes), DryRun: true}
 	if err := e.Target.Down(ctx, e.Err, req); err != nil {
 		return err
 	}
-	return e.removeImages(ctx, o.RemoveImages)
+	return e.removeImages(ctx, e.rmiImages(o.RemoveImages, rec))
 }
 
 // planRemoveAll reports what removeAll would delete.

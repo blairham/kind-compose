@@ -156,16 +156,39 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 			return err
 		}
 	}
-	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames(), Images: e.rmiImages(o.RemoveImages)}
+	// A project that uses fragments also acts on the names earlier ups
+	// recorded: an update since may have renamed what they created.
+	rec, err := e.readRecord()
+	if err != nil {
+		return err
+	}
+	images := e.rmiImages(o.RemoveImages, rec)
+	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: union(e.volumeNames(), rec.Volumes), Images: images}
 	if err := e.Target.Down(ctx, e.Err, req); err != nil {
 		return err
 	}
-	return e.removeImages(ctx, o.RemoveImages)
+	if err := e.removeImages(ctx, images); err != nil {
+		return err
+	}
+	if o.Volumes {
+		return e.forgetModel()
+	}
+	return nil
 }
 
-// rmiImages are the images down's --rmi names: "all" the services' images,
-// or "local" only those without an image: name (built here); "" none.
-func (e *Engine) rmiImages(mode string) []string {
+// rmiImages are the images down's --rmi names (currentImages), with those
+// the record names for the same mode.
+func (e *Engine) rmiImages(mode string, rec modelRecord) []string {
+	if mode == "" {
+		return nil
+	}
+	return union(e.currentImages(mode), rec.Images[mode])
+}
+
+// currentImages are the images down's --rmi names in the current model: "all"
+// the services' images, or "local" only those without an image: name (built
+// here); "" none.
+func (e *Engine) currentImages(mode string) []string {
 	if mode == "" {
 		return nil
 	}
@@ -180,10 +203,9 @@ func (e *Engine) rmiImages(mode string) []string {
 	return out
 }
 
-// removeImages is down's --rmi: "all" the services' images, or "local" only
-// those without an image: name (built here); "" none.
-func (e *Engine) removeImages(ctx context.Context, mode string) error {
-	for _, img := range e.rmiImages(mode) {
+// removeImages is down's --rmi: it removes each of images that exists.
+func (e *Engine) removeImages(ctx context.Context, images []string) error {
+	for _, img := range images {
 		if docker.ImageID(ctx, img) == "" {
 			continue
 		}
