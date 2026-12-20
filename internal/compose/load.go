@@ -26,12 +26,20 @@ type Options struct {
 	Name       string
 	Profiles   []string
 	EnvFiles   []string
-	// Outputs are a target provider's values (its ConfigureResponse.outputs),
-	// interpolated below .env and the shell, which override them.
-	Outputs map[string]string
-	// OutputPrefix is the provider's prefix: a ${...} that starts with it
-	// but names no output is an error, not compose's empty string.
-	OutputPrefix string
+	// Outputs are values other plugins made for the project: a target
+	// provider's, and its fragments'. All are interpolated below .env and the
+	// shell, which override them.
+	Outputs []OutputSet
+}
+
+// OutputSet is one source's outputs.
+type OutputSet struct {
+	// From names the source in errors: "the provider", "the fragments".
+	From   string
+	Values map[string]string
+	// Prefix is the source's own: a ${...} that starts with it but names
+	// no output is an error, not compose's empty string.
+	Prefix string
 }
 
 // Load returns the normalized project.
@@ -47,12 +55,14 @@ func Load(ctx context.Context, o Options) (*types.Project, error) {
 	if o.Name != "" {
 		opts = append(opts, cli.WithName(o.Name))
 	}
-	var missing []string
-	if len(o.Outputs) > 0 || o.OutputPrefix != "" {
+	missing := map[int][]string{}
+	if len(o.Outputs) > 0 {
 		opts = append(opts,
 			// After the shell and .env: Merge keeps what they set.
 			func(po *cli.ProjectOptions) error {
-				po.Environment.Merge(o.Outputs)
+				for _, s := range o.Outputs {
+					po.Environment.Merge(s.Values)
+				}
 				return nil
 			},
 			cli.WithLoadOptions(func(lo *loader.Options) {
@@ -63,8 +73,13 @@ func Load(ctx context.Context, o Options) (*types.Project, error) {
 				lookup := lo.Interpolate.LookupValue
 				lo.Interpolate.LookupValue = func(key string) (string, bool) {
 					v, ok := lookup(key)
-					if !ok && o.OutputPrefix != "" && strings.HasPrefix(key, o.OutputPrefix) && !slices.Contains(missing, key) {
-						missing = append(missing, key)
+					if ok {
+						return v, ok
+					}
+					for i, s := range o.Outputs {
+						if s.Prefix != "" && strings.HasPrefix(key, s.Prefix) && !slices.Contains(missing[i], key) {
+							missing[i] = append(missing[i], key)
+						}
 					}
 					return v, ok
 				}
@@ -79,8 +94,14 @@ func Load(ctx context.Context, o Options) (*types.Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(missing) > 0 {
-		return nil, unknownOutputs(missing, o.Outputs)
+	var errs []error
+	for i, s := range o.Outputs {
+		if len(missing[i]) > 0 {
+			errs = append(errs, unknownOutputs(missing[i], s))
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
 	}
 	return p, nil
 }
@@ -103,21 +124,21 @@ func DNSName(s string) string {
 
 // unknownOutputs is the error for names with a provider's prefix that it
 // does not offer, each with the closest name it does.
-func unknownOutputs(missing []string, outputs map[string]string) error {
+func unknownOutputs(missing []string, s OutputSet) error {
 	slices.Sort(missing)
 	var errs []error
 	for _, m := range missing {
 		best, dist := "", -1
-		for name := range outputs {
+		for name := range s.Values {
 			if d := editDistance(m, name); dist < 0 || d < dist || (d == dist && name < best) {
 				best, dist = name, d
 			}
 		}
 		if best == "" {
-			errs = append(errs, fmt.Errorf("${%s}: the provider offers no outputs", m))
+			errs = append(errs, fmt.Errorf("${%s}: there are no outputs from %s", m, s.From))
 			continue
 		}
-		errs = append(errs, fmt.Errorf("${%s} is not an output of the provider; did you mean ${%s}?", m, best))
+		errs = append(errs, fmt.Errorf("${%s} is not an output of %s; did you mean ${%s}?", m, s.From, best))
 	}
 	return errors.Join(errs...)
 }

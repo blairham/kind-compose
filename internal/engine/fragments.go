@@ -20,7 +20,8 @@ import (
 )
 
 // withFragments renders f's fragments and returns the compose files to load:
-// the rendered model first, then the project's own files. A service both
+// the rendered model first, then the project's own files, and the variables
+// its outputs give the project's interpolation. A service both
 // define is an error, never an override decided by file order: changing a
 // fragment's service is what patches: are for.
 func withFragments(
@@ -30,17 +31,17 @@ func withFragments(
 	cli fragments.CLI,
 	files []string,
 	errw io.Writer,
-) ([]string, error) {
+) ([]string, map[string]string, error) {
 	if r == nil {
-		return nil, errors.New("kind-compose.yml uses fragments, which this command cannot render")
+		return nil, nil, errors.New("kind-compose.yml uses fragments, which this command cannot render")
 	}
 	res, err := r.RenderFragments(ctx, f, cli)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, w := range res.Warnings {
 		if _, err = fmt.Fprintln(errw, "Warning: "+w); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	rendered := map[string]bool{}
@@ -51,7 +52,7 @@ func withFragments(
 	for _, file := range files {
 		own, err := serviceNames(file)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, s := range own {
 			if rendered[s] {
@@ -61,9 +62,12 @@ func withFragments(
 		}
 	}
 	if len(errs) > 0 {
-		return nil, fmt.Errorf("%w\n(change a fragment's service with patches: in kind-compose.yml)", errors.Join(errs...))
+		return nil, nil, fmt.Errorf(
+			"%w\n(change a fragment's service with patches: in kind-compose.yml)",
+			errors.Join(errs...),
+		)
 	}
-	return append([]string{res.Path}, files...), nil
+	return append([]string{res.Path}, files...), res.Outputs, nil
 }
 
 // serviceNames are the services: keys of one compose file, as written.

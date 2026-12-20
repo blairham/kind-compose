@@ -31,7 +31,12 @@ func loadWith(t *testing.T, compose, dotenv string, outputs map[string]string) (
 		}
 	}
 	p, err := Load(t.Context(), Options{
-		Files: []string{f}, WorkingDir: dir, Name: "t", Outputs: outputs, OutputPrefix: "KIND_AWS_",
+		Files: []string{
+			f,
+		},
+		WorkingDir: dir,
+		Name:       "t",
+		Outputs:    []OutputSet{{From: "the provider", Prefix: "KIND_AWS_", Values: outputs}},
 	})
 	if err != nil {
 		return nil, err
@@ -100,5 +105,37 @@ func TestWithoutOutputsUnsetIsEmpty(t *testing.T) {
 	}
 	if v := p.Services["api"].Environment["DB"]; v == nil || *v != "" {
 		t.Errorf("DB = %v, want empty", v)
+	}
+}
+
+// A provider's outputs and the fragments' load together, and a name with
+// either prefix that its source does not offer fails, naming that source.
+func TestTwoOutputSets(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "docker-compose.yml")
+	compose := "services:\n  api:\n    image: api\n    environment:\n" +
+		"      DB: ${KIND_AWS_DB}\n      KAFKA: ${FRAGMENT_EVENTS_BOOTSTRAP}\n      BAD: ${FRAGMENT_EVENTS_BOOTSTRAPS}\n"
+	if err := os.WriteFile(f, []byte(compose), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sets := []OutputSet{
+		{From: "the fragments", Prefix: "FRAGMENT_", Values: map[string]string{"FRAGMENT_EVENTS_BOOTSTRAP": "events-1:9092"}},
+		{From: "the provider", Prefix: "KIND_AWS_", Values: map[string]string{"KIND_AWS_DB": "db:5432"}},
+	}
+	_, err := Load(t.Context(), Options{Files: []string{f}, WorkingDir: dir, Name: "t", Outputs: sets})
+	if err == nil || !strings.Contains(err.Error(),
+		"${FRAGMENT_EVENTS_BOOTSTRAPS} is not an output of the fragments; did you mean ${FRAGMENT_EVENTS_BOOTSTRAP}?") {
+		t.Fatalf("a misspelled fragment output: %v", err)
+	}
+	if err = os.WriteFile(f, []byte(strings.Replace(compose, "BOOTSTRAPS", "BOOTSTRAP", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(t.Context(), Options{Files: []string{f}, WorkingDir: dir, Name: "t", Outputs: sets})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := p.Services["api"].Environment
+	if *env["DB"] != "db:5432" || *env["KAFKA"] != "events-1:9092" {
+		t.Fatalf("env DB=%s KAFKA=%s; want both sources' values", *env["DB"], *env["KAFKA"])
 	}
 }

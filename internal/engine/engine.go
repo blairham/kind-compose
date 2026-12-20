@@ -120,15 +120,18 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if workDir == "" {
 		workDir = filepath.Dir(files[0])
 	}
+	co := compose.Options{WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles}
 	switch {
 	case len(f.Fragments) > 0:
-		if files, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, files, errw); err != nil {
+		var outputs map[string]string
+		if files, outputs, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, files, errw); err != nil {
 			return nil, err
 		}
+		co.Outputs = []compose.OutputSet{{From: "the fragments", Prefix: fragments.OutputPrefix, Values: outputs}}
 	case !o.FragmentFlags.Empty():
 		return nil, errors.New("--preset, --set and --feature apply to fragments, and kind-compose.yml uses none")
 	}
-	co := compose.Options{Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles}
+	co.Files = files
 	p, err := compose.Load(ctx, co)
 	if err != nil {
 		return nil, err
@@ -144,9 +147,11 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	// A provider's outputs need the project's name, which the first load
 	// settles; the project is then loaded again with them.
 	if out, ok := t.(target.Outputter); ok {
-		if co.OutputPrefix, co.Outputs, err = out.Outputs(ctx); err != nil {
-			return nil, err
+		prefix, outputs, oerr := out.Outputs(ctx)
+		if oerr != nil {
+			return nil, oerr
 		}
+		co.Outputs = append(co.Outputs, compose.OutputSet{From: "the provider", Prefix: prefix, Values: outputs})
 		co.Name = p.Name
 		if p, err = compose.Load(ctx, co); err != nil {
 			return nil, err

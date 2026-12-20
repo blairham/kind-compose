@@ -47,6 +47,8 @@ context.
   keyed on the plugin digest and the request; `KIND_COMPOSE_RENDER_VERIFY` re-renders and compares),
   and `Check`, the placement check every rendered model passes, cached or not. `CLI` (`cli.go`) is
   the general options `--preset`, `--set` and `--feature`, carried in the request's `cli` layer.
+  `Variables` (`outputs.go`) turns a render's outputs into `FRAGMENT_<INSTANCE>_<OUTPUT>`, which
+  `engine.New` interpolates as one `compose.OutputSet` beside a provider's.
   `command/fragments.go` is `fragments list/show/why/diff`. An `up` of a fragment project records
   the volume and image names `down` needs (`internal/engine/record.go`). `command/sources.go`
   feeds it from the registry host, and `engine.New` (`internal/engine/fragments.go`) loads the
@@ -70,7 +72,7 @@ context.
   so an `update` followed by a prune never leaves a project unable to tear down.
   Its outputs (`Outputter`, from a dry-run `Configure` asked once) reach the compose interpolation
   in `engine.New`, which loads the project again with them below `.env` and the shell
-  (`compose.Options.Outputs`); a `${...}` with the provider's prefix that names no output fails the
+  (`compose.Options.Outputs`, one `OutputSet` per source); a `${...}` with the provider's prefix that names no output fails the
   load. `up` checks them against `Describe` after `Install` (`checkOutputs`).
   `describe` adds the recorded binary's `Describe` as its `provider` object (`ProviderDescriber`).
   Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary

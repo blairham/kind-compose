@@ -152,4 +152,8 @@ message RenderResponse {
   // Warnings are shown on every render: a patch that edits a fragment's
   // service, for one.
   repeated string warnings = 3;
+  // Outputs are every instance's outputs, keyed <instance>.<output>, as the
+  // fragment's templates rendered them. The project's compose files read
+  // each as ${FRAGMENT_<INSTANCE>_<OUTPUT>}: upper case, '-' as '_'.
+  map<string, string> outputs = 4;
 }
