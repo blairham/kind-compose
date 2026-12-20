@@ -138,7 +138,7 @@ it), each at a path that names it, such as `blairham/provider/kind-aws/0.9.0/kin
 | `external: true` volumes, configs, secrets | the existing claim / ConfigMap / Secret of that name, never created or deleted |
 | `deploy.placement.constraints` | a nodeSelector (`node.labels.<k> == <v>`, hostname, os/arch) |
 | `gpus:` / GPU device reservations | the device plugin's resource (`nvidia.com/gpu`, `amd.com/gpu`) |
-| `x-kind-compose: {serviceAccount, tolerations}` | the pod's service account and tolerations (docker compose ignores it) |
+| `x-kind-compose: {serviceAccount, tolerations, secretEnv}` | the pod's service account and tolerations, and environment variables from a Secret's keys in the project's namespace (`secretEnv: {NAME: {secret: <name>, key: <key>}}`; a name also in `environment:` is an error). docker compose ignores it |
 | `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
 | `depends_on:` conditions | `up` starts each service once its dependencies meet them |
 
