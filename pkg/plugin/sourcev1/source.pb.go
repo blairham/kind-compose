@@ -966,7 +966,11 @@ type RenderResponse struct {
 	Provenance []*Provenance `protobuf:"bytes,2,rep,name=provenance,proto3" json:"provenance,omitempty"`
 	// Warnings are shown on every render: a patch that edits a fragment's
 	// service, for one.
-	Warnings      []string `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Warnings []string `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// Outputs are every instance's outputs, keyed <instance>.<output>, as the
+	// fragment's templates rendered them. The project's compose files read
+	// each as ${FRAGMENT_<INSTANCE>_<OUTPUT>}: upper case, '-' as '_'.
+	Outputs       map[string]string `protobuf:"bytes,4,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1018,6 +1022,13 @@ func (x *RenderResponse) GetProvenance() []*Provenance {
 func (x *RenderResponse) GetWarnings() []string {
 	if x != nil {
 		return x.Warnings
+	}
+	return nil
+}
+
+func (x *RenderResponse) GetOutputs() map[string]string {
+	if x != nil {
+		return x.Outputs
 	}
 	return nil
 }
@@ -1106,13 +1117,17 @@ const file_kindcompose_source_v1_source_proto_rawDesc = "" +
 	"\n" +
 	"Provenance\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12:\n" +
-	"\bsettings\x18\x02 \x03(\v2\x1e.kindcompose.source.v1.SettingR\bsettings\"\x89\x01\n" +
+	"\bsettings\x18\x02 \x03(\v2\x1e.kindcompose.source.v1.SettingR\bsettings\"\x93\x02\n" +
 	"\x0eRenderResponse\x12\x18\n" +
 	"\acompose\x18\x01 \x01(\fR\acompose\x12A\n" +
 	"\n" +
 	"provenance\x18\x02 \x03(\v2!.kindcompose.source.v1.ProvenanceR\n" +
 	"provenance\x12\x1a\n" +
-	"\bwarnings\x18\x03 \x03(\tR\bwarnings2\xbf\x01\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\x12L\n" +
+	"\aoutputs\x18\x04 \x03(\v22.kindcompose.source.v1.RenderResponse.OutputsEntryR\aoutputs\x1a:\n" +
+	"\fOutputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xbf\x01\n" +
 	"\fSourcePlugin\x12X\n" +
 	"\aInspect\x12%.kindcompose.source.v1.InspectRequest\x1a&.kindcompose.source.v1.InspectResponse\x12U\n" +
 	"\x06Render\x12$.kindcompose.source.v1.RenderRequest\x1a%.kindcompose.source.v1.RenderResponseB?Z=github.com/blairham/kind-compose/pkg/plugin/sourcev1;sourcev1b\x06proto3"
@@ -1129,7 +1144,7 @@ func file_kindcompose_source_v1_source_proto_rawDescGZIP() []byte {
 	return file_kindcompose_source_v1_source_proto_rawDescData
 }
 
-var file_kindcompose_source_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_kindcompose_source_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_kindcompose_source_v1_source_proto_goTypes = []any{
 	(*Fragment)(nil),        // 0: kindcompose.source.v1.Fragment
 	(*InspectRequest)(nil),  // 1: kindcompose.source.v1.InspectRequest
@@ -1153,6 +1168,7 @@ var file_kindcompose_source_v1_source_proto_goTypes = []any{
 	nil,                     // 19: kindcompose.source.v1.Local.WithJsonEntry
 	nil,                     // 20: kindcompose.source.v1.Cli.FeaturesEntry
 	nil,                     // 21: kindcompose.source.v1.Cli.WithJsonEntry
+	nil,                     // 22: kindcompose.source.v1.RenderResponse.OutputsEntry
 }
 var file_kindcompose_source_v1_source_proto_depIdxs = []int32{
 	0,  // 0: kindcompose.source.v1.InspectRequest.fragment:type_name -> kindcompose.source.v1.Fragment
@@ -1173,18 +1189,19 @@ var file_kindcompose_source_v1_source_proto_depIdxs = []int32{
 	11, // 15: kindcompose.source.v1.RenderRequest.cli:type_name -> kindcompose.source.v1.Cli
 	13, // 16: kindcompose.source.v1.Provenance.settings:type_name -> kindcompose.source.v1.Setting
 	14, // 17: kindcompose.source.v1.RenderResponse.provenance:type_name -> kindcompose.source.v1.Provenance
-	8,  // 18: kindcompose.source.v1.Preset.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	8,  // 19: kindcompose.source.v1.Local.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	8,  // 20: kindcompose.source.v1.Cli.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	1,  // 21: kindcompose.source.v1.SourcePlugin.Inspect:input_type -> kindcompose.source.v1.InspectRequest
-	12, // 22: kindcompose.source.v1.SourcePlugin.Render:input_type -> kindcompose.source.v1.RenderRequest
-	5,  // 23: kindcompose.source.v1.SourcePlugin.Inspect:output_type -> kindcompose.source.v1.InspectResponse
-	15, // 24: kindcompose.source.v1.SourcePlugin.Render:output_type -> kindcompose.source.v1.RenderResponse
-	23, // [23:25] is the sub-list for method output_type
-	21, // [21:23] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	22, // 18: kindcompose.source.v1.RenderResponse.outputs:type_name -> kindcompose.source.v1.RenderResponse.OutputsEntry
+	8,  // 19: kindcompose.source.v1.Preset.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	8,  // 20: kindcompose.source.v1.Local.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	8,  // 21: kindcompose.source.v1.Cli.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	1,  // 22: kindcompose.source.v1.SourcePlugin.Inspect:input_type -> kindcompose.source.v1.InspectRequest
+	12, // 23: kindcompose.source.v1.SourcePlugin.Render:input_type -> kindcompose.source.v1.RenderRequest
+	5,  // 24: kindcompose.source.v1.SourcePlugin.Inspect:output_type -> kindcompose.source.v1.InspectResponse
+	15, // 25: kindcompose.source.v1.SourcePlugin.Render:output_type -> kindcompose.source.v1.RenderResponse
+	24, // [24:26] is the sub-list for method output_type
+	22, // [22:24] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_kindcompose_source_v1_source_proto_init() }
@@ -1198,7 +1215,7 @@ func file_kindcompose_source_v1_source_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kindcompose_source_v1_source_proto_rawDesc), len(file_kindcompose_source_v1_source_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

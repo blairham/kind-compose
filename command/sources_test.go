@@ -69,6 +69,10 @@ func (fakeSource) Render(_ context.Context, r *sourcev1.RenderRequest) (*sourcev
 		}
 		fmt.Fprintf(&b, "      SIZE: %q\n", value)
 		resp.Provenance = append(resp.Provenance, size)
+		if resp.Outputs == nil {
+			resp.Outputs = map[string]string{}
+		}
+		resp.Outputs[in.GetName()+".bootstrap"] = in.GetName() + "-1:9092"
 	}
 	resp.Compose = []byte(b.String())
 	return resp, nil
@@ -195,7 +199,8 @@ func TestConfigRendersFragmentsThroughTheSourcePlugin(t *testing.T) {
 	p.publishFragment(t, "kafka", "2.0.0", "^0.1")
 	p.useFragments(t)
 	if err = os.WriteFile(filepath.Join(p.dir, "compose.yaml"),
-		[]byte("services:\n  web:\n    image: web\n    depends_on: [events-1]\n"), 0o600); err != nil {
+		[]byte("services:\n  web:\n    image: web\n    depends_on: [events-1]\n"+
+			"    environment:\n      KAFKA: ${FRAGMENT_EVENTS_BOOTSTRAP}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -209,7 +214,13 @@ func TestConfigRendersFragmentsThroughTheSourcePlugin(t *testing.T) {
 		!strings.Contains(out, "web:") {
 		t.Fatalf("config does not show the rendered fragment beside the project's service:\n%s", out)
 	}
-	registryCLI(t, 0, "config")
+	// The fragment's output reaches the project's own service, from the
+	// cache as from the plugin.
+	for range 2 {
+		if out, _ = registryCLI(t, 0, "config"); !strings.Contains(out, "KAFKA: events-1:9092") {
+			t.Fatalf("the project's ${FRAGMENT_EVENTS_BOOTSTRAP} did not get the fragment's output:\n%s", out)
+		}
+	}
 	if b, _ := os.ReadFile(log); strings.Count(string(b), "Render") != 1 {
 		t.Fatalf("an unchanged project rendered again; the plugin answered %d times", strings.Count(string(b), "Render"))
 	}

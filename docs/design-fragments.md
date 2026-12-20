@@ -306,13 +306,33 @@ change: they are entries in the same lock.
 4. **Two real fragments,** published by their owners, used by one project, before the schema is
    called stable.
 
+## Decided for the renderer (#41)
+
+Proposed on #41 and accepted by the maintainer on 2026-12-20:
+
+- **Templating:** Go `text/template` with `missingkey=error`, so a misspelled input fails the render.
+  The function set is fixed: `default`, `required`, `quote`, `toYaml`, `indent`, `join`, `list`,
+  `has`, `feature`. There is no sprig, whose `env`, `now` and `randAlpha` would break purity.
+  Templates see `.Instance`, `.With` (inputs, defaults applied), `.Features` and `.Requires.<dep>`.
+- **Outputs** are templates in `fragment.yml`, rendered with everything else:
+  `outputs: {connect: "{{ .Instance }}-1:2181"}`. Service names are instance-prefixed and so known
+  before anything runs, which keeps rendering pure.
+  - A requiring fragment reads them as `.Requires.<dep>.Outputs.<name>`; requirements render first,
+    and a cycle is a render error.
+  - The project's compose files read them as `${FRAGMENT_<INSTANCE>_<OUTPUT>}`: upper case, `-` as
+    `_`. They come through `RenderResponse.outputs`, keyed `<instance>.<output>`.
+  - Built in kind-compose: the host turns the keys into variables (`fragments.Variables`) and
+    interpolates them as it does a provider's outputs, below `.env` and the shell. A
+    `${FRAGMENT_...}` that names no output fails the load with the closest name. Two keys that make
+    one variable, or a malformed key, are the plugin's error, and that response is never cached.
+- **Which instance satisfies a requirement:** the project's own instance of the same fragment address
+  if it has one, so one zookeeper serves kafka and the project. Otherwise the plugin makes one, named
+  `<requirer>-<dep>` (`events-zk`). One instance per address matches the lock's one-version rule.
+
 ## Open questions
 
-- **Outputs.** How a fragment hands its address or credentials to the fragment that requires it
-  (zookeeper's connect string to kafka), and whether outputs ever reach the project's own services.
 - **Fragments that need target services.** A Postgres fragment could be satisfied by a container or
   by kind-aws's RDS stand-in. Whether a fragment can ask a target for a service, and how that stays
   out of placement, is open.
 - **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment.
-- **Templating.** Which template language the plugin uses, and how little of it is enough.
 - **The name.** Whether "fragments" stays the name.

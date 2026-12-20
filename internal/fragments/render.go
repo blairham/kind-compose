@@ -60,7 +60,10 @@ type Result struct {
 	Warnings []string
 	// Provenance is every layer that set each value (fragments why).
 	Provenance []*sourcev1.Provenance
-	Cached     bool
+	// Outputs are the compose variables the render made:
+	// FRAGMENT_<INSTANCE>_<OUTPUT>.
+	Outputs map[string]string
+	Cached  bool
 }
 
 // Key is the cache key for req: the plugin's digest and the request's
@@ -110,6 +113,9 @@ func (r Renderer) Render(ctx context.Context, req *sourcev1.RenderRequest) (Resu
 	if _, err = Check(resp.GetCompose()); err != nil {
 		return Result{}, err
 	}
+	if _, err = Variables(resp.GetOutputs()); err != nil {
+		return Result{}, err
+	}
 	if werr := writeEntry(r.Dir, key, resp); werr != nil {
 		return Result{}, werr
 	}
@@ -122,9 +128,13 @@ func result(dir string, resp *sourcev1.RenderResponse, cached bool) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
+	vars, err := Variables(resp.GetOutputs())
+	if err != nil {
+		return Result{}, err
+	}
 	return Result{
 		Path: filepath.Join(dir, ComposeFile), Services: services, Warnings: resp.GetWarnings(),
-		Provenance: resp.GetProvenance(), Cached: cached,
+		Provenance: resp.GetProvenance(), Outputs: vars, Cached: cached,
 	}, nil
 }
 
