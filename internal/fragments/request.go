@@ -40,9 +40,10 @@ func Address(fr config.Fragment) (string, error) {
 }
 
 // Request is the render request for f: every pin, f's instances, the preset
-// the local file selects, f's patches and the local file's inputs. Everything
-// is ordered, so one project always gives one request.
-func Request(f *config.File, pins []Pin) (*sourcev1.RenderRequest, error) {
+// cli or else the local file selects, f's patches, the local file's inputs,
+// and cli's --set and --feature. Everything is ordered, so one project and
+// one command line always give one request.
+func Request(f *config.File, pins []Pin, cli CLI) (*sourcev1.RenderRequest, error) {
 	req := &sourcev1.RenderRequest{}
 	pinned := map[string]bool{}
 	for _, p := range slices.SortedFunc(slices.Values(pins), func(a, b Pin) int {
@@ -67,21 +68,25 @@ func Request(f *config.File, pins []Pin) (*sourcev1.RenderRequest, error) {
 		}
 		req.Patches = append(req.Patches, sp)
 	}
-	if f.Local == nil {
-		return req, nil
-	}
-	if name := f.Local.Preset; name != "" {
-		p, err := preset(name, f.Presets[name])
-		if err != nil {
-			return nil, err
-		}
-		req.Preset = p
-	}
-	l, err := local(f.Local)
+	name, err := cli.presetName(f)
 	if err != nil {
 		return nil, err
 	}
-	req.Local = l
+	if name != "" {
+		if req.Preset, err = preset(name, f.Presets[name]); err != nil {
+			return nil, err
+		}
+	}
+	if len(cli.Set) > 0 || len(cli.Feature) > 0 {
+		if req.Cli, err = cli.layer(f); err != nil {
+			return nil, err
+		}
+	}
+	if f.Local != nil {
+		if req.Local, err = local(f.Local); err != nil {
+			return nil, err
+		}
+	}
 	return req, nil
 }
 

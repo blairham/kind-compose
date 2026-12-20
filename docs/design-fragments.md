@@ -5,10 +5,12 @@
   read and checked;
 - `init` and `update` pin fragments;
 - the source plugin contract (`proto/kindcompose/source/v1`), the render cache, the placement check
-  and the merge run on every command that loads the project.
+  and the merge run on every command that loads the project;
+- `up` records the names `down` needs (see Lifecycle);
+- the CLI layer (`--preset`, `--set`, `--feature`, general options on every command) and the
+  `fragments list/show/why/diff` commands.
 
-`up` also records the names `down` needs (see Lifecycle). Still to come: the `fragments` commands and the CLI layer (`--preset`,
-`--set`, `--feature`). No source plugin exists yet (step 3).
+No source plugin exists yet (step 3).
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
 **Supersedes:** that design's "Phase 2: fragments and configuration overrides", which pointed here.
@@ -167,7 +169,12 @@ if the answer differs from the cached one: that is how a plugin returning two an
 is caught.
 - A cached model is checked again on every load, since the cache is a file anyone can edit, and one
   that fails the check is never cached.
-- The request carries the preset the local file selects. `--preset` comes with the CLI layer.
+- The request carries the preset `--preset` names, else the one the local file selects, and the
+  CLI layer as its own field (`cli`): each `--set` instance's inputs as one JSON object, each
+  `--feature` in the order given. kind-compose checks that each names an instance and is well
+  formed; whether the input or feature exists is the plugin's to say. Because the flags are in the
+  request, they are in the render cache's key, and one command line never answers for another.
+  The flags on a project without `fragments:` are an error, not ignored.
 - A project renders through exactly one source plugin. A second one in `requires.sources` is an error
   until there is a reason to choose between them.
 
@@ -256,7 +263,11 @@ merged model, exactly as they do today.
 | `kind-compose fragments list` | Instances, their fragments, locked versions and enabled features |
 | `kind-compose fragments show <address>` | A fragment's inputs, features and outputs (`Inspect`) |
 | `kind-compose fragments why <path>` | Every layer that touched one value, and which won |
-| `kind-compose fragments diff --preset a --preset b` | The rendered models of two presets, compared |
+| `kind-compose fragments diff <preset> <preset>` | The rendered models of two presets, compared (`none` for no preset) |
+
+`show` takes an instance name too. `why` renders as `up` would, flags included, and takes a path
+that holds several values (`services.events-1`) to show each. `diff` names its presets as
+arguments, since `--preset` is a general option.
 
 `init`, `update` and `providers list` (the registry's shared commands) cover fragments without
 change: they are entries in the same lock.

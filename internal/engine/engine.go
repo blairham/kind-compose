@@ -54,12 +54,14 @@ type Options struct {
 	// Fragments renders kind-compose.yml's fragments: through its source
 	// plugin; nil refuses a project that has any.
 	Fragments FragmentRenderer
+	// FragmentFlags are --preset, --set and --feature.
+	FragmentFlags fragments.CLI
 }
 
 // FragmentRenderer renders a project's fragments into a compose file
 // (docs/design-fragments.md).
 type FragmentRenderer interface {
-	RenderFragments(ctx context.Context, f *config.File) (fragments.Result, error)
+	RenderFragments(ctx context.Context, f *config.File, cli fragments.CLI) (fragments.Result, error)
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -118,10 +120,13 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if workDir == "" {
 		workDir = filepath.Dir(files[0])
 	}
-	if len(f.Fragments) > 0 {
-		if files, err = withFragments(ctx, o.Fragments, f, files, errw); err != nil {
+	switch {
+	case len(f.Fragments) > 0:
+		if files, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, files, errw); err != nil {
 			return nil, err
 		}
+	case !o.FragmentFlags.Empty():
+		return nil, errors.New("--preset, --set and --feature apply to fragments, and kind-compose.yml uses none")
 	}
 	co := compose.Options{Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles}
 	p, err := compose.Load(ctx, co)

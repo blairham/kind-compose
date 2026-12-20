@@ -116,6 +116,7 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 	// The plugin registry's shared commands: init, update, providers ...,
 	// cache prune, dev ... None shares a name with a compose command.
 	maps.Copy(cmds, registryCommands(meta))
+	maps.Copy(cmds, fragmentCommands(m))
 	for name, synopsis := range groups {
 		cmds[name] = func() (cli.Command, error) { return &groupCommand{name: name, synopsis: synopsis}, nil }
 	}

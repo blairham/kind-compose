@@ -19,6 +19,7 @@ import (
 	"github.com/blairham/kind-compose/internal/fragments"
 	"github.com/blairham/kind-compose/internal/target"
 	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
+	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
 
 // renderVerifyEnv, when set, renders even when the cache answers, and fails
@@ -33,39 +34,72 @@ type registrySources struct {
 	stderr io.Writer
 }
 
-// RenderFragments implements engine.FragmentRenderer.
-func (r *registrySources) RenderFragments(ctx context.Context, f *config.File) (fragments.Result, error) {
+// sourcePlugin is the source plugin a project renders through.
+type sourcePlugin struct {
+	path, digest string
+	env          []string
+}
+
+// plugin resolves the one source plugin f requires.
+func (r *registrySources) plugin(ctx context.Context, h *host.Host, f *config.File) (sourcePlugin, error) {
 	if len(f.Requires.Sources) != 1 {
-		return fragments.Result{}, fmt.Errorf("fragments: render through one source plugin; requires.sources names %d",
+		return sourcePlugin{}, fmt.Errorf("fragments render through one source plugin; requires.sources names %d",
 			len(f.Requires.Sources))
-	}
-	h, err := r.host()
-	if err != nil {
-		return fragments.Result{}, err
 	}
 	addr := slices.Collect(maps.Keys(f.Requires.Sources))[0]
 	bin, err := h.Plugin(ctx, addr)
 	if err != nil {
-		return fragments.Result{}, err
+		return sourcePlugin{}, err
 	}
-	pluginDigest, err := target.FileDigest(bin)
+	d, err := target.FileDigest(bin)
 	if err != nil {
-		return fragments.Result{}, err
+		return sourcePlugin{}, err
 	}
+	return sourcePlugin{path: bin, digest: d, env: h.PluginEnv()}, nil
+}
+
+func (r *registrySources) open(ctx context.Context, p sourcePlugin) (*kcplugin.Source, error) {
+	return kcplugin.OpenSource(ctx, p.path, p.env, r.stderr)
+}
+
+// pins are every fragment kind-compose.lock pins, with their layers fetched
+// when this machine lacks them.
+func pins(ctx context.Context, h *host.Host) ([]fragments.Pin, error) {
 	l, err := h.Lock()
 	if err != nil {
-		return fragments.Result{}, fmt.Errorf("fragments need kind-compose.lock; run kind-compose init: %w", err)
+		return nil, fmt.Errorf("fragments need kind-compose.lock; run kind-compose init: %w", err)
 	}
-	pins := make([]fragments.Pin, 0, len(l.Fragments))
+	out := make([]fragments.Pin, 0, len(l.Fragments))
 	for _, k := range slices.Sorted(maps.Keys(l.Fragments)) {
 		got, ferr := h.Fragment(ctx, k)
 		if ferr != nil {
-			return fragments.Result{}, ferr
+			return nil, ferr
 		}
 		e := l.Fragments[k]
-		pins = append(pins, fragments.Pin{Address: k, Version: e.Version, Digest: string(e.Digest), Layer: got.Files})
+		out = append(out, fragments.Pin{Address: k, Version: e.Version, Digest: string(e.Digest), Layer: got.Files})
 	}
-	req, err := fragments.Request(f, pins)
+	return out, nil
+}
+
+// RenderFragments implements engine.FragmentRenderer.
+func (r *registrySources) RenderFragments(
+	ctx context.Context,
+	f *config.File,
+	cli fragments.CLI,
+) (fragments.Result, error) {
+	h, err := r.host()
+	if err != nil {
+		return fragments.Result{}, err
+	}
+	p, err := r.plugin(ctx, h, f)
+	if err != nil {
+		return fragments.Result{}, err
+	}
+	ps, err := pins(ctx, h)
+	if err != nil {
+		return fragments.Result{}, err
+	}
+	req, err := fragments.Request(f, ps, cli)
 	if err != nil {
 		return fragments.Result{}, err
 	}
@@ -73,19 +107,51 @@ func (r *registrySources) RenderFragments(ctx context.Context, f *config.File) (
 	if err != nil {
 		return fragments.Result{}, err
 	}
-	env := h.PluginEnv()
 	return fragments.Renderer{
 		Dir:          dir,
-		PluginDigest: pluginDigest,
+		PluginDigest: p.digest,
 		Verify:       os.Getenv(renderVerifyEnv) != "",
 		Open: func(ctx context.Context) (fragments.Client, func(), error) {
-			s, oerr := kcplugin.OpenSource(ctx, bin, env, r.stderr)
+			s, oerr := r.open(ctx, p)
 			if oerr != nil {
 				return nil, nil, oerr
 			}
 			return s, s.Close, nil
 		},
 	}.Render(ctx, req)
+}
+
+// Inspect asks the source plugin about the pinned fragment at addr.
+func (r *registrySources) Inspect(ctx context.Context, f *config.File, addr string) (*sourcev1.InspectResponse, error) {
+	h, err := r.host()
+	if err != nil {
+		return nil, err
+	}
+	a, err := h.Parse(addr)
+	if err != nil {
+		return nil, err
+	}
+	ps, err := pins(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(ps, func(p fragments.Pin) bool { return p.Address == a.String() })
+	if i < 0 {
+		return nil, fmt.Errorf("%s is not in kind-compose.lock; run kind-compose init", a)
+	}
+	p, err := r.plugin(ctx, h, f)
+	if err != nil {
+		return nil, err
+	}
+	s, err := r.open(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	pin := ps[i]
+	return s.Inspect(ctx, &sourcev1.InspectRequest{Fragment: &sourcev1.Fragment{
+		Address: pin.Address, Version: pin.Version, Digest: pin.Digest, Layer: pin.Layer,
+	}})
 }
 
 // renderCacheDir is $XDG_CACHE_HOME/kind-compose/renders, or the platform's

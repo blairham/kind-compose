@@ -22,7 +22,7 @@ type fakeFragments struct {
 	calls int
 }
 
-func (f *fakeFragments) RenderFragments(_ context.Context, _ *config.File) (fragments.Result, error) {
+func (f *fakeFragments) RenderFragments(_ context.Context, _ *config.File, _ fragments.CLI) (fragments.Result, error) {
 	f.calls++
 	path := filepath.Join(f.dir, fragments.ComposeFile)
 	if err := os.WriteFile(path, []byte(f.model), 0o600); err != nil {

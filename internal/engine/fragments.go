@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/fragments"
 )
 
 // withFragments renders f's fragments and returns the compose files to load:
@@ -26,13 +27,14 @@ func withFragments(
 	ctx context.Context,
 	r FragmentRenderer,
 	f *config.File,
+	cli fragments.CLI,
 	files []string,
 	errw io.Writer,
 ) ([]string, error) {
 	if r == nil {
 		return nil, errors.New("kind-compose.yml uses fragments, which this command cannot render")
 	}
-	res, err := r.RenderFragments(ctx, f)
+	res, err := r.RenderFragments(ctx, f, cli)
 	if err != nil {
 		return nil, err
 	}
