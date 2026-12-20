@@ -7,6 +7,16 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.9.0](https://github.com/blairham/kind-compose/compare/v0.8.0...v0.9.0) (2026-12-20)
+
+
+### Added
+
+* down acts on the names every up of a fragment project recorded ([#65](https://github.com/blairham/kind-compose/issues/65)) ([1063bcb](https://github.com/blairham/kind-compose/commit/1063bcb577f30bf7f2606e4f9463dea5208a6470))
+* fragments list/show/why/diff and the --preset/--set/--feature layer ([#66](https://github.com/blairham/kind-compose/issues/66)) ([6056f68](https://github.com/blairham/kind-compose/commit/6056f68e42be7b41b5016ae3051c57dc5f019c04))
+* the source plugin contract, rendered fragments merged into the project ([#63](https://github.com/blairham/kind-compose/issues/63)) ([fd47eac](https://github.com/blairham/kind-compose/commit/fd47eac7918bc4c126bc50133a0d37524db856ff))
+* x-kind-compose secretEnv, environment variables from a Secret's keys ([#68](https://github.com/blairham/kind-compose/issues/68)) ([9bee346](https://github.com/blairham/kind-compose/commit/9bee3462faf57aed816f8ebd2b2baba177966a87))
+
 ## [0.8.0](https://github.com/blairham/kind-compose/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
