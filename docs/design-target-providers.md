@@ -94,6 +94,7 @@ Every request carries:
 | `config` | the absolute path of the provider's file. kind-compose never parses it |
 | `state_dir` | a directory kind-compose gives this project and target, which the provider may write |
 | `dry_run` | report what would be done; change nothing |
+| `namespace` | where `Install` puts the services: the target's `namespace:`, else the project's DNS name. Known before `Configure`, so an output may depend on it; `Install`'s `into.namespace` is the same value |
 
 Errors are gRPC statuses whose messages are written for the user. `NotFound` from `Ensure` means
 "there is no cluster and I was told not to create one", which kind-compose treats as its own

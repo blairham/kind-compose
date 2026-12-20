@@ -35,6 +35,7 @@ message Common {
   string config = 3;    // the absolute path of the provider's file; kind-compose never parses it
   string state_dir = 4; // a directory for this project and target that the provider may write
   bool dry_run = 5;     // report what would be done; change nothing
+  string namespace = 6; // where Install puts the services: Install's into.namespace, known before Configure
 }
 
 message Event {
