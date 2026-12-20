@@ -45,7 +45,10 @@ context.
 - `internal/fragments/` — kind-compose's side of the source contract: `Request` (kind-compose.yml
   plus the lock's pins, ordered so one project gives one request), `Renderer` (the render cache,
   keyed on the plugin digest and the request; `KIND_COMPOSE_RENDER_VERIFY` re-renders and compares),
-  and `Check`, the placement check every rendered model passes, cached or not. `command/sources.go`
+  and `Check`, the placement check every rendered model passes, cached or not. `CLI` (`cli.go`) is
+  the general options `--preset`, `--set` and `--feature`, carried in the request's `cli` layer.
+  `command/fragments.go` is `fragments list/show/why/diff`. An `up` of a fragment project records
+  the volume and image names `down` needs (`internal/engine/record.go`). `command/sources.go`
   feeds it from the registry host, and `engine.New` (`internal/engine/fragments.go`) loads the
   rendered model ahead of the project's files, refusing a service both define. The command tests'
   binary is itself the fake source plugin (`TestMain` in `command/sources_test.go`).

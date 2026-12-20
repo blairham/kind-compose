@@ -58,7 +58,9 @@ type Result struct {
 	Path     string
 	Services []string
 	Warnings []string
-	Cached   bool
+	// Provenance is every layer that set each value (fragments why).
+	Provenance []*sourcev1.Provenance
+	Cached     bool
 }
 
 // Key is the cache key for req: the plugin's digest and the request's
@@ -121,7 +123,8 @@ func result(dir string, resp *sourcev1.RenderResponse, cached bool) (Result, err
 		return Result{}, err
 	}
 	return Result{
-		Path: filepath.Join(dir, ComposeFile), Services: services, Warnings: resp.GetWarnings(), Cached: cached,
+		Path: filepath.Join(dir, ComposeFile), Services: services, Warnings: resp.GetWarnings(),
+		Provenance: resp.GetProvenance(), Cached: cached,
 	}, nil
 }
 

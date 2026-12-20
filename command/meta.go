@@ -16,6 +16,7 @@ import (
 	flags "github.com/jessevdk/go-flags"
 
 	"github.com/blairham/kind-compose/internal/engine"
+	"github.com/blairham/kind-compose/internal/fragments"
 )
 
 // Meta is embedded in every command: the UI, the streams, and the general
@@ -40,7 +41,16 @@ type GeneralOptions struct {
 	Target      string   `long:"target"`
 	Profiles    []string `long:"profile"`
 	EnvFiles    []string `long:"env-file"`
-	DryRun      bool     `long:"dry-run"`
+	// The fragments' CLI layer (docs/design-fragments.md).
+	Preset   string   `long:"preset"`
+	Sets     []string `long:"set"`
+	Features []string `long:"feature"`
+	DryRun   bool     `long:"dry-run"`
+}
+
+// fragmentFlags are the general options' fragment flags.
+func (g GeneralOptions) fragmentFlags() fragments.CLI {
+	return fragments.CLI{Preset: g.Preset, Set: g.Sets, Feature: g.Features}
 }
 
 // dryRunCommands are the commands that honor -dry-run: up, down and the
@@ -50,6 +60,7 @@ var dryRunCommands = map[string]bool{
 	cmdUp: true, cmdDown: true, cmdStart: true, cmdStop: true, cmdKill: true,
 	cmdPs: true, cmdLogs: true, cmdPort: true, cmdConfig: true, cmdConvert: true,
 	cmdImages: true, cmdLs: true, cmdKubeconfig: true, cmdDescribe: true, cmdVersion: true,
+	cmdFragmentList: true, cmdFragmentShow: true, cmdFragmentWhy: true, cmdFragmentDiff: true,
 }
 
 // generalOptionsUsage is the help block for the general options.
@@ -80,6 +91,17 @@ func generalOptionsUsage() string {
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -164,6 +186,7 @@ func isShortCluster(a string) bool {
 var valueFlags = map[string]bool{
 	"-c": true, "--config": true, "-f": true, "--file": true, "-p": true, "--project-name": true,
 	"--project-directory": true, "--target": true, "--profile": true, "--env-file": true,
+	"--preset": true, "--set": true, "--feature": true,
 	"-e": true, "--env": true, "-u": true, "--user": true, "-w": true, "--workdir": true,
 	"--index": true, "--name": true, "--state": true,
 }
@@ -179,20 +202,27 @@ func isFlagValue(out []string) bool {
 func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
 	g := m.general
 	return engine.New(ctx, engine.Options{
-		ConfigFile:   g.Config,
-		ComposeFiles: g.Files,
-		ProjectDir:   g.ProjectDir,
-		ProjectName:  g.ProjectName,
-		Target:       g.Target,
-		Profiles:     g.Profiles,
-		EnvFiles:     g.EnvFiles,
-		DryRun:       g.DryRun,
-		Providers:    &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
-		Fragments: &registrySources{
-			host:   func() (*host.Host, error) { return m.registryHost(g.Config) },
-			stderr: m.Err,
-		},
+		ConfigFile:    g.Config,
+		ComposeFiles:  g.Files,
+		ProjectDir:    g.ProjectDir,
+		ProjectName:   g.ProjectName,
+		Target:        g.Target,
+		Profiles:      g.Profiles,
+		EnvFiles:      g.EnvFiles,
+		DryRun:        g.DryRun,
+		Providers:     &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
+		Fragments:     m.sources(),
+		FragmentFlags: g.fragmentFlags(),
 	}, m.Out, m.Err)
+}
+
+// sources renders and inspects the project's fragments through the registry.
+func (m *Meta) sources() *registrySources {
+	g := m.general
+	return &registrySources{
+		host:   func() (*host.Host, error) { return m.registryHost(g.Config) },
+		stderr: m.Err,
+	}
 }
 
 // result turns an engine error into an exit code. A container's own exit

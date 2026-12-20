@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/blairham/kind-compose/internal/fragments"
 	"github.com/blairham/kind-compose/internal/target"
 )
 
@@ -103,4 +105,17 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+func TestFragmentFlagsNeedFragments(t *testing.T) {
+	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/compose.yaml", []byte("name: plain\nservices: {a: {image: a}}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New(t.Context(), Options{ProjectDir: dir, FragmentFlags: fragments.CLI{Set: []string{"x.y=1"}}},
+		&bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "uses none") {
+		t.Fatalf("--set on a project without fragments: %v", err)
+	}
 }

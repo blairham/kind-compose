@@ -5,6 +5,7 @@ package command
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,11 +47,135 @@ func (fakeSource) Render(_ context.Context, r *sourcev1.RenderRequest) (*sourcev
 		versions[fr.GetAddress()] = fr.GetVersion() + "/" + string(layer)
 	}
 	var b strings.Builder
+	resp := &sourcev1.RenderResponse{}
 	b.WriteString("services:\n")
 	for _, in := range r.GetInstances() {
-		fmt.Fprintf(&b, "  %s-1:\n    image: \"fake:%s\"\n", in.GetName(), versions[in.GetAddress()])
+		svc := "services." + in.GetName() + "-1"
+		fmt.Fprintf(&b, "  %s-1:\n    image: \"fake:%s\"\n    environment:\n", in.GetName(), versions[in.GetAddress()])
+		fmt.Fprintf(&b, "      PRESET: %q\n", r.GetPreset().GetName())
+		size := &sourcev1.Provenance{Path: svc + ".environment.SIZE", Settings: []*sourcev1.Setting{
+			{Layer: "defaults", ValueJson: []byte(`"1"`)},
+		}}
+		value := "1"
+		var with map[string]json.RawMessage
+		if set := r.GetCli().GetWithJson()[in.GetName()]; set != nil {
+			if err := json.Unmarshal(set, &with); err != nil {
+				return nil, err
+			}
+		}
+		if set, ok := with["size"]; ok {
+			size.Settings = append(size.Settings, &sourcev1.Setting{Layer: "cli", ValueJson: set})
+			value = string(set)
+		}
+		fmt.Fprintf(&b, "      SIZE: %q\n", value)
+		resp.Provenance = append(resp.Provenance, size)
 	}
-	return &sourcev1.RenderResponse{Compose: []byte(b.String())}, nil
+	resp.Compose = []byte(b.String())
+	return resp, nil
+}
+
+// Inspect describes every fragment alike.
+func (fakeSource) Inspect(_ context.Context, r *sourcev1.InspectRequest) (*sourcev1.InspectResponse, error) {
+	return &sourcev1.InspectResponse{
+		Inputs: []*sourcev1.Input{
+			{Name: "size", Type: "int", DefaultJson: []byte("1"), Description: "brokers at " + r.GetFragment().GetVersion()},
+		},
+		Features: []*sourcev1.Feature{{Name: "sasl", On: true, Description: "authenticate clients"}},
+		Outputs:  []*sourcev1.Output{{Name: "bootstrap", Description: "the broker address"}},
+	}, nil
+}
+
+func TestFragmentsCommands(t *testing.T) {
+	p := newRegistryProject(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("FAKE_SOURCE_LOG", filepath.Join(t.TempDir(), "source.log"))
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := os.ReadFile(self) //nolint:gosec // the test binary itself
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.publishSourceBinary(t, "0.1.0", bin)
+	p.publishFragment(t, "kafka", "2.0.0", "^0.1")
+	p.useFragments(t)
+	cfg := filepath.Join(p.dir, "kind-compose.yml")
+	b, err := os.ReadFile(cfg) //nolint:gosec // the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(cfg, append(b, "presets:\n  small: {}\n  big: {}\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(
+		filepath.Join(p.dir, "compose.yaml"),
+		[]byte("services:\n  web:\n    image: web\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	registryCLI(t, 0, "init")
+
+	out, _ := registryCLI(t, 0, "fragments", "list")
+	if !strings.Contains(out, "events") || !strings.Contains(out, "ghcr.io/blairham/kind-compose/fragment/kafka") ||
+		!strings.Contains(out, "2.0.0") {
+		t.Fatalf("fragments list:\n%s", out)
+	}
+
+	for _, name := range []string{"events", "kind-compose/fragment/kafka"} {
+		out, _ = registryCLI(t, 0, "fragments", "show", name)
+		if !strings.Contains(out, "brokers at 2.0.0") || !strings.Contains(out, "sasl") ||
+			!strings.Contains(out, "bootstrap") {
+			t.Fatalf("fragments show %s:\n%s", name, out)
+		}
+	}
+	if _, errOut := registryCLI(
+		t,
+		1,
+		"fragments",
+		"show",
+		"kind-compose/fragment/nope",
+	); !strings.Contains(
+		errOut,
+		"not in kind-compose.lock",
+	) {
+		t.Fatalf("show of an unpinned fragment: %s", errOut)
+	}
+
+	// --set reaches the plugin as the cli layer: the render and why both show it.
+	out, _ = registryCLI(t, 0, "config", "--set", "events.size=3")
+	if !strings.Contains(out, "SIZE: \"3\"") {
+		t.Fatalf("config --set did not reach the render:\n%s", out)
+	}
+	out, _ = registryCLI(t, 0, "fragments", "why", "--set", "events.size=3", "services.events-1")
+	if !strings.Contains(out, "services.events-1.environment.SIZE") || !strings.Contains(out, "cli") ||
+		!strings.Contains(out, "3   (wins)") {
+		t.Fatalf("fragments why:\n%s", out)
+	}
+	if _, errOut := registryCLI(t, 1, "fragments", "why", "services.nope"); !strings.Contains(errOut, "no layer set") {
+		t.Fatalf("why of an unset path: %s", errOut)
+	}
+	if _, errOut := registryCLI(
+		t,
+		1,
+		"config",
+		"--set",
+		"nope.size=3",
+	); !strings.Contains(
+		errOut,
+		`no fragment instance "nope"`,
+	) {
+		t.Fatalf("--set for an unknown instance: %s", errOut)
+	}
+	if _, errOut := registryCLI(t, 1, "config", "--preset", "huge"); !strings.Contains(errOut, "no such preset") {
+		t.Fatalf("an unknown --preset: %s", errOut)
+	}
+
+	out, _ = registryCLI(t, 0, "fragments", "diff", "small", "big")
+	if !strings.Contains(out, `-      PRESET: "small"`) || !strings.Contains(out, `+      PRESET: "big"`) {
+		t.Fatalf("fragments diff:\n%s", out)
+	}
 }
 
 func TestConfigRendersFragmentsThroughTheSourcePlugin(t *testing.T) {

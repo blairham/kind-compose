@@ -106,6 +106,13 @@ message Local {
   map<string, bytes> with_json = 2;
 }
 
+// Cli is one run's --set and --feature, by instance name: the highest layer.
+message Cli {
+  map<string, Features> features = 1;
+  // With is each instance's --set inputs, as a JSON object.
+  map<string, bytes> with_json = 2;
+}
+
 // RenderRequest is everything a render depends on. kind-compose hashes it to
 // skip a render whose request is unchanged.
 message RenderRequest {
@@ -114,10 +121,11 @@ message RenderRequest {
   repeated Fragment fragments = 1;
   // Instances are ordered by name.
   repeated Instance instances = 2;
-  // Preset is unset when none is selected.
+  // Preset is unset when none is selected: --preset, else the local file's.
   Preset preset = 3;
   repeated Patch patches = 4;
   Local local = 5;
+  Cli cli = 6;
 }
 
 // Setting is one layer's value for one path.

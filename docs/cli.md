@@ -30,6 +30,11 @@ the container's own status.
 | [`dev list`](#dev list) | List dev overrides and trusted dev keys |
 | [`dev trust`](#dev trust) | Trust a dev signing key for local layouts |
 | [`dev unlink`](#dev unlink) | Stop overriding a plugin |
+| [`fragments`](#fragments) | Inspect the fragments kind-compose.yml composes and what they render |
+| [`fragments diff`](#fragments diff) | Compare the models two presets render |
+| [`fragments list`](#fragments list) | List the fragment instances, their locked versions and features |
+| [`fragments show`](#fragments show) | Show a fragment's inputs, features and outputs |
+| [`fragments why`](#fragments why) | Show every layer that set a rendered value, and which won |
 | [`images`](#images) | List images used by the services |
 | [`init`](#init) | Pin, verify and fetch every required plugin |
 | [`kill`](#kill) | Force stop service containers |
@@ -94,6 +99,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -188,6 +204,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -254,6 +281,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -319,6 +357,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -390,6 +439,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -463,6 +523,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -542,6 +613,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -616,6 +698,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -680,6 +773,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -741,6 +845,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -800,6 +915,258 @@ Stop overriding a plugin.
 Usage: kind-compose dev unlink <address>
 ```
 
+## fragments
+
+Inspect the fragments kind-compose.yml composes and what they render.
+
+```text
+Usage: kind-compose fragments <subcommand> [args]
+
+  Inspect the fragments kind-compose.yml composes and what they render.
+```
+
+## fragments diff
+
+Compare the models two presets render.
+
+```text
+Usage: kind-compose fragments diff [options] <preset> <preset>
+
+  Render the fragments once with each preset from kind-compose.yml's
+  presets:, and show how the two models differ, as a unified diff. Name
+  none for the render with no preset. --set and --feature apply to both.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
+## fragments list
+
+List the fragment instances, their locked versions and features.
+
+```text
+Usage: kind-compose fragments list [options]
+
+  List each instance under kind-compose.yml's fragments:, the fragment it
+  runs, the version kind-compose.lock pins, and the features kind-compose.yml
+  and kind-compose.local.yml turn on or off for it.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
+## fragments show
+
+Show a fragment's inputs, features and outputs.
+
+```text
+Usage: kind-compose fragments show [options] <instance|address>
+
+  Show the inputs (type, default, whether required), features (on or off
+  unless turned) and outputs of a fragment at the version kind-compose.lock
+  pins, as the source plugin reads it. Name an instance from fragments:, or
+  any fragment address the lock pins, one a fragment requires included.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
+## fragments why
+
+Show every layer that set a rendered value, and which won.
+
+```text
+Usage: kind-compose fragments why [options] <path>
+
+  Render the fragments as up would, with the same --preset, --set and
+  --feature, and show every layer that set the value at path, lowest first;
+  the last one won. A path names a value in the rendered model:
+
+    kind-compose fragments why services.events-1.environment.KAFKA_HEAP
+
+  A path that holds more than one value (services.events-1) shows each of
+  them.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward; without one,
+    compose.yaml or docker-compose.yml runs on a local kind cluster.
+
+  -f, -file=<path>
+    A compose file, overriding kind-compose.yml's compose: list. Repeat it
+    to layer files, as with docker compose.
+
+  -p, -project-name=<name>
+    The project name. Defaults to kind-compose.yml's name:, the compose
+    file's name:, or the directory's name.
+
+  -project-directory=<path>
+    The directory relative paths in the compose files resolve against.
+
+  -target=<name>
+    The target from kind-compose.yml to run on. Defaults to its default:,
+    else the target named local, else the only target.
+
+  -profile=<name>
+    A compose profile to enable. Repeatable.
+
+  -env-file=<path>
+    An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
+  -dry-run
+    Say what the command would do, and change nothing. up and down make
+    every decision they would make, and send each object and pod to the
+    cluster as a server-side dry run, so its validation, admission and
+    RBAC judge them; nothing is built, pushed, created or deleted. Lines
+    are marked DRY-RUN MODE, as docker compose marks them. Commands that
+    cannot honor it (build, pull, push, run, exec, rm, restart) refuse it.
+```
+
 ## images
 
 List images used by the services.
@@ -837,6 +1204,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -900,6 +1278,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -950,6 +1339,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -996,6 +1396,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -1074,6 +1485,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -1179,6 +1601,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -1231,6 +1664,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -1276,6 +1720,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -1327,6 +1782,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -1388,6 +1854,17 @@ General Options:
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
 
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
+
   -dry-run
     Say what the command would do, and change nothing. up and down make
     every decision they would make, and send each object and pod to the
@@ -1435,6 +1912,17 @@ General Options:
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
+
+  -preset=<name>
+    The preset from kind-compose.yml's presets: to render fragments with,
+    in place of the one kind-compose.local.yml selects.
+
+  -set=<instance>.<input>=<value>
+    Set one fragment input for this run, above every other layer. The
+    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
+
+  -feature=<instance>:+<name>
+    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
