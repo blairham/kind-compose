@@ -89,3 +89,43 @@ services:
 		t.Fatalf("a misspelled key must be an error naming it, got %v", err)
 	}
 }
+
+// secretEnv gives the container environment variables from a Secret's keys,
+// sorted by name and after the literal environment; a name environment: also
+// sets, or a reference missing its secret or key, is an error.
+func TestExtensionSecretEnv(t *testing.T) {
+	p := load(t, `
+services:
+  sync:
+    image: busybox
+    environment: {AWS_REGION: us-east-1}
+    x-kind-compose:
+      secretEnv:
+        AWS_SECRET_ACCESS_KEY: {secret: kind-aws-iam, key: app.data-sync.AWS_SECRET_ACCESS_KEY}
+        AWS_ACCESS_KEY_ID: {secret: kind-aws-iam, key: app.data-sync.AWS_ACCESS_KEY_ID}
+`)
+	out, err := render.Render(p, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := service(t, out, "sync").Pods[0].Spec.Containers[0].Env
+	if len(env) != 3 || env[0].Name != "AWS_REGION" || env[0].Value != "us-east-1" {
+		t.Fatalf("env = %+v", env)
+	}
+	for i, want := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+		e := env[i+1]
+		if e.Name != want || e.Value != "" || e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil ||
+			e.ValueFrom.SecretKeyRef.Name != "kind-aws-iam" || e.ValueFrom.SecretKeyRef.Key != "app.data-sync."+want {
+			t.Errorf("env[%d] = %+v, want %s from kind-aws-iam", i+1, e, want)
+		}
+	}
+	for name, yml := range map[string]string{
+		"also in environment":  "    environment: {A: x}\n    x-kind-compose: {secretEnv: {A: {secret: s, key: k}}}\n",
+		"needs secret and key": "    x-kind-compose: {secretEnv: {A: {secret: s}}}\n",
+	} {
+		p := load(t, "services:\n  sync:\n    image: busybox\n"+yml)
+		if _, err := render.Render(p, opts()); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}

@@ -180,7 +180,8 @@ context.
 - **Scheduling:** `deploy.placement.constraints` become a nodeSelector (`node.labels.<k> == <v>`,
   `node.hostname`, `node.platform.os/arch`); `!=`, preferences and `max_replicas_per_node` are reported
   and ignored. What compose cannot say at all goes in a service's **`x-kind-compose:`** block
-  (`serviceAccount`, `tolerations`), which docker compose ignores like any `x-` key. It is decoded
+  (`serviceAccount`, `tolerations`, and `secretEnv`: environment variables from a Secret's keys, as
+  `secretKeyRef`, for values made by the same `up`), which docker compose ignores like any `x-` key. It is decoded
   strictly: an unknown key is an error, so a typo never silently does nothing. Add a field there only
   when compose has no spelling for it.
 - **GPUs** (`gpus:`, or `deploy.resources.reservations.devices` with the `gpu` capability) become the

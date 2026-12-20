@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -23,6 +24,8 @@ import (
 //	      serviceAccount: data-sync
 //	      tolerations:
 //	        - {key: workload, operator: Equal, value: batch, effect: NoSchedule}
+//	      secretEnv:
+//	        AWS_ACCESS_KEY_ID: {secret: kind-aws-iam, key: app.data-sync.AWS_ACCESS_KEY_ID}
 const ExtensionKey = "x-kind-compose"
 
 // extension is ExtensionKey's content. Unknown keys are an error, so a typo
@@ -30,6 +33,42 @@ const ExtensionKey = "x-kind-compose"
 type extension struct {
 	ServiceAccount string              `json:"serviceAccount,omitempty"`
 	Tolerations    []corev1.Toleration `json:"tolerations,omitempty"`
+	// SecretEnv names environment variables whose values are a Secret's
+	// keys, in the project's namespace: what compose's literal environment
+	// cannot say, such as credentials made by the same up.
+	SecretEnv map[string]secretKey `json:"secretEnv,omitempty"`
+}
+
+// secretKey is one key of a Secret.
+type secretKey struct {
+	Secret string `json:"secret"`
+	Key    string `json:"key"`
+}
+
+// secretEnv adds the extension's secretEnv to c, sorted by name. A name
+// environment: also sets is an error: which one wins would be a guess.
+func secretEnv(s *types.ServiceConfig, ext extension, c *corev1.Container) error {
+	names := make([]string, 0, len(ext.SecretEnv))
+	for name := range ext.SecretEnv {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		ref := ext.SecretEnv[name]
+		if ref.Secret == "" || ref.Key == "" {
+			return fmt.Errorf("service %s: %s: secretEnv %s needs secret and key", s.Name, ExtensionKey, name)
+		}
+		if _, ok := s.Environment[name]; ok {
+			return fmt.Errorf("service %s: %s: secretEnv %s is also in environment", s.Name, ExtensionKey, name)
+		}
+		c.Env = append(c.Env, corev1.EnvVar{Name: name, ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{Name: ref.Secret},
+				Key:                  ref.Key,
+			},
+		}})
+	}
+	return nil
 }
 
 // serviceExtension decodes a service's x-kind-compose block.
@@ -53,7 +92,8 @@ func serviceExtension(s *types.ServiceConfig) (extension, error) {
 
 // schedule applies what decides where and as whom a service's pods run:
 // placement constraints, the target's selector for built images, and the
-// x-kind-compose service account and tolerations.
+// x-kind-compose service account and tolerations; and the extension's
+// secretEnv, on the service's container.
 func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error {
 	ext, err := serviceExtension(s)
 	if err != nil {
@@ -62,7 +102,7 @@ func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error 
 	spec.NodeSelector = r.nodeSelector(s)
 	spec.ServiceAccountName = ext.ServiceAccount
 	spec.Tolerations = ext.Tolerations
-	return nil
+	return secretEnv(s, ext, &spec.Containers[0])
 }
 
 // nodeSelector maps deploy.placement.constraints (Swarm's
