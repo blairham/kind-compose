@@ -7,6 +7,15 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.8.0](https://github.com/blairham/kind-compose/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Added
+
+* read fragments, presets, patches and the local file, and pin fragments at init ([#59](https://github.com/blairham/kind-compose/issues/59)) ([31d764c](https://github.com/blairham/kind-compose/commit/31d764cb79d6d9e5e0ddade80886d6d1c974863c))
+* the target provider contract carries the install namespace ([#61](https://github.com/blairham/kind-compose/issues/61)) ([35826b2](https://github.com/blairham/kind-compose/commit/35826b2c5f842576635b49e31ae17ada3ff72591))
+* the target provider contract names the vcluster services go into ([#62](https://github.com/blairham/kind-compose/issues/62)) ([1dc235b](https://github.com/blairham/kind-compose/commit/1dc235bce7cdc295b99a84fde35d1a25f8e85230))
+
 ## [0.7.0](https://github.com/blairham/kind-compose/compare/v0.6.1...v0.7.0) (2026-12-19)
 
 
