@@ -42,6 +42,15 @@ type File struct {
 	// Requires names the plugins the project needs, pinned in
 	// kind-compose.lock beside this file.
 	Requires Requires `json:"requires,omitempty"`
+	// Fragments are the fragment instances the project uses, by instance
+	// name; a source plugin renders them (fragments.go).
+	Fragments map[string]Fragment `json:"fragments,omitempty"`
+	// Presets are named selections of fragments, features and inputs.
+	Presets map[string]Preset `json:"presets,omitempty"`
+	// Local is kind-compose.local.yml, when there is one.
+	Local *Local `json:"-"`
+	// Patches edit the rendered model, in order.
+	Patches []Patch `json:"patches,omitempty"`
 	// Trust replaces the default signer policy for plugins.
 	Trust   []Trust    `json:"trust,omitempty"`
 	Name    string     `json:"name,omitempty"`
@@ -249,6 +258,9 @@ func (f *File) normalize() error {
 		return err
 	}
 	if err := f.checkPlugins(); err != nil {
+		return err
+	}
+	if err := f.checkFragments(); err != nil {
 		return err
 	}
 	if f.Default != "" {

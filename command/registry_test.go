@@ -33,6 +33,10 @@ const fakeProvider = "#!/bin/sh\necho \"fake-provider $*\"\nexit 3\n"
 type registryProject struct {
 	dir  string // the project: kind-compose.yml, and kind-compose.lock once resolved
 	data string // XDG_DATA_HOME: the plugins land in data/kind-compose/plugins/registry
+	// layout is the OCI layout mirroring ghcr.io/blairham, and signer signs
+	// what is published there with the trusted dev key.
+	signer signature.Signer
+	layout string
 }
 
 func newRegistryProject(t *testing.T) registryProject {
@@ -103,6 +107,7 @@ func newRegistryProject(t *testing.T) registryProject {
 		t.Fatal(err)
 	}
 	t.Chdir(p.dir)
+	p.layout, p.signer = layout, signature.KeySigner{Keypair: kp}
 	return p
 }
 
@@ -167,5 +172,108 @@ func TestFrozenInitRefusesAnUnlockedProvider(t *testing.T) {
 	}
 	if _, err := os.Stat(lockFile); err == nil {
 		t.Fatal("a frozen init wrote a lock")
+	}
+}
+
+// publishSource publishes a source plugin at kind-compose/source/fragments.
+func (p registryProject) publishSource(t *testing.T, v string) {
+	t.Helper()
+	a, err := address.Parse("blairham/kind-compose/source/fragments", address.Defaults{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := source.Open(t.Context(), source.LayoutScheme+p.layout, a.Repository(), source.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ver, err := version.Parse(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plat := artifact.Platform{OS: host.Platform().OS, Architecture: host.Platform().Architecture}
+	if _, err = publish.Publish(t.Context(), publish.Options{
+		Target: dst, Signer: p.signer, Address: a, Version: ver, Protocol: sourceProtocol,
+		Binaries: []artifact.Binary{{Platform: plat, Data: []byte("source " + v)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// publishFragment publishes blairham/kind-compose/fragment/<name> at v,
+// needing the source plugin at needs.
+func (p registryProject) publishFragment(t *testing.T, name, v, needs string) {
+	t.Helper()
+	a, err := address.Parse("blairham/kind-compose/fragment/"+name, address.Defaults{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := source.Open(t.Context(), source.LayoutScheme+p.layout, a.Repository(), source.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ver, err := version.Parse(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = publish.Fragment(t.Context(), publish.FragmentOptions{
+		Target: dst, Signer: p.signer, Address: a, Version: ver, Files: []byte(name + " " + v),
+		Requires: artifact.FragmentRequires{Plugins: map[string]string{"kind-compose/source/fragments": needs}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// useFragments rewrites kind-compose.yml to require the provider and the
+// source plugin, and to use kafka at ^2.
+func (p registryProject) useFragments(t *testing.T) {
+	t.Helper()
+	cfg := "requires:\n  providers:\n    kind-compose/provider/fake: \"~> 0.1\"\n" +
+		"  sources:\n    kind-compose/source/fragments: \"^0.1\"\n" +
+		"mirrors:\n  ghcr.io/blairham: " + source.LayoutScheme + p.layout + "\n" +
+		"fragments:\n  events:\n    from: kind-compose/fragment/kafka\n    version: \"^2\"\n"
+	if err := os.WriteFile(filepath.Join(p.dir, "kind-compose.yml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInitPinsTheProjectsFragments(t *testing.T) {
+	p := newRegistryProject(t)
+	p.publishSource(t, "0.1.0")
+	p.publishFragment(t, "kafka", "2.0.0", "^0.1")
+	p.useFragments(t)
+
+	out, _ := registryCLI(t, 0, "init")
+	for _, want := range []string{"kind-compose/source/fragments", "ghcr.io/blairham/kind-compose/fragment/kafka"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("init did not pin %s:\n%s", want, out)
+		}
+	}
+	lock, err := os.ReadFile(filepath.Join(p.dir, lockFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lock), "fragments:") || !strings.Contains(string(lock), "project#events") {
+		t.Fatalf("the lock does not pin the fragment for its instance:\n%s", lock)
+	}
+	t.Setenv("CI", "true")
+	if out, _ = registryCLI(t, 0, "init"); strings.Contains(out, "Wrote") {
+		t.Fatalf("a frozen init with a full lock wrote it:\n%s", out)
+	}
+
+	t.Setenv("CI", "")
+	p.publishFragment(t, "kafka", "2.1.0", "^0.1")
+	if out, _ = registryCLI(t, 0, "update", "kind-compose/fragment/kafka"); !strings.Contains(out, "2.0.0 -> 2.1.0") {
+		t.Fatalf("update did not move the fragment:\n%s", out)
+	}
+}
+
+func TestInitNamesTheSourceAFragmentNeeds(t *testing.T) {
+	p := newRegistryProject(t)
+	p.publishSource(t, "0.1.0")
+	p.publishFragment(t, "kafka", "2.0.0", "^0.2") // the project pins 0.1.0
+	p.useFragments(t)
+	_, errOut := registryCLI(t, 1, "init")
+	if !strings.Contains(errOut, "kind-compose/source/fragments") || !strings.Contains(errOut, "^0.2") {
+		t.Fatalf("init did not name the source plugin the fragment needs:\n%s", errOut)
 	}
 }

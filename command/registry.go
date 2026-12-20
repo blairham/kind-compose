@@ -5,8 +5,10 @@ package command
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/blairham/plugin-registry/digest"
 	"github.com/blairham/plugin-registry/host"
@@ -31,6 +33,9 @@ const (
 	// (docs/design-target-providers.md). The host accepts it and the one
 	// before it.
 	providerProtocol = kcplugin.ProtocolVersion
+	// sourceProtocol is the source plugin contract's protocol version
+	// (docs/design-fragments.md).
+	sourceProtocol = 1
 )
 
 // providerAddress is the registry address of the provider a name names.
@@ -57,8 +62,8 @@ func (m Meta) registryHost(path string) (*host.Host, error) {
 		Namespace: config.RegistryNamespace,
 		LockPath:  filepath.Join(f.Dir, lockFile),
 		Stderr:    m.Err,
-		Protocols: map[string]int{config.ProviderKind: providerProtocol},
-		Requires:  f.Requires.Providers,
+		Protocols: map[string]int{config.ProviderKind: providerProtocol, config.SourceKind: sourceProtocol},
+		Requires:  f.Requires.All(),
 		Mirrors:   f.Mirrors,
 	}
 	// down -v runs the binary up recorded, so cache prune keeps it.
@@ -89,7 +94,29 @@ func registryCommands(meta Meta) map[string]cli.CommandFactory {
 		Name:  Name,
 		Group: providersGroup,
 		Host:  func() (*host.Host, error) { return meta.registryHost("") },
+		// init and update pin the fragments kind-compose.yml uses, after its
+		// plugins, so a fragment's requires.plugins are checked against them.
+		Fragments: func() ([]host.FragmentUse, error) { return fragmentUses("") },
 	})
+}
+
+// fragmentUses are the fragment instances kind-compose.yml (path, or the one
+// found from the working directory) uses, as the registry host takes them.
+func fragmentUses(path string) ([]host.FragmentUse, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	f, err := config.Load(path, wd)
+	if err != nil {
+		return nil, err
+	}
+	uses := make([]host.FragmentUse, 0, len(f.Fragments))
+	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
+		fr := f.Fragments[name]
+		uses = append(uses, host.FragmentUse{Name: name, From: fr.From, Version: fr.Version})
+	}
+	return uses, nil
 }
 
 // registryProviders resolves provider: targets' plugins through the plugin

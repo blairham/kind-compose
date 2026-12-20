@@ -1,6 +1,8 @@
 # Design: fragments, as a kind-compose plugin
 
-**Status:** DRAFT, for review. Nothing here is implemented.
+**Status:** being built. Step 1 (the registry) is done. Of step 2, the config (`requires.sources`,
+`fragments:`, `presets:`, `patches:`, `kind-compose.local.yml`) is read and checked, and `init` and
+`update` pin fragments; nothing renders them yet.
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
 **Supersedes:** that design's "Phase 2: fragments and configuration overrides", which pointed here.
@@ -183,6 +185,33 @@ fragment defaults < required fragments < **features** < **preset** < **patches**
 - **Local** is `kind-compose.local.yml`, gitignored, holding one engineer's inputs, features and
   preset, never patches.
 - **CLI:** `--set <instance>.<input>=<value>` and `--feature <instance>:+<name>`, for one run.
+
+Their shapes, as kind-compose checks them when it loads the file (it checks shapes and names, never
+meanings):
+
+```yaml
+presets:
+  minimal:
+    fragments: [kafka]                  # instances it runs; omitted means all
+    features: {kafka: [-sasl]}          # by instance
+    with: {kafka: {partitions: 1}}      # by instance
+patches:                                # exactly one of set, delete, append, remove each
+  - set: services.kafka-1.environment.KAFKA_LOG_RETENTION_HOURS
+    value: "1"
+  - delete: services.kafka-ui           # takes no value; the others need one
+```
+
+```yaml
+# kind-compose.local.yml: no patches: key is accepted
+preset: minimal
+fragments:
+  kafka: {with: {partitions: 2}, features: [+sasl]}
+```
+
+An instance name must be a DNS label, since it prefixes service names. Each feature is `+<name>` or
+`-<name>`. Every instance a preset or the local file names must be under `fragments:`, and the local
+file's preset under `presets:`. `fragments:` with no `requires.sources` is an error naming the line to
+add. `presets:` or `patches:` without `fragments:` is an error too.
 
 Compose's own mechanisms (`profiles:`, `.env`, interpolation, `extends`) apply afterwards, to the
 merged model, exactly as they do today.
