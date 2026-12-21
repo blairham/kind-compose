@@ -47,6 +47,10 @@ func (r *renderer) volumesFor(
 		}
 		m.add(src, mount)
 	}
+	if r.o.ClaimVolumes {
+		// A claim is out of kind-compose's reach until a pod mounts it.
+		fillClaims(fills(r.p, s), spec, c)
+	}
 	memoryVolumes(s, m)
 	if err := r.fileObjects(s, kindConfig, m, hashParts); err != nil {
 		return err
