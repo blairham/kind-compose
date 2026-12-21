@@ -69,6 +69,10 @@ type DownRequest struct {
 // LoadRequest is what LoadImages is asked to make available.
 type LoadRequest struct {
 	Images []Image
+	// Fills are named volumes to fill from an image while they are empty, as
+	// Docker does (render.Fill); the first for a volume wins. A target whose
+	// volumes are claims leaves them to the cluster.
+	Fills []Fill
 	// DryRun reports what would be loaded or pushed without doing it.
 	DryRun bool
 }
@@ -169,4 +173,12 @@ func StateDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, ".local", "share", "kind-compose"), nil
+}
+
+// Fill is a named volume to fill from Image's directory at Path while it is
+// empty (render.Fill).
+type Fill struct {
+	Volume string
+	Image  string // as the pods pull it
+	Path   string
 }

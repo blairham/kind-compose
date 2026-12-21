@@ -138,7 +138,10 @@ type Service struct {
 	// Controller, when set, runs the service's pods (Options.Controllers):
 	// up applies it and deletes the pods that changed, instead of creating
 	// Pods itself. Pods still lists the pods it is expected to run.
-	Controller  *appsv1.StatefulSet
+	Controller *appsv1.StatefulSet
+	// Fills are the named volumes Docker would fill from Image while they
+	// are empty (Fill).
+	Fills       []Fill
 	Replicas    int
 	Healthcheck bool
 }
@@ -324,6 +327,7 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 		Build:     s.Build,
 		Replicas:  Replicas(s),
 		DependsOn: map[string]string{},
+		Fills:     fills(r.p, s),
 	}
 	for d, dep := range s.DependsOn {
 		if _, ok := r.p.Services[d]; !ok {
