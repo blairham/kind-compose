@@ -1,16 +1,31 @@
 # Design: fragments, as a kind-compose plugin
 
-**Status:** being built. Step 1 (the registry) is done. Of step 2, these are in place:
-- the config (`requires.sources`, `fragments:`, `presets:`, `patches:`, `kind-compose.local.yml`) is
-  read and checked;
-- `init` and `update` pin fragments;
-- the source plugin contract (`proto/kindcompose/source/v1`), the render cache, the placement check
-  and the merge run on every command that loads the project;
-- `up` records the names `down` needs (see Lifecycle);
-- the CLI layer (`--preset`, `--set`, `--feature`, general options on every command) and the
-  `fragments list/show/why/diff` commands.
+**Status:** built (kind-compose 0.10.0, 2026-12-21). All four steps of the Plan are done:
+- **The registry** (step 1) publishes, signs, resolves and pins fragments, transitively.
+- **kind-compose** (step 2) reads and checks the config (`requires.sources`, `fragments:`, `presets:`,
+  `patches:`, `kind-compose.local.yml`), and `init` and `update` pin fragments. Every command that
+  loads the project runs the source contract (`proto/kindcompose/source/v1`), the render cache, the
+  placement check and the merge. Fragment outputs reach the project as
+  `${FRAGMENT_<INSTANCE>_<OUTPUT>}`. `up` records the names `down` needs (see Lifecycle). The CLI
+  layer (`--preset`, `--set`, `--feature`) and `fragments list/show/why/diff` are in place.
+- **The renderer** (step 3) is [blairham/kind-fragments](https://github.com/blairham/kind-fragments),
+  published as `kind-compose/source/fragments`, to the design in *Decided for the renderer* below.
+- **Two real fragments** (step 4), `blairham/kind-compose/fragment/kafka` (which requires
+  `zookeeper`) and `blairham/kind-compose/fragment/zookeeper`, are published from kind-fragments.
+  #42 ran them end to end from ghcr.io in one project: `init`, `up --wait`, an output read by the
+  project's own service, a message through the broker, and `down -v`. **`schema: 1` is stable**: a
+  new field is additive, and a changed meaning is a new schema number.
 
-No source plugin exists yet (step 3).
+What #42 changed, beyond the fragments:
+- **Named volumes are filled as Docker fills them** (copy-up, #73). A non-root image such as
+  cp-kafka (uid 1000) could not write its own data directory in a fresh, root-owned volume.
+  Fragments depend on this more than hand-written projects do, because a fragment cannot know which
+  target it will land on. The kind target fills volumes; claim targets do not yet (#72).
+- **Fragment versions follow their repository's tags.** The registry trusts a fragment only when
+  `publish-plugin.yml` signed it at `refs/tags/v<version>`. So fragments published from one
+  repository version in lockstep with it and with each other, and a requirement between them is a
+  range over that shared line (`^0`). blairham/plugin-registry#18 proposes per-fragment tags
+  (`<name>/v<version>`) and a `publish-fragment.yml` identity.
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
 **Supersedes:** that design's "Phase 2: fragments and configuration overrides", which pointed here.
@@ -306,6 +321,9 @@ change: they are entries in the same lock.
 4. **Two real fragments,** published by their owners, used by one project, before the schema is
    called stable.
 
+Every step is done (see Status): 1 in plugin-registry #14 and #17; 2 in #59, #63, #65, #66 and
+#69; 3 in blairham/kind-fragments; 4 in #42.
+
 ## Decided for the renderer (#41)
 
 Proposed on #41 and accepted by the maintainer on 2026-12-20:
@@ -336,3 +354,5 @@ Proposed on #41 and accepted by the maintainer on 2026-12-20:
   out of placement, is open.
 - **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment.
 - **The name.** Whether "fragments" stays the name.
+- **Independent fragment versions** (blairham/plugin-registry#18), while the trust policy ties a
+  fragment's version to its repository's tags.
