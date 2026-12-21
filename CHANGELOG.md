@@ -7,6 +7,18 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.10.0](https://github.com/blairham/kind-compose/compare/v0.9.0...v0.10.0) (2026-12-21)
+
+
+### Added
+
+* fragment outputs reach the project as ${FRAGMENT_&lt;INSTANCE&gt;_&lt;OUTPUT&gt;} ([#69](https://github.com/blairham/kind-compose/issues/69)) ([ca0a9d9](https://github.com/blairham/kind-compose/commit/ca0a9d9ad03fb9bc37897a5ad564f8290a5d7c8f))
+
+
+### Fixed
+
+* fill an empty named volume from the image, as Docker does ([#73](https://github.com/blairham/kind-compose/issues/73)) ([6b50a71](https://github.com/blairham/kind-compose/commit/6b50a71c98ec87b514c8d5e85199a5c72008179f))
+
 ## [0.9.0](https://github.com/blairham/kind-compose/compare/v0.8.0...v0.9.0) (2026-12-20)
 
 
