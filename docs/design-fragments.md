@@ -20,7 +20,8 @@ What #42 changed, beyond the fragments:
 - **Named volumes are filled as Docker fills them** (copy-up, #73). A non-root image such as
   cp-kafka (uid 1000) could not write its own data directory in a fresh, root-owned volume.
   Fragments depend on this more than hand-written projects do, because a fragment cannot know which
-  target it will land on. The kind target fills volumes; claim targets do not yet (#72).
+  target it will land on. The kind target fills volumes from the node; on a claim target the pod
+  fills its own claims with init containers (#72).
 - **Fragment versions follow their repository's tags.** The registry trusts a fragment only when
   `publish-plugin.yml` signed it at `refs/tags/v<version>`. So fragments published from one
   repository version in lockstep with it and with each other, and a requirement between them is a

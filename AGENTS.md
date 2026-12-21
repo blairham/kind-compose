@@ -119,7 +119,11 @@ context.
   subpath and external volumes opt out, as in Docker), the engine passes them in `LoadRequest.Fills`,
   and the kind target (`target/fill.go`) mounts the image with containerd on the node (`ctr images
   mount`), so nothing runs inside the image and it needs no shell. The first fill of a volume wins. A
-  volume with anything in it is never touched. Claim (PVC) targets do not fill yet (#72).
+  volume with anything in it is never touched. On a claim (PVC) target kind-compose cannot reach a
+  volume before a pod mounts it, so the pod fills its own claims (`render/fill.go`, `fillClaims`): an
+  init container copies a pinned static busybox (`FillImage`) into an emptyDir, and a second runs the
+  service's own image as root with each claim mounted at `/kc-fill/<n>`, copying the image's
+  directory in by that busybox, so a shell-less (distroless, scratch) image fills too.
 - **Owned and shared kind clusters.** By default a project owns its cluster (`kind-compose-<project>`):
   `up` creates it, `down` stops its node, `down -v` deletes it. `shared: true` (with `name:`, e.g. `k8s`)
   is a cluster other projects and tools use too: `up` creates it only if missing (`create: if-missing`,
