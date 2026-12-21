@@ -162,13 +162,7 @@ func (e *Engine) deploy(
 	imageSel map[string]bool,
 	o UpOptions,
 ) error {
-	var images []target.Image
-	for _, s := range out.Services {
-		if imageSel[s.Name] {
-			images = append(images, target.Image{Source: s.Source, Ref: s.Image, Built: s.Build != nil})
-		}
-	}
-	if err := e.Target.LoadImages(ctx, e.Err, target.LoadRequest{Images: images}); err != nil {
+	if err := e.Target.LoadImages(ctx, e.Err, loadRequest(out, imageSel, false)); err != nil {
 		return err
 	}
 	if err := ensureNamespace(ctx, cs, e.Namespace()); err != nil {
@@ -647,4 +641,20 @@ func (e *Engine) attach(
 		}
 		return e.Stop(stopCtx, names, nil)
 	}
+}
+
+// loadRequest is what the target loads for the selected services: their
+// images, and the volumes Docker would fill from them while empty.
+func loadRequest(out *render.Output, imageSel map[string]bool, dryRun bool) target.LoadRequest {
+	req := target.LoadRequest{DryRun: dryRun}
+	for _, s := range out.Services {
+		if !imageSel[s.Name] {
+			continue
+		}
+		req.Images = append(req.Images, target.Image{Source: s.Source, Ref: s.Image, Built: s.Build != nil})
+		for _, f := range s.Fills {
+			req.Fills = append(req.Fills, target.Fill{Volume: f.Volume, Image: s.Image, Path: f.Path})
+		}
+	}
+	return req
 }

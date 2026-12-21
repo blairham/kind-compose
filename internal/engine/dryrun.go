@@ -97,14 +97,8 @@ func (e *Engine) planCluster(
 	sel, imageSel map[string]bool,
 	o UpOptions,
 ) error {
-	var images []target.Image
-	for _, s := range out.Services {
-		if imageSel[s.Name] {
-			images = append(images, target.Image{Source: s.Source, Ref: s.Image, Built: s.Build != nil})
-		}
-	}
 	var problems []error
-	if err := e.Target.LoadImages(ctx, e.Err, target.LoadRequest{Images: images, DryRun: true}); err != nil {
+	if err := e.Target.LoadImages(ctx, e.Err, loadRequest(out, imageSel, true)); err != nil {
 		problems = append(problems, err)
 	}
 	nsExists, err := e.planNamespace(ctx, cs)

@@ -585,7 +585,10 @@ func (k *Kind) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) err
 			}
 		}
 	}
-	return nil
+	if len(nodeList) == 0 {
+		return nil // no cluster yet (a dry run): nothing to fill
+	}
+	return k.fillVolumes(ctx, w, req.Fills, req.DryRun)
 }
 
 // loadImage loads one image into one node unless the record says it is
