@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.10.1](https://github.com/blairham/kind-compose/compare/v0.10.0...v0.10.1) (2026-12-21)
+
+
+### Fixed
+
+* fill an empty claim from the image on remote targets ([#76](https://github.com/blairham/kind-compose/issues/76)) ([9e039b7](https://github.com/blairham/kind-compose/commit/9e039b74c86da7d0a54cec06133aa638ffcfe715))
+
 ## [0.10.0](https://github.com/blairham/kind-compose/compare/v0.9.0...v0.10.0) (2026-12-21)
 
 
