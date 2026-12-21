@@ -3,7 +3,7 @@ module github.com/blairham/kind-compose
 go 1.27.5
 
 require (
-	github.com/blairham/plugin-registry v0.4.0
+	github.com/blairham/plugin-registry v0.4.1
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/distribution/reference v0.6.0
