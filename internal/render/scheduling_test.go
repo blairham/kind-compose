@@ -129,3 +129,61 @@ services:
 		}
 	}
 }
+
+// readinessHTTP is an httpGet readiness probe, in place of the one a
+// healthcheck would give, and the service counts as having a healthcheck; a
+// bad path, port or scheme is an error naming it.
+func TestExtensionReadinessHTTP(t *testing.T) {
+	p := load(t, `
+services:
+  api:
+    image: example/api
+    healthcheck: {test: ["CMD", "true"]}
+    x-kind-compose:
+      readinessHTTP: {path: /readyz, port: 8443, scheme: https}
+  probeonly:
+    image: example/api
+    x-kind-compose: {readinessHTTP: {path: /ready, port: 8080}}
+  plain:
+    image: example/api
+    healthcheck: {test: ["CMD", "true"]}
+`)
+	out, err := render.Render(p, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := service(t, out, "api")
+	got := api.Pods[0].Spec.Containers[0].ReadinessProbe
+	if got == nil || got.HTTPGet == nil || got.Exec != nil || got.HTTPGet.Path != "/readyz" ||
+		got.HTTPGet.Port.IntValue() != 8443 || got.HTTPGet.Scheme != corev1.URISchemeHTTPS {
+		t.Fatalf("probe = %+v", got)
+	}
+	if !api.Healthcheck || !service(t, out, "probeonly").Healthcheck {
+		t.Error("a service with readinessHTTP is not counted as health-checked")
+	}
+	plain := service(t, out, "plain")
+	if pr := plain.Pods[0].Spec.Containers[0].ReadinessProbe; pr == nil || pr.Exec == nil {
+		t.Errorf("a service without the extension lost its healthcheck probe: %+v", pr)
+	}
+	// The same service without the key: only the probe differs.
+	bare, err := render.Render(
+		load(t, "services:\n  api:\n    image: example/api\n    healthcheck: {test: [\"CMD\", \"true\"]}\n"),
+		opts(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.Pods[0].Annotations[render.AnnotationHash] == service(t, bare, "api").Pods[0].Annotations[render.AnnotationHash] {
+		t.Error("the probe is not in the config hash")
+	}
+	for want, ext := range map[string]string{
+		"path must start with /":       "{path: readyz, port: 8080}",
+		"port must be 1 to 65535":      "{path: /readyz}",
+		"scheme must be HTTP or HTTPS": "{path: /readyz, port: 8080, scheme: tcp}",
+	} {
+		p := load(t, "services:\n  api:\n    image: busybox\n    x-kind-compose: {readinessHTTP: "+ext+"}\n")
+		if _, err := render.Render(p, opts()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v", ext, err)
+		}
+	}
+}

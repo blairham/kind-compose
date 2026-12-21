@@ -12,6 +12,7 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 // ExtensionKey is the service-level extension kind-compose reads: settings a
@@ -37,6 +38,46 @@ type extension struct {
 	// keys, in the project's namespace: what compose's literal environment
 	// cannot say, such as credentials made by the same up.
 	SecretEnv map[string]secretKey `json:"secretEnv,omitempty"`
+	// ReadinessHTTP is an httpGet readiness probe, for an image with no
+	// shell or HTTP client for a healthcheck to run. It replaces the probe a
+	// healthcheck would give; docker keeps the healthcheck.
+	ReadinessHTTP *httpProbe `json:"readinessHTTP,omitempty"`
+}
+
+// httpProbe is a readiness probe by HTTP GET: ready while path answers 2xx or
+// 3xx on the container's port.
+type httpProbe struct {
+	Path   string `json:"path"`
+	Scheme string `json:"scheme,omitempty"` // HTTP (the default) or HTTPS
+	Port   int32  `json:"port"`
+}
+
+// readinessHTTP is the extension's httpGet probe for service s, or why it is
+// not one.
+func readinessHTTP(s *types.ServiceConfig, p *httpProbe) (*corev1.Probe, error) {
+	bad := func(why string) error {
+		return fmt.Errorf("service %s: %s: readinessHTTP %s", s.Name, ExtensionKey, why)
+	}
+	if !strings.HasPrefix(p.Path, "/") {
+		return nil, bad("path must start with /")
+	}
+	if p.Port < 1 || p.Port > 65535 {
+		return nil, bad("port must be 1 to 65535")
+	}
+	scheme := corev1.URISchemeHTTP
+	switch strings.ToUpper(p.Scheme) {
+	case "", "HTTP":
+	case "HTTPS":
+		scheme = corev1.URISchemeHTTPS
+	default:
+		return nil, bad("scheme must be HTTP or HTTPS")
+	}
+	return &corev1.Probe{
+		ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{
+			Path: p.Path, Port: intstr.FromInt32(p.Port), Scheme: scheme,
+		}},
+		PeriodSeconds: 5, TimeoutSeconds: 2, FailureThreshold: 3,
+	}, nil
 }
 
 // secretKey is one key of a Secret.
@@ -93,7 +134,7 @@ func serviceExtension(s *types.ServiceConfig) (extension, error) {
 // schedule applies what decides where and as whom a service's pods run:
 // placement constraints, the target's selector for built images, and the
 // x-kind-compose service account and tolerations; and the extension's
-// secretEnv, on the service's container.
+// readinessHTTP and secretEnv, on the service's container.
 func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error {
 	ext, err := serviceExtension(s)
 	if err != nil {
@@ -102,6 +143,13 @@ func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error 
 	spec.NodeSelector = r.nodeSelector(s)
 	spec.ServiceAccountName = ext.ServiceAccount
 	spec.Tolerations = ext.Tolerations
+	if ext.ReadinessHTTP != nil {
+		p, err := readinessHTTP(s, ext.ReadinessHTTP)
+		if err != nil {
+			return err
+		}
+		spec.Containers[0].ReadinessProbe = p
+	}
 	return secretEnv(s, ext, &spec.Containers[0])
 }
 
