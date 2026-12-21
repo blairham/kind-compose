@@ -283,3 +283,29 @@ func TestInitNamesTheSourceAFragmentNeeds(t *testing.T) {
 		t.Fatalf("init did not name the source plugin the fragment needs:\n%s", errOut)
 	}
 }
+
+// A trust entry's fragmentIdentity reaches the registry host, which matches it
+// instead of identity for a fragment.
+func TestRegistryHostFragmentIdentity(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	const yml = `trust:
+  - namespace: acme
+    issuer: https://token.actions.githubusercontent.com
+    identity: ^https://github\.com/acme/[^/]+/\.github/workflows/publish-plugin\.yml@refs/tags/v
+    fragmentIdentity: ^https://github\.com/acme/[^/]+/\.github/workflows/publish-fragment\.yml@refs/tags/
+`
+	path := filepath.Join(dir, "kind-compose.yml")
+	if err := os.WriteFile(path, []byte(yml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := Meta{}.registryHost(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Trust) != 1 || !strings.Contains(h.Trust[0].FragmentIdentity, "publish-fragment") ||
+		!strings.Contains(h.Trust[0].Identity, "publish-plugin") {
+		t.Fatalf("trust = %+v", h.Trust)
+	}
+}

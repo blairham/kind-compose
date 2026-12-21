@@ -22,11 +22,12 @@ What #42 changed, beyond the fragments:
   Fragments depend on this more than hand-written projects do, because a fragment cannot know which
   target it will land on. The kind target fills volumes from the node; on a claim target the pod
   fills its own claims with init containers (#72).
-- **Fragment versions follow their repository's tags.** The registry trusts a fragment only when
-  `publish-plugin.yml` signed it at `refs/tags/v<version>`. So fragments published from one
-  repository version in lockstep with it and with each other, and a requirement between them is a
-  range over that shared line (`^0`). blairham/plugin-registry#18 proposes per-fragment tags
-  (`<name>/v<version>`) and a `publish-fragment.yml` identity.
+- **A fragment versions on its own** (plugin-registry 0.4.0, blairham/plugin-registry#18). #42
+  found that the registry trusted a fragment only when `publish-plugin.yml` signed it at
+  `refs/tags/v<version>`, so the fragments of one repository versioned in lockstep with it. A
+  fragment may now also be signed at its own tag, `<name>/v<version>`, and by
+  `publish-fragment.yml`. A `trust:` entry's `fragmentIdentity` is matched instead of `identity` for
+  a fragment, and the default trust sets it.
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), and kind-compose
 becoming a plugin host (its Phase 1, step 5).
 **Supersedes:** that design's "Phase 2: fragments and configuration overrides", which pointed here.
@@ -355,5 +356,3 @@ Proposed on #41 and accepted by the maintainer on 2026-12-20:
   out of placement, is open.
 - **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment.
 - **The name.** Whether "fragments" stays the name.
-- **Independent fragment versions** (blairham/plugin-registry#18), while the trust policy ties a
-  fragment's version to its repository's tags.

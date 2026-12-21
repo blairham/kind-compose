@@ -76,7 +76,9 @@ func (m Meta) registryHost(path string) (*host.Host, error) {
 		return out, err
 	}
 	for _, t := range f.Trust {
-		h.Trust = append(h.Trust, host.Trust{Namespace: t.Namespace, Issuer: t.Issuer, Identity: t.Identity})
+		h.Trust = append(h.Trust, host.Trust{
+			Namespace: t.Namespace, Issuer: t.Issuer, Identity: t.Identity, FragmentIdentity: t.FragmentIdentity,
+		})
 	}
 	if err := h.LoadDev(); err != nil {
 		return nil, err

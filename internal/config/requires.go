@@ -57,6 +57,10 @@ type Trust struct {
 	Namespace string `json:"namespace"`
 	Issuer    string `json:"issuer"`
 	Identity  string `json:"identity"`
+	// FragmentIdentity is matched instead of Identity for a fragment, which
+	// may also be signed by publish-fragment.yml at its own <name>/v<version>
+	// tag; empty holds fragments to Identity.
+	FragmentIdentity string `json:"fragmentIdentity,omitempty"`
 }
 
 // checkPlugins refuses a required address that is not a kind-compose
