@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.11.0](https://github.com/blairham/kind-compose/compare/v0.10.1...v0.11.0) (2026-12-21)
+
+
+### Added
+
+* trust entries take a fragmentIdentity; plugin-registry 0.4.0 ([#78](https://github.com/blairham/kind-compose/issues/78)) ([653c647](https://github.com/blairham/kind-compose/commit/653c647c99bed5858be7beddd7c7768f15df6dbd))
+
 ## [0.10.1](https://github.com/blairham/kind-compose/compare/v0.10.0...v0.10.1) (2026-12-21)
 
 
