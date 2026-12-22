@@ -131,7 +131,7 @@ it), each at a path that names it, such as `blairham/provider/kind-aws/0.9.0/kin
 | `restart: always`/`unless-stopped` on a remote target | a StatefulSet running those same pods, so a lost node's pods come back |
 | service name on the network | a headless Service of that name (plus one per alias) |
 | `ports:` | a NodePort Service, published on the host by a small proxy container |
-| `build:` | `docker build`, then loaded into the kind node |
+| `build:` | `docker build`, then loaded into the kind node. `build.secrets` are passed as `--secret` from their top-level `secrets:` entry's `environment:` or `file:`; an undeclared secret or an unset variable is an error, not an empty mount |
 | bind mounts | kind `extraMounts` at the same path, then `hostPath` |
 | named volumes | directories on the kind node; kept by `down`, removed by `down -v` |
 | `configs:` / `secrets:` | ConfigMaps / Secrets, mounted at compose's paths |
