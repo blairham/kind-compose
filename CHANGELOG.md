@@ -7,6 +7,14 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.14.0](https://github.com/blairham/kind-compose/compare/v0.13.0...v0.14.0) (2026-12-22)
+
+
+### Added
+
+* **build:** pass compose build secrets to docker build ([#93](https://github.com/blairham/kind-compose/issues/93)) ([5d4ad58](https://github.com/blairham/kind-compose/commit/5d4ad58bb5cdebb64a0d22ec1cfe49c337e9ee77)), closes [#91](https://github.com/blairham/kind-compose/issues/91)
+* **fragments:** secrets for capabilities, as references never values ([#95](https://github.com/blairham/kind-compose/issues/95)) ([6c9cd0e](https://github.com/blairham/kind-compose/commit/6c9cd0e2ff83c3255aad91181a1997f49212aac7))
+
 ## [0.13.0](https://github.com/blairham/kind-compose/compare/v0.12.1...v0.13.0) (2026-12-22)
 
 
