@@ -4,6 +4,8 @@
 package render_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -184,6 +186,94 @@ services:
 		p := load(t, "services:\n  api:\n    image: busybox\n    x-kind-compose: {readinessHTTP: "+ext+"}\n")
 		if _, err := render.Render(p, opts()); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v", ext, err)
+		}
+	}
+}
+
+// secretEnv's composeSecret names one of the project's own compose secrets
+// (a fragment's, #92): it reads the Secret kind-compose renders for it, the
+// one a service mounting it gets, rendered even when no service mounts it,
+// and its content is part of the pod's hash.
+func TestExtensionSecretEnvComposeSecret(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, s string) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	v1, v2, tok := write("v1", "v1"), write("v2", "v2"), write("tok", "t")
+	yml := `
+services:
+  db:
+    image: postgres
+    secrets: [db-password]
+  exporter:
+    image: exporter
+    x-kind-compose:
+      secretEnv:
+        DATA_SOURCE_PASS: {composeSecret: db-password}
+  lone:
+    image: busybox
+    x-kind-compose:
+      secretEnv:
+        TOKEN: {composeSecret: token}
+secrets:
+  db-password: {file: V1}
+  token: {file: TOK}
+`
+	yml = strings.NewReplacer("V1", v1, "TOK", tok).Replace(yml)
+	out, err := render.Render(load(t, yml), opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mounted string
+	for _, v := range service(t, out, "db").Pods[0].Spec.Volumes {
+		if v.Secret != nil {
+			mounted = v.Secret.SecretName
+		}
+	}
+	ref := func(svc string) *corev1.SecretKeySelector {
+		t.Helper()
+		env := service(t, out, svc).Pods[0].Spec.Containers[0].Env
+		if len(env) != 1 || env[0].ValueFrom == nil || env[0].ValueFrom.SecretKeyRef == nil {
+			t.Fatalf("%s env = %+v", svc, env)
+		}
+		return env[0].ValueFrom.SecretKeyRef
+	}
+	if r := ref("exporter"); mounted == "" || r.Name != mounted || r.Key != "content" {
+		t.Fatalf("exporter reads %s/%s; db mounts %q (key content)", r.Name, r.Key, mounted)
+	}
+	lone := ref("lone").Name
+	if object(out, "Secret", lone) == nil {
+		t.Fatalf("no Secret %s rendered for a secret only secretEnv names", lone)
+	}
+
+	hash := func(y string) string {
+		t.Helper()
+		out, err := render.Render(load(t, y), opts())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return service(t, out, "exporter").Pods[0].Annotations[render.AnnotationHash]
+	}
+	if hash(yml) == hash(strings.Replace(yml, v1, v2, 1)) {
+		t.Fatal("a changed composeSecret must change the reading pod's hash")
+	}
+
+	for name, yml := range map[string]string{
+		`secret "nope" is not defined`: "    x-kind-compose: {secretEnv: {A: {composeSecret: nope}}}\n",
+		"not both":                     "    x-kind-compose: {secretEnv: {A: {composeSecret: s, key: k}}}\n",
+		`secret "s" is external`:       "    x-kind-compose: {secretEnv: {A: {composeSecret: s}}}\nsecrets:\n  s: {external: true}\n",
+	} {
+		if !strings.Contains(yml, "secrets:\n") {
+			yml += "secrets:\n  s: {environment: X}\n"
+		}
+		p := load(t, "services:\n  sync:\n    image: busybox\n"+yml)
+		if _, err := render.Render(p, opts()); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 }

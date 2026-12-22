@@ -74,11 +74,17 @@ message ProvidedService {
   // Outputs are its values by output name ("bootstrap"), as a fragment's
   // outputs are named: not the provider's prefixed compose outputs.
   map<string, string> outputs = 2;
+  // Secrets are its credentials by secret name ("password"), as references:
+  // a value never leaves the cluster. Each names one key of a Secret in the
+  // project's namespace, so keys holds exactly one.
+  map<string, SecretRef> secrets = 3;
 }
 
 // Capability is what a service guarantees for one capability.
 message Capability {
   repeated string outputs = 1;
+  // Secrets are the secrets it guarantees, each one of the service's own.
+  repeated string secrets = 2;
 }
 
 enum Create {

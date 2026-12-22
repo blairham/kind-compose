@@ -141,7 +141,15 @@ func provided(name string, fr config.Fragment, svc Services) (*sourcev1.Instance
 		Capabilities: map[string]*sourcev1.Capability{}, Outputs: s.GetOutputs(),
 	}
 	for c, guaranteed := range s.GetCapabilities() {
-		p.Capabilities[c] = &sourcev1.Capability{Outputs: guaranteed.GetOutputs()}
+		p.Capabilities[c] = &sourcev1.Capability{Outputs: guaranteed.GetOutputs(), Secrets: guaranteed.GetSecrets()}
+	}
+	// target.Provider.Provided has checked each is one key in the project's
+	// namespace.
+	for k, ref := range s.GetSecrets() {
+		if p.Secrets == nil {
+			p.Secrets = map[string]*sourcev1.SecretKey{}
+		}
+		p.Secrets[k] = &sourcev1.SecretKey{Secret: ref.GetName(), Key: ref.GetKeys()[0]}
 	}
 	return &sourcev1.Instance{Name: name, Provided: p}, nil
 }

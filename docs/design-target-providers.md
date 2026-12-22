@@ -164,15 +164,26 @@ The services the provider's file declares that a project's fragments may use in 
 
 ```proto
 message ProvidedService {
-  map<string, Capability> capabilities = 1; // "kafka" → the outputs it guarantees
-  map<string, string> outputs = 2;          // "bootstrap" → "b-1.events:9092"
+  map<string, Capability> capabilities = 1; // "postgres" → the outputs and secrets it guarantees
+  map<string, string> outputs = 2;          // "host" → "orders.abc123.us-east-1.rds.amazonaws.com"
+  map<string, SecretRef> secrets = 3;       // "password" → {namespace, name: orders, keys: [POSTGRES_PASSWORD]}
+}
+
+message Capability {
+  repeated string outputs = 1;
+  repeated string secrets = 2;
 }
 ```
 
-Like outputs, they come from the file alone, so they are known with no cluster, and they carry no
-credentials. Output names here are a fragment's (`bootstrap`), not the prefixed compose names.
-kind-compose asks for them only when a project names one, and refuses a guarantee that names an
-output the service does not have.
+Like outputs, they come from the file alone, so they are known with no cluster. Output names here
+are a fragment's (`bootstrap`), not the prefixed compose names. **Credentials are secrets, never
+outputs** (#92): each is a `SecretRef` to exactly one key of a Secret in the project's namespace
+(the one the request's `Common.namespace` names; an empty namespace means that one), which
+`Install` makes. The value never leaves the cluster. A fragment reads it through
+`x-kind-compose.secretEnv`, so the rendered model, which `config` prints, holds only the
+reference. kind-compose asks for them only when a project names one, and refuses a guarantee that
+names an output or secret the service does not have, and a secret that is not one key in the
+project's namespace.
 
 ### Ensure
 

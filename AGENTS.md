@@ -56,7 +56,7 @@ context.
   `target:`/`service:` is one the target provides (#84): `engine.New` builds the selected target
   first (`targetServices`, for `compose.ProjectName`), asks it once (`target.ServiceProvider`),
   keeps it, and `fragments.Request` sends the service as an `Instance.provided`; `init` skips it,
-  and `fragments why`/`diff` ask through `engine.TargetServices`. The command tests'
+  and `fragments why`/`diff` ask through `engine.TargetServices`. A provided service's secrets (#92) are `SecretRef`s to one key in the project's namespace (`target.Provider.Provided` checks), carried as `{secret, key}`; a fragment's are compose secrets, which `secretEnv`'s `composeSecret` resolves (`render.composeSecret`). The command tests'
   binary is itself the fake source plugin (`TestMain` in `command/sources_test.go`).
 - `pkg/vcluster/` — public: `HostName`, the name a vcluster gives what it syncs to the host, so a
   provider can find a vcluster pod's ServiceAccount there (measured on vcluster 0.38.1).
