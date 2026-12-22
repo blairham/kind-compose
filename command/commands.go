@@ -16,10 +16,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/hashicorp/cli"
+	goplugin "github.com/hashicorp/go-plugin"
 
 	"github.com/blairham/kind-compose/internal/forward"
+	"github.com/blairham/kind-compose/internal/interrupt"
 )
 
 // Version is stamped via -ldflags at build time.
@@ -127,6 +130,12 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 // code.
 func Run(args []string) int {
 	appName = nameFromArgv0(os.Args[0])
+	// The plugins this run starts are killed however it ends: by its own
+	// closes, here on the way out, or by Ctrl-C or SIGTERM before either
+	// (#104). CleanupClients must run only once.
+	cleanup := sync.OnceFunc(goplugin.CleanupClients)
+	interrupt.Install(cleanup)
+	defer cleanup()
 	return RunCustom(args, os.Stdin, os.Stdout, os.Stderr)
 }
 

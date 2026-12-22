@@ -22,6 +22,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/blairham/kind-compose/internal/docker"
+	"github.com/blairham/kind-compose/internal/interrupt"
 	"github.com/blairham/kind-compose/internal/render"
 	"github.com/blairham/kind-compose/internal/target"
 )
@@ -608,6 +609,9 @@ func (e *Engine) attach(
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
+	// Ctrl-C here stops the services, as compose does, so the process-wide
+	// handler that ends kind-compose on it waits until this returns (#104).
+	defer interrupt.Hold()()
 
 	var attached []string
 	for _, s := range out.Services {

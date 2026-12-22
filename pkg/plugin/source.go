@@ -92,6 +92,9 @@ func OpenSource(ctx context.Context, path string, env []string, stderr io.Writer
 		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
 		Logger:           hclog.New(&hclog.LoggerOptions{Output: io.Discard, Level: hclog.Off}),
 		Stderr:           stderr,
+		// Managed, so goplugin.CleanupClients kills it when kind-compose is
+		// interrupted before its Close runs (#104).
+		Managed: true,
 	})
 	rpc, err := client.Client()
 	if err != nil {
