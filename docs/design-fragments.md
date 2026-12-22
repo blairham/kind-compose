@@ -353,11 +353,19 @@ Proposed on #41 and accepted by the maintainer on 2026-12-20:
 - **Which instance satisfies a requirement:** the project's own instance of the same fragment address
   if it has one, so one zookeeper serves kafka and the project. Otherwise the plugin makes one, named
   `<requirer>-<dep>` (`events-zk`). One instance per address matches the lock's one-version rule.
+- **Requiring a capability** (#85, decided and built in kind-fragments). A fragment declares
+  `provides: {kafka: {outputs: [bootstrap]}}`: the capabilities it provides and, for each, the
+  outputs it guarantees, every one of them its own output. There is no shared definition of a
+  capability. A requirement with `provides: kafka` is filled by the project's one instance whose
+  fragment provides it; two is an error. With none, `from` is the default, shared or made as above,
+  and it must provide the capability too. The requirer's template sees only the guaranteed outputs.
+  The choice is provenance at `fragments.<instance>.requires.<dep>` (`project` or `defaults`), so
+  `fragments why` shows it. Nothing changes in the registry or the lock: the default is still the
+  fragment the registry pins, and a project swaps providers by naming its own instance.
 
 ## Open questions
 
 - **Fragments that need target services** (#84). A Postgres fragment could be satisfied by a
   container or by kind-aws's RDS stand-in. Whether a fragment can ask a target for a service, and how
-  that stays out of placement, is open. Parked behind #85: a target could become one more provider of
-  a capability.
-- **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment (#85).
+  that stays out of placement, is open. Capabilities (#85) are in place, so a target could become one
+  more provider of a capability.
