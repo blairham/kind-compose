@@ -67,11 +67,19 @@ func (fakeProvider) Configure(_ context.Context, r *targetv1.ConfigureRequest) (
 }
 
 // fakeProvided are FAKE_PROVIDED: a JSON object of services, each with
-// "capabilities" (capability to the outputs it guarantees) and "outputs".
+// "capabilities" (capability to the outputs it guarantees), "outputs", and
+// optionally "guaranteedSecrets" (capability to the secrets it guarantees)
+// and "secrets" (name to a SecretRef).
 func fakeProvided() map[string]*targetv1.ProvidedService {
 	var in map[string]struct {
-		Capabilities map[string][]string `json:"capabilities"`
-		Outputs      map[string]string   `json:"outputs"`
+		Capabilities      map[string][]string `json:"capabilities"`
+		Outputs           map[string]string   `json:"outputs"`
+		GuaranteedSecrets map[string][]string `json:"guaranteedSecrets"`
+		Secrets           map[string]struct {
+			Namespace string   `json:"namespace"`
+			Name      string   `json:"name"`
+			Keys      []string `json:"keys"`
+		} `json:"secrets"`
 	}
 	if json.Unmarshal([]byte(os.Getenv("FAKE_PROVIDED")), &in) != nil {
 		return nil
@@ -80,7 +88,13 @@ func fakeProvided() map[string]*targetv1.ProvidedService {
 	for name, s := range in {
 		ps := &targetv1.ProvidedService{Capabilities: map[string]*targetv1.Capability{}, Outputs: s.Outputs}
 		for c, outs := range s.Capabilities {
-			ps.Capabilities[c] = &targetv1.Capability{Outputs: outs}
+			ps.Capabilities[c] = &targetv1.Capability{Outputs: outs, Secrets: s.GuaranteedSecrets[c]}
+		}
+		for k, r := range s.Secrets {
+			if ps.Secrets == nil {
+				ps.Secrets = map[string]*targetv1.SecretRef{}
+			}
+			ps.Secrets[k] = &targetv1.SecretRef{Namespace: r.Namespace, Name: r.Name, Keys: r.Keys}
 		}
 		out[name] = ps
 	}
@@ -451,6 +465,42 @@ func TestProviderProvided(t *testing.T) {
 	if _, err := f.p.Provided(t.Context()); err == nil ||
 		!strings.Contains(err.Error(), "msk/events guarantees bootstrap for kafka and has no such output") {
 		t.Fatalf("a guarantee with no output = %v", err)
+	}
+}
+
+// A provided service's secrets are references to one key of a Secret in the
+// project's namespace (#92): a guarantee with no such secret, a ref with no
+// key or two, and one in another namespace are the provider's errors.
+func TestProviderProvidedSecrets(t *testing.T) {
+	const svc = `{"rds/orders": {"capabilities": {"postgres": ["host"]}, "outputs": {"host": "orders.example"}, ` +
+		`"guaranteedSecrets": {"postgres": ["password"]}, "secrets": {"password": %s}}}`
+	f := newProviderFixture(t, config.Target{})
+	ns := f.p.Namespace()
+	t.Setenv("FAKE_PROVIDED", fmt.Sprintf(svc, `{"namespace": "`+ns+`", "name": "orders", "keys": ["POSTGRES_PASSWORD"]}`))
+	got, err := f.p.Provided(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["rds/orders"]
+	if r := s.GetSecrets()["password"]; r.GetName() != "orders" ||
+		!slices.Equal(s.GetCapabilities()["postgres"].GetSecrets(), []string{"password"}) {
+		t.Fatalf("Provided = %v", got)
+	}
+	for want, ref := range map[string]string{
+		"guarantees secret password for postgres and has no such secret": `null`,
+		`names "orders" with keys [a b]; want a name and one key`:        `{"name": "orders", "keys": ["a", "b"]}`,
+		`names "" with keys [a]; want a name and one key`:                `{"keys": ["a"]}`,
+		"is in namespace elsewhere, not the project's " + ns:             `{"namespace": "elsewhere", "name": "orders", "keys": ["a"]}`,
+	} {
+		f := newProviderFixture(t, config.Target{})
+		p := fmt.Sprintf(svc, ref)
+		if ref == "null" {
+			p = strings.Replace(p, `, "secrets": {"password": null}`, "", 1)
+		}
+		t.Setenv("FAKE_PROVIDED", p)
+		if _, err := f.p.Provided(t.Context()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v", want, err)
+		}
 	}
 }
 

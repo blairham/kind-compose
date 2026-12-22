@@ -513,12 +513,29 @@ func (p *Provider) Provided(ctx context.Context) (map[string]*targetv1.ProvidedS
 		return nil, err
 	}
 	var bad []string
+	ns := p.Namespace()
 	for name, s := range conf.GetProvided() {
 		for c, guaranteed := range s.GetCapabilities() {
 			for _, o := range guaranteed.GetOutputs() {
 				if _, ok := s.GetOutputs()[o]; !ok {
 					bad = append(bad, fmt.Sprintf("%s guarantees %s for %s and has no such output", name, o, c))
 				}
+			}
+			for _, k := range guaranteed.GetSecrets() {
+				if _, ok := s.GetSecrets()[k]; !ok {
+					bad = append(bad, fmt.Sprintf("%s guarantees secret %s for %s and has no such secret", name, k, c))
+				}
+			}
+		}
+		// secretEnv reads one key of a Secret in the project's namespace.
+		for k, ref := range s.GetSecrets() {
+			switch {
+			case ref.GetName() == "" || len(ref.GetKeys()) != 1:
+				bad = append(bad, fmt.Sprintf("%s's secret %s names %q with keys %v; want a name and one key",
+					name, k, ref.GetName(), ref.GetKeys()))
+			case ref.GetNamespace() != "" && ref.GetNamespace() != ns:
+				bad = append(bad, fmt.Sprintf("%s's secret %s is in namespace %s, not the project's %s",
+					name, k, ref.GetNamespace(), ns))
 			}
 		}
 	}

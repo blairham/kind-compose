@@ -91,11 +91,23 @@ message Provided {
   map<string, Capability> capabilities = 3;
   // Outputs are its values by output name.
   map<string, string> outputs = 4;
+  // Secrets are its credentials by secret name, as references to a key of
+  // a Secret in the project's namespace.
+  map<string, SecretKey> secrets = 5;
 }
 
 // Capability is what a provided instance guarantees for one capability.
 message Capability {
   repeated string outputs = 1;
+  // Secrets are the secrets it guarantees.
+  repeated string secrets = 2;
+}
+
+// SecretKey is one key of a Secret in the project's namespace: what
+// x-kind-compose.secretEnv takes as {secret, key}.
+message SecretKey {
+  string secret = 1;
+  string key = 2;
 }
 
 // Preset is the selected entry of kind-compose.yml's presets:.

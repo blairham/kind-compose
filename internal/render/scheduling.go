@@ -80,15 +80,21 @@ func readinessHTTP(s *types.ServiceConfig, p *httpProbe) (*corev1.Probe, error) 
 	}, nil
 }
 
-// secretKey is one key of a Secret.
+// secretKey is one key of a Secret: {secret, key}, or {composeSecret}, one of
+// the project's own compose secrets, whose Secret kind-compose renders (a
+// fragment's secret, kind-compose #92: its object's name is kind-compose's
+// business, not the fragment's).
 type secretKey struct {
-	Secret string `json:"secret"`
-	Key    string `json:"key"`
+	Secret        string `json:"secret,omitempty"`
+	Key           string `json:"key,omitempty"`
+	ComposeSecret string `json:"composeSecret,omitempty"`
 }
 
 // secretEnv adds the extension's secretEnv to c, sorted by name. A name
-// environment: also sets is an error: which one wins would be a guess.
-func secretEnv(s *types.ServiceConfig, ext extension, c *corev1.Container) error {
+// environment: also sets is an error: which one wins would be a guess. A
+// composeSecret's content is part of the pod's hash, as a mounted secret's
+// is, so a changed password recreates the pod.
+func (r *renderer) secretEnv(s *types.ServiceConfig, ext extension, c *corev1.Container, hashParts *[]string) error {
 	names := make([]string, 0, len(ext.SecretEnv))
 	for name := range ext.SecretEnv {
 		names = append(names, name)
@@ -96,6 +102,16 @@ func secretEnv(s *types.ServiceConfig, ext extension, c *corev1.Container) error
 	sort.Strings(names)
 	for _, name := range names {
 		ref := ext.SecretEnv[name]
+		if ref.ComposeSecret != "" {
+			if ref.Secret != "" || ref.Key != "" {
+				return fmt.Errorf("service %s: %s: secretEnv %s takes composeSecret or secret and key, not both",
+					s.Name, ExtensionKey, name)
+			}
+			var err error
+			if ref, err = r.composeSecret(s, name, ref.ComposeSecret, hashParts); err != nil {
+				return err
+			}
+		}
 		if ref.Secret == "" || ref.Key == "" {
 			return fmt.Errorf("service %s: %s: secretEnv %s needs secret and key", s.Name, ExtensionKey, name)
 		}
@@ -135,7 +151,7 @@ func serviceExtension(s *types.ServiceConfig) (extension, error) {
 // placement constraints, the target's selector for built images, and the
 // x-kind-compose service account and tolerations; and the extension's
 // readinessHTTP and secretEnv, on the service's container.
-func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error {
+func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec, hashParts *[]string) error {
 	ext, err := serviceExtension(s)
 	if err != nil {
 		return err
@@ -150,7 +166,7 @@ func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec) error 
 		}
 		spec.Containers[0].ReadinessProbe = p
 	}
-	return secretEnv(s, ext, &spec.Containers[0])
+	return r.secretEnv(s, ext, &spec.Containers[0], hashParts)
 }
 
 // nodeSelector maps deploy.placement.constraints (Swarm's
@@ -228,4 +244,25 @@ func goArch(a string) string {
 		return "arm64"
 	}
 	return a
+}
+
+// composeSecret is the Secret and key the project's compose secret key
+// renders to, rendering it if no service mounts it. An external secret is
+// the user's own object, with keys of its own: name one with secret and key.
+func (r *renderer) composeSecret(s *types.ServiceConfig, env, key string, hashParts *[]string) (secretKey, error) {
+	obj, ok := r.p.Secrets[key]
+	if !ok {
+		return secretKey{}, fmt.Errorf("service %s: %s: secretEnv %s: secret %q is not defined",
+			s.Name, ExtensionKey, env, key)
+	}
+	if bool(obj.External) {
+		return secretKey{}, fmt.Errorf("service %s: %s: secretEnv %s: secret %q is external: name it with secret and key",
+			s.Name, ExtensionKey, env, key)
+	}
+	src, hash, err := r.fileObject(s.Name, kindSecret, key, types.FileObjectConfig(obj), types.FileReferenceConfig{})
+	if err != nil {
+		return secretKey{}, err
+	}
+	*hashParts = append(*hashParts, hash)
+	return secretKey{Secret: src.Secret.SecretName, Key: contentKey}, nil
 }

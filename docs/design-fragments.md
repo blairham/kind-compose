@@ -392,9 +392,48 @@ fragments:
 - **It renders nothing.** The instance adds no services to the model, so placement never sees it,
   and `down -v` owns nothing new: the service is the target's, removed by its `Uninstall` as
   before. Its outputs reach the project as any instance's do (`${FRAGMENT_EVENTS_BOOTSTRAP}`).
-- **No credentials.** A provider's outputs never carry secrets, so a database that needs a password
-  waits on the target design's open question about credentials.
+## Secrets
+
+Decided on #92. Outputs are values, and `config` prints them, so a credential is never an output.
+A provider guarantees **secrets** beside outputs, as references to a Secret's key, and a requirer
+wires them into its services with `x-kind-compose.secretEnv`:
+
+```yaml
+# fragment.yml of a postgres fragment
+provides:
+  postgres: {outputs: [host, port, user], secrets: [password]}
+secrets:
+  password: {composeSecret: "{{ .Instance }}-password"}   # one of its own compose secrets
+```
+
+```yaml
+# compose.yml.tmpl of a fragment that requires {provides: postgres}
+services:
+  {{ .Instance }}:
+    x-kind-compose:
+      secretEnv:
+        DATA_SOURCE_PASS:
+{{ toYaml .Requires.db.Secrets.password | indent 10 }}
+```
+
+- **A fragment's secret** names one of its own compose `secrets:` keys (`composeSecret`, a
+  template like an output, and one of the instance's own names). kind-compose renders that compose
+  secret as a Secret of its own naming; `secretEnv`'s `{composeSecret: <key>}` resolves to it, so no
+  fragment knows how kind-compose names its objects.
+- **A target's secret** is a `SecretRef` from `ConfigureResponse.provided`
+  (`docs/design-target-providers.md`, *Provided services*): one key of a Secret in the project's
+  namespace, which the provider's `Install` makes. The request carries it as `{secret, key}`.
+- **`.Requires.<r>.Secrets.<name>`** is a map, `{composeSecret}` or `{secret, key}`, which is
+  exactly what `secretEnv` takes, so a requirer writes it the same way for either provider. Only the
+  guaranteed secrets are there, as for outputs.
+- **`secretEnv` with `composeSecret`** renders the compose secret even when no service mounts it,
+  refuses one the project does not define and an external one (an external secret is the user's
+  own object, with keys of its own: name it with `secret` and `key`), and puts the secret's content
+  in the reading pod's hash, so a changed password recreates the pod, as a mounted secret already
+  does.
+- **docker compose** ignores `x-kind-compose`, so a requirer run there gets no secret: fragments are
+  rendered by kind-compose only.
 
 ## Open questions
 
-- **Credentials for a provided database.** See above.
+None at present.

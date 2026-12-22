@@ -546,7 +546,7 @@ func (r *renderer) podSpec(s *types.ServiceConfig, image string) (corev1.PodSpec
 	r.unsupported(s)
 	spec.Containers = []corev1.Container{c}
 	r.colocate(s, &spec)
-	if err := r.schedule(s, &spec); err != nil {
+	if err := r.schedule(s, &spec, &hashParts); err != nil {
 		return spec, nil, err
 	}
 	return spec, hashParts, nil

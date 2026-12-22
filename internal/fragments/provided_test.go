@@ -82,3 +82,32 @@ func TestRequestRefusesAProvidedInstance(t *testing.T) {
 		})
 	}
 }
+
+// A provided service's secrets reach the request as {secret, key} references,
+// with the secrets each capability guarantees, and never a value (#92).
+func TestRequestCarriesAProvidedInstancesSecrets(t *testing.T) {
+	f, pins, svc := providedProject()
+	f.Fragments["db"] = config.Fragment{Target: "aws", Service: "rds/orders"}
+	svc.Provided["rds/orders"] = &targetv1.ProvidedService{
+		Capabilities: map[string]*targetv1.Capability{"postgres": {Outputs: []string{"host"}, Secrets: []string{"password"}}},
+		Outputs:      map[string]string{"host": "orders.example"},
+		Secrets: map[string]*targetv1.SecretRef{
+			"password": {Namespace: "shop", Name: "orders", Keys: []string{"POSTGRES_PASSWORD"}},
+		},
+	}
+	req, err := fragments.Request(f, pins, fragments.CLI{}, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := req.GetInstances()[0].GetProvided()
+	if req.GetInstances()[0].GetName() != "db" || p.GetService() != "rds/orders" {
+		t.Fatalf("instances = %v", req.GetInstances())
+	}
+	if s := p.GetSecrets()["password"]; s.GetSecret() != "orders" || s.GetKey() != "POSTGRES_PASSWORD" ||
+		!slices.Equal(p.GetCapabilities()["postgres"].GetSecrets(), []string{"password"}) {
+		t.Fatalf("db = %v", p)
+	}
+	if e := req.GetInstances()[1].GetProvided(); e.GetSecrets() != nil {
+		t.Fatalf("events has secrets it never declared: %v", e.GetSecrets())
+	}
+}
