@@ -376,7 +376,16 @@ func (e *Engine) Build(ctx context.Context, services []string, noCache, pull boo
 			continue
 		}
 		e.progress("[+] Building %s", n)
-		if err := docker.Build(ctx, e.Err, render.ImageName(e.Project, &s), s.Build, noCache, pull, s.Platform); err != nil {
+		if err := docker.Build(
+			ctx,
+			e.Err,
+			render.ImageName(e.Project, &s),
+			s.Build,
+			e.Project.Secrets,
+			noCache,
+			pull,
+			s.Platform,
+		); err != nil {
 			return err
 		}
 	}

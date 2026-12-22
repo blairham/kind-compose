@@ -197,7 +197,7 @@ func (e *Engine) buildMissing(
 			continue
 		}
 		e.progress("[+] Building %s", s.Name)
-		if err := docker.Build(ctx, e.Err, s.Source, s.Build, false, false, want); err != nil {
+		if err := docker.Build(ctx, e.Err, s.Source, s.Build, e.Project.Secrets, false, false, want); err != nil {
 			return err
 		}
 	}

@@ -51,6 +51,48 @@ func TestBuildPlatformDefersToTheService(t *testing.T) {
 	}
 }
 
+func TestSecretArgsResolveEachSource(t *testing.T) {
+	b := &types.BuildConfig{Secrets: []types.ServiceSecretConfig{
+		{Source: "token"},
+		{Source: "cert", Target: "ca"},
+	}}
+	defs := types.Secrets{
+		"token": {Environment: "GH_TOKEN"},
+		"cert":  {File: "/abs/ca.pem"},
+	}
+	lookup := func(k string) (string, bool) { return "x", k == "GH_TOKEN" }
+	got, err := secretArgs(b, defs, lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The target names the id when set, as docker compose does; only where
+	// the value lives is passed, never the value.
+	want := "--secret id=token,env=GH_TOKEN --secret id=ca,src=/abs/ca.pem"
+	if s := strings.Join(got, " "); s != want {
+		t.Fatalf("args = %s\nwant %s", s, want)
+	}
+}
+
+func TestSecretArgsRefuseWhatWouldMountEmpty(t *testing.T) {
+	unset := func(string) (string, bool) { return "", false }
+	for name, tc := range map[string]struct {
+		defs types.Secrets
+		want string
+	}{
+		"undeclared":   {types.Secrets{}, "no top-level secrets entry"},
+		"unset env":    {types.Secrets{"token": {Environment: "GH_TOKEN"}}, "$GH_TOKEN is not set"},
+		"content only": {types.Secrets{"token": {Content: "v"}}, "only environment: and file:"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &types.BuildConfig{Secrets: []types.ServiceSecretConfig{{Source: "token"}}}
+			_, err := secretArgs(b, tc.defs, unset)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), `"token"`) {
+				t.Fatalf("err = %v, want one naming the secret and %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildArgsAreStable(t *testing.T) {
 	v := "1"
 	b := &types.BuildConfig{

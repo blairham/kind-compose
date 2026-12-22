@@ -117,6 +117,7 @@ func Build(
 	w io.Writer,
 	image string,
 	b *types.BuildConfig,
+	secrets types.Secrets,
 	noCache, pull bool,
 	platform string,
 ) error {
@@ -125,7 +126,14 @@ func Build(
 		bc.Platforms = types.StringList{platform}
 		b = &bc
 	}
-	cmd := exec.CommandContext(ctx, Binary, buildArgs(image, b, noCache, pull)...)
+	sargs, err := secretArgs(b, secrets, os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("building %s: %w", image, err)
+	}
+	args := buildArgs(image, b, noCache, pull)
+	// The context stays last: docker build takes it as its one positional.
+	args = append(args[:len(args)-1], append(sargs, args[len(args)-1])...)
+	cmd := exec.CommandContext(ctx, Binary, args...)
 	cmd.Stdout, cmd.Stderr = w, w
 	cmd.Env = append(os.Environ(), "DOCKER_BUILDKIT=1")
 	if b.DockerfileInline != "" {
@@ -147,6 +155,44 @@ func buildArgs(image string, b *types.BuildConfig, noCache, pull bool) []string 
 	args = append(args, buildValueArgs(b)...)
 	args = append(args, buildSwitchArgs(b, noCache, pull)...)
 	return append(args, b.Context)
+}
+
+// secretArgs are the --secret options for a build section's secrets, resolved
+// against the project's top-level secrets as `docker compose build` resolves
+// them: the id a Dockerfile's RUN --mount=type=secret names is the reference's
+// target, else its source. Only where the value lives goes on the command line
+// (env= or src=), never the value, so it stays out of ps and the logs.
+//
+// A secret docker would mount empty is an error instead: a build that needs
+// one and gets nothing fails later, at a step that does not say why.
+func secretArgs(
+	b *types.BuildConfig, defs types.Secrets, lookup func(string) (string, bool),
+) ([]string, error) {
+	var args []string
+	for _, ref := range b.Secrets {
+		def, ok := defs[ref.Source]
+		if !ok {
+			return nil, fmt.Errorf("build secret %q: no top-level secrets entry of that name", ref.Source)
+		}
+		id := ref.Source
+		if ref.Target != "" {
+			id = ref.Target
+		}
+		switch {
+		case def.Environment != "":
+			if _, set := lookup(def.Environment); !set {
+				return nil, fmt.Errorf("build secret %q: $%s is not set", ref.Source, def.Environment)
+			}
+			args = append(args, "--secret", "id="+id+",env="+def.Environment)
+		case def.File != "":
+			args = append(args, "--secret", "id="+id+",src="+def.File)
+		default:
+			return nil, fmt.Errorf(
+				"build secret %q: only environment: and file: sources can be passed to a build", ref.Source,
+			)
+		}
+	}
+	return args, nil
 }
 
 // buildFileArgs choose the Dockerfile and stage.
