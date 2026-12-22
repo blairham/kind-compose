@@ -41,7 +41,17 @@ func TestCheckRefusesPlacement(t *testing.T) {
 		{"bind absolute", "services: {a: {volumes: [\"/etc:/etc:ro\"]}}", "mounts a host path"},
 		{"bind long", "services: {a: {volumes: [{type: bind, source: /x, target: /y}]}}", "mounts a host path"},
 		{"placement", "services: {a: {deploy: {placement: {constraints: [x]}}}}", "deploy.placement"},
-		{"x-kind-compose", "services: {a: {x-kind-compose: {serviceAccount: s}}}", "x-kind-compose"},
+		{
+			"x-kind-compose",
+			"services: {a: {x-kind-compose: {serviceAccount: s}}}",
+			"x-kind-compose.serviceAccount (a fragment may set only secretEnv)",
+		},
+		{
+			"beside secretEnv",
+			"services: {a: {x-kind-compose: {secretEnv: {}, tolerations: [], readinessHTTP: {}}}}",
+			"x-kind-compose.readinessHTTP, x-kind-compose.tolerations",
+		},
+		{"not a map", "services: {a: {x-kind-compose: x}}", "service a: x-kind-compose"},
 		{"host network", "services: {a: {network_mode: host}}", "network_mode: host"},
 		{"device volume", "volumes: {v: {driver_opts: {type: none, o: bind, device: /srv}}}", "driver_opts.device"},
 		{"top-level name", "name: other\nservices: {}", "top-level name"},
@@ -55,5 +65,17 @@ func TestCheckRefusesPlacement(t *testing.T) {
 				t.Fatalf("Check = %v, want an error containing %q", err, c.want)
 			}
 		})
+	}
+}
+
+// secretEnv places nothing, so a fragment may set it (#92): it is how a
+// requirer reads the secret a provider hands it.
+func TestCheckAllowsSecretEnv(t *testing.T) {
+	model := "services:\n  pe:\n    image: exporter\n    x-kind-compose:\n      secretEnv:\n" +
+		"        DATA_SOURCE_PASS: {composeSecret: pe-db-password}\n" +
+		"        OTHER: {secret: orders, key: POSTGRES_PASSWORD}\n"
+	names, err := fragments.Check([]byte(model))
+	if err != nil || !slices.Equal(names, []string{"pe"}) {
+		t.Fatalf("Check = %v, %v", names, err)
 	}
 }
