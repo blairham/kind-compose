@@ -505,6 +505,30 @@ func (p *Provider) Outputs(ctx context.Context) (prefix string, outputs map[stri
 
 var validPrefix = regexp.MustCompile(`^[A-Z][A-Z0-9_]*_$`)
 
+// Provided implements ServiceProvider. A capability that guarantees an
+// output the service does not have is the provider's error.
+func (p *Provider) Provided(ctx context.Context) (map[string]*targetv1.ProvidedService, error) {
+	conf, err := p.configure(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var bad []string
+	for name, s := range conf.GetProvided() {
+		for c, guaranteed := range s.GetCapabilities() {
+			for _, o := range guaranteed.GetOutputs() {
+				if _, ok := s.GetOutputs()[o]; !ok {
+					bad = append(bad, fmt.Sprintf("%s guarantees %s for %s and has no such output", name, o, c))
+				}
+			}
+		}
+	}
+	if len(bad) > 0 {
+		slices.Sort(bad)
+		return nil, fmt.Errorf("provider %s: %s", p.cfg.Provider, strings.Join(bad, "; "))
+	}
+	return conf.GetProvided(), nil
+}
+
 // LoadImages implements Target.
 func (p *Provider) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
 	in, err := p.recorded()

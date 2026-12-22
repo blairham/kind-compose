@@ -59,6 +59,26 @@ message ConfigureResponse {
   repeated string warnings = 3;
   string output_prefix = 4;       // e.g. "KIND_AWS_"; every output name starts with it
   map<string, string> outputs = 5; // values a project's compose files may interpolate
+  // Provided are the services the provider's file declares that fragments
+  // may use in place of a fragment (docs/design-fragments.md, *Instances a
+  // target provides*), by a name the provider chooses, e.g. "msk/events".
+  // Like outputs, they come from the file alone.
+  map<string, ProvidedService> provided = 6;
+}
+
+// ProvidedService is one service a target provides to fragments.
+message ProvidedService {
+  // Capabilities are what it provides ("kafka"), each with the outputs it
+  // guarantees, as a fragment's provides: says.
+  map<string, Capability> capabilities = 1;
+  // Outputs are its values by output name ("bootstrap"), as a fragment's
+  // outputs are named: not the provider's prefixed compose outputs.
+  map<string, string> outputs = 2;
+}
+
+// Capability is what a service guarantees for one capability.
+message Capability {
+  repeated string outputs = 1;
 }
 
 enum Create {

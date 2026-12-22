@@ -388,8 +388,13 @@ type ConfigureResponse struct {
 	Warnings        []string               `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	OutputPrefix    string                 `protobuf:"bytes,4,opt,name=output_prefix,json=outputPrefix,proto3" json:"output_prefix,omitempty"`                                             // e.g. "KIND_AWS_"; every output name starts with it
 	Outputs         map[string]string      `protobuf:"bytes,5,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // values a project's compose files may interpolate
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Provided are the services the provider's file declares that fragments
+	// may use in place of a fragment (docs/design-fragments.md, *Instances a
+	// target provides*), by a name the provider chooses, e.g. "msk/events".
+	// Like outputs, they come from the file alone.
+	Provided      map[string]*ProvidedService `protobuf:"bytes,6,rep,name=provided,proto3" json:"provided,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConfigureResponse) Reset() {
@@ -457,6 +462,115 @@ func (x *ConfigureResponse) GetOutputs() map[string]string {
 	return nil
 }
 
+func (x *ConfigureResponse) GetProvided() map[string]*ProvidedService {
+	if x != nil {
+		return x.Provided
+	}
+	return nil
+}
+
+// ProvidedService is one service a target provides to fragments.
+type ProvidedService struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Capabilities are what it provides ("kafka"), each with the outputs it
+	// guarantees, as a fragment's provides: says.
+	Capabilities map[string]*Capability `protobuf:"bytes,1,rep,name=capabilities,proto3" json:"capabilities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Outputs are its values by output name ("bootstrap"), as a fragment's
+	// outputs are named: not the provider's prefixed compose outputs.
+	Outputs       map[string]string `protobuf:"bytes,2,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProvidedService) Reset() {
+	*x = ProvidedService{}
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProvidedService) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProvidedService) ProtoMessage() {}
+
+func (x *ProvidedService) ProtoReflect() protoreflect.Message {
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProvidedService.ProtoReflect.Descriptor instead.
+func (*ProvidedService) Descriptor() ([]byte, []int) {
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ProvidedService) GetCapabilities() map[string]*Capability {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+func (x *ProvidedService) GetOutputs() map[string]string {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
+// Capability is what a service guarantees for one capability.
+type Capability struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outputs       []string               `protobuf:"bytes,1,rep,name=outputs,proto3" json:"outputs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Capability) Reset() {
+	*x = Capability{}
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Capability) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Capability) ProtoMessage() {}
+
+func (x *Capability) ProtoReflect() protoreflect.Message {
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Capability.ProtoReflect.Descriptor instead.
+func (*Capability) Descriptor() ([]byte, []int) {
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Capability) GetOutputs() []string {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
 type EnsureRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Common        *Common                `protobuf:"bytes,1,opt,name=common,proto3" json:"common,omitempty"`
@@ -467,7 +581,7 @@ type EnsureRequest struct {
 
 func (x *EnsureRequest) Reset() {
 	*x = EnsureRequest{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[5]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +593,7 @@ func (x *EnsureRequest) String() string {
 func (*EnsureRequest) ProtoMessage() {}
 
 func (x *EnsureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[5]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +606,7 @@ func (x *EnsureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureRequest.ProtoReflect.Descriptor instead.
 func (*EnsureRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{5}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EnsureRequest) GetCommon() *Common {
@@ -518,7 +632,7 @@ type EnsureResult struct {
 
 func (x *EnsureResult) Reset() {
 	*x = EnsureResult{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[6]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -530,7 +644,7 @@ func (x *EnsureResult) String() string {
 func (*EnsureResult) ProtoMessage() {}
 
 func (x *EnsureResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[6]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -543,7 +657,7 @@ func (x *EnsureResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureResult.ProtoReflect.Descriptor instead.
 func (*EnsureResult) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{6}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EnsureResult) GetCluster() *Cluster {
@@ -570,7 +684,7 @@ type Cluster struct {
 
 func (x *Cluster) Reset() {
 	*x = Cluster{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[7]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -582,7 +696,7 @@ func (x *Cluster) String() string {
 func (*Cluster) ProtoMessage() {}
 
 func (x *Cluster) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[7]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -595,7 +709,7 @@ func (x *Cluster) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cluster.ProtoReflect.Descriptor instead.
 func (*Cluster) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{7}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Cluster) GetId() string {
@@ -677,7 +791,7 @@ type KindHandle struct {
 
 func (x *KindHandle) Reset() {
 	*x = KindHandle{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[8]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -689,7 +803,7 @@ func (x *KindHandle) String() string {
 func (*KindHandle) ProtoMessage() {}
 
 func (x *KindHandle) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[8]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -702,7 +816,7 @@ func (x *KindHandle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KindHandle.ProtoReflect.Descriptor instead.
 func (*KindHandle) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{8}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *KindHandle) GetName() string {
@@ -727,7 +841,7 @@ type RemoteHandle struct {
 
 func (x *RemoteHandle) Reset() {
 	*x = RemoteHandle{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[9]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +853,7 @@ func (x *RemoteHandle) String() string {
 func (*RemoteHandle) ProtoMessage() {}
 
 func (x *RemoteHandle) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[9]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +866,7 @@ func (x *RemoteHandle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteHandle.ProtoReflect.Descriptor instead.
 func (*RemoteHandle) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{9}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{11}
 }
 
 // Kube is where Install, Describe and Uninstall act.
@@ -767,7 +881,7 @@ type Kube struct {
 
 func (x *Kube) Reset() {
 	*x = Kube{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[10]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -779,7 +893,7 @@ func (x *Kube) String() string {
 func (*Kube) ProtoMessage() {}
 
 func (x *Kube) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[10]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -792,7 +906,7 @@ func (x *Kube) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kube.ProtoReflect.Descriptor instead.
 func (*Kube) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{10}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Kube) GetKubeconfig() string {
@@ -828,7 +942,7 @@ type InstallRequest struct {
 
 func (x *InstallRequest) Reset() {
 	*x = InstallRequest{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[11]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +954,7 @@ func (x *InstallRequest) String() string {
 func (*InstallRequest) ProtoMessage() {}
 
 func (x *InstallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[11]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +967,7 @@ func (x *InstallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallRequest.ProtoReflect.Descriptor instead.
 func (*InstallRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{11}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *InstallRequest) GetCommon() *Common {
@@ -899,7 +1013,7 @@ type VCluster struct {
 
 func (x *VCluster) Reset() {
 	*x = VCluster{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[12]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -911,7 +1025,7 @@ func (x *VCluster) String() string {
 func (*VCluster) ProtoMessage() {}
 
 func (x *VCluster) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[12]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -924,7 +1038,7 @@ func (x *VCluster) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VCluster.ProtoReflect.Descriptor instead.
 func (*VCluster) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{12}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *VCluster) GetHost() *Kube {
@@ -953,7 +1067,7 @@ type DescribeRequest struct {
 
 func (x *DescribeRequest) Reset() {
 	*x = DescribeRequest{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[13]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1079,7 @@ func (x *DescribeRequest) String() string {
 func (*DescribeRequest) ProtoMessage() {}
 
 func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[13]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1092,7 @@ func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeRequest.ProtoReflect.Descriptor instead.
 func (*DescribeRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{13}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DescribeRequest) GetCommon() *Common {
@@ -1021,7 +1135,7 @@ type DescribeResponse struct {
 
 func (x *DescribeResponse) Reset() {
 	*x = DescribeResponse{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[14]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1033,7 +1147,7 @@ func (x *DescribeResponse) String() string {
 func (*DescribeResponse) ProtoMessage() {}
 
 func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[14]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1046,7 +1160,7 @@ func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeResponse.ProtoReflect.Descriptor instead.
 func (*DescribeResponse) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{14}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DescribeResponse) GetServices() []*Service {
@@ -1090,7 +1204,7 @@ type Service struct {
 
 func (x *Service) Reset() {
 	*x = Service{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[15]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1102,7 +1216,7 @@ func (x *Service) String() string {
 func (*Service) ProtoMessage() {}
 
 func (x *Service) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[15]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1115,7 +1229,7 @@ func (x *Service) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Service.ProtoReflect.Descriptor instead.
 func (*Service) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{15}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Service) GetType() string {
@@ -1165,7 +1279,7 @@ type Endpoint struct {
 
 func (x *Endpoint) Reset() {
 	*x = Endpoint{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[16]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1177,7 +1291,7 @@ func (x *Endpoint) String() string {
 func (*Endpoint) ProtoMessage() {}
 
 func (x *Endpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[16]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1190,7 +1304,7 @@ func (x *Endpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Endpoint.ProtoReflect.Descriptor instead.
 func (*Endpoint) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{16}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Endpoint) GetRole() string {
@@ -1233,7 +1347,7 @@ type Association struct {
 
 func (x *Association) Reset() {
 	*x = Association{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[17]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1245,7 +1359,7 @@ func (x *Association) String() string {
 func (*Association) ProtoMessage() {}
 
 func (x *Association) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[17]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1258,7 +1372,7 @@ func (x *Association) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Association.ProtoReflect.Descriptor instead.
 func (*Association) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{17}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Association) GetId() string {
@@ -1300,7 +1414,7 @@ type SecretRef struct {
 
 func (x *SecretRef) Reset() {
 	*x = SecretRef{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[18]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1312,7 +1426,7 @@ func (x *SecretRef) String() string {
 func (*SecretRef) ProtoMessage() {}
 
 func (x *SecretRef) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[18]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1325,7 +1439,7 @@ func (x *SecretRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretRef.ProtoReflect.Descriptor instead.
 func (*SecretRef) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{18}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SecretRef) GetNamespace() string {
@@ -1361,7 +1475,7 @@ type UninstallRequest struct {
 
 func (x *UninstallRequest) Reset() {
 	*x = UninstallRequest{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[19]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1487,7 @@ func (x *UninstallRequest) String() string {
 func (*UninstallRequest) ProtoMessage() {}
 
 func (x *UninstallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[19]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1500,7 @@ func (x *UninstallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UninstallRequest.ProtoReflect.Descriptor instead.
 func (*UninstallRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{19}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UninstallRequest) GetCommon() *Common {
@@ -1427,7 +1541,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[20]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1439,7 +1553,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_target_v1_target_proto_msgTypes[20]
+	mi := &file_kindcompose_target_v1_target_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1452,7 +1566,7 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{20}
+	return file_kindcompose_target_v1_target_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeleteRequest) GetCommon() *Common {
@@ -1488,16 +1602,32 @@ const file_kindcompose_target_v1_target_proto_rawDesc = "" +
 	"\bProgress\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\tR\x04line\"I\n" +
 	"\x10ConfigureRequest\x125\n" +
-	"\x06common\x18\x01 \x01(\v2\x1d.kindcompose.target.v1.CommonR\x06common\"\xa6\x02\n" +
+	"\x06common\x18\x01 \x01(\v2\x1d.kindcompose.target.v1.CommonR\x06common\"\xdf\x03\n" +
 	"\x11ConfigureResponse\x12\x18\n" +
 	"\ahandles\x18\x01 \x03(\tR\ahandles\x12)\n" +
 	"\x10vcluster_install\x18\x02 \x01(\bR\x0fvclusterInstall\x12\x1a\n" +
 	"\bwarnings\x18\x03 \x03(\tR\bwarnings\x12#\n" +
 	"\routput_prefix\x18\x04 \x01(\tR\foutputPrefix\x12O\n" +
-	"\aoutputs\x18\x05 \x03(\v25.kindcompose.target.v1.ConfigureResponse.OutputsEntryR\aoutputs\x1a:\n" +
+	"\aoutputs\x18\x05 \x03(\v25.kindcompose.target.v1.ConfigureResponse.OutputsEntryR\aoutputs\x12R\n" +
+	"\bprovided\x18\x06 \x03(\v26.kindcompose.target.v1.ConfigureResponse.ProvidedEntryR\bprovided\x1a:\n" +
 	"\fOutputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"}\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1ac\n" +
+	"\rProvidedEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12<\n" +
+	"\x05value\x18\x02 \x01(\v2&.kindcompose.target.v1.ProvidedServiceR\x05value:\x028\x01\"\xde\x02\n" +
+	"\x0fProvidedService\x12\\\n" +
+	"\fcapabilities\x18\x01 \x03(\v28.kindcompose.target.v1.ProvidedService.CapabilitiesEntryR\fcapabilities\x12M\n" +
+	"\aoutputs\x18\x02 \x03(\v23.kindcompose.target.v1.ProvidedService.OutputsEntryR\aoutputs\x1ab\n" +
+	"\x11CapabilitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x127\n" +
+	"\x05value\x18\x02 \x01(\v2!.kindcompose.target.v1.CapabilityR\x05value:\x028\x01\x1a:\n" +
+	"\fOutputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"&\n" +
+	"\n" +
+	"Capability\x12\x18\n" +
+	"\aoutputs\x18\x01 \x03(\tR\aoutputs\"}\n" +
 	"\rEnsureRequest\x125\n" +
 	"\x06common\x18\x01 \x01(\v2\x1d.kindcompose.target.v1.CommonR\x06common\x125\n" +
 	"\x06create\x18\x02 \x01(\x0e2\x1d.kindcompose.target.v1.CreateR\x06create\"H\n" +
@@ -1604,7 +1734,7 @@ func file_kindcompose_target_v1_target_proto_rawDescGZIP() []byte {
 }
 
 var file_kindcompose_target_v1_target_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_kindcompose_target_v1_target_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_kindcompose_target_v1_target_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_kindcompose_target_v1_target_proto_goTypes = []any{
 	(Create)(0),               // 0: kindcompose.target.v1.Create
 	(Ownership)(0),            // 1: kindcompose.target.v1.Ownership
@@ -1613,74 +1743,84 @@ var file_kindcompose_target_v1_target_proto_goTypes = []any{
 	(*Progress)(nil),          // 4: kindcompose.target.v1.Progress
 	(*ConfigureRequest)(nil),  // 5: kindcompose.target.v1.ConfigureRequest
 	(*ConfigureResponse)(nil), // 6: kindcompose.target.v1.ConfigureResponse
-	(*EnsureRequest)(nil),     // 7: kindcompose.target.v1.EnsureRequest
-	(*EnsureResult)(nil),      // 8: kindcompose.target.v1.EnsureResult
-	(*Cluster)(nil),           // 9: kindcompose.target.v1.Cluster
-	(*KindHandle)(nil),        // 10: kindcompose.target.v1.KindHandle
-	(*RemoteHandle)(nil),      // 11: kindcompose.target.v1.RemoteHandle
-	(*Kube)(nil),              // 12: kindcompose.target.v1.Kube
-	(*InstallRequest)(nil),    // 13: kindcompose.target.v1.InstallRequest
-	(*VCluster)(nil),          // 14: kindcompose.target.v1.VCluster
-	(*DescribeRequest)(nil),   // 15: kindcompose.target.v1.DescribeRequest
-	(*DescribeResponse)(nil),  // 16: kindcompose.target.v1.DescribeResponse
-	(*Service)(nil),           // 17: kindcompose.target.v1.Service
-	(*Endpoint)(nil),          // 18: kindcompose.target.v1.Endpoint
-	(*Association)(nil),       // 19: kindcompose.target.v1.Association
-	(*SecretRef)(nil),         // 20: kindcompose.target.v1.SecretRef
-	(*UninstallRequest)(nil),  // 21: kindcompose.target.v1.UninstallRequest
-	(*DeleteRequest)(nil),     // 22: kindcompose.target.v1.DeleteRequest
-	nil,                       // 23: kindcompose.target.v1.ConfigureResponse.OutputsEntry
-	nil,                       // 24: kindcompose.target.v1.DescribeResponse.AttributesEntry
+	(*ProvidedService)(nil),   // 7: kindcompose.target.v1.ProvidedService
+	(*Capability)(nil),        // 8: kindcompose.target.v1.Capability
+	(*EnsureRequest)(nil),     // 9: kindcompose.target.v1.EnsureRequest
+	(*EnsureResult)(nil),      // 10: kindcompose.target.v1.EnsureResult
+	(*Cluster)(nil),           // 11: kindcompose.target.v1.Cluster
+	(*KindHandle)(nil),        // 12: kindcompose.target.v1.KindHandle
+	(*RemoteHandle)(nil),      // 13: kindcompose.target.v1.RemoteHandle
+	(*Kube)(nil),              // 14: kindcompose.target.v1.Kube
+	(*InstallRequest)(nil),    // 15: kindcompose.target.v1.InstallRequest
+	(*VCluster)(nil),          // 16: kindcompose.target.v1.VCluster
+	(*DescribeRequest)(nil),   // 17: kindcompose.target.v1.DescribeRequest
+	(*DescribeResponse)(nil),  // 18: kindcompose.target.v1.DescribeResponse
+	(*Service)(nil),           // 19: kindcompose.target.v1.Service
+	(*Endpoint)(nil),          // 20: kindcompose.target.v1.Endpoint
+	(*Association)(nil),       // 21: kindcompose.target.v1.Association
+	(*SecretRef)(nil),         // 22: kindcompose.target.v1.SecretRef
+	(*UninstallRequest)(nil),  // 23: kindcompose.target.v1.UninstallRequest
+	(*DeleteRequest)(nil),     // 24: kindcompose.target.v1.DeleteRequest
+	nil,                       // 25: kindcompose.target.v1.ConfigureResponse.OutputsEntry
+	nil,                       // 26: kindcompose.target.v1.ConfigureResponse.ProvidedEntry
+	nil,                       // 27: kindcompose.target.v1.ProvidedService.CapabilitiesEntry
+	nil,                       // 28: kindcompose.target.v1.ProvidedService.OutputsEntry
+	nil,                       // 29: kindcompose.target.v1.DescribeResponse.AttributesEntry
 }
 var file_kindcompose_target_v1_target_proto_depIdxs = []int32{
 	4,  // 0: kindcompose.target.v1.Event.progress:type_name -> kindcompose.target.v1.Progress
-	8,  // 1: kindcompose.target.v1.Event.result:type_name -> kindcompose.target.v1.EnsureResult
+	10, // 1: kindcompose.target.v1.Event.result:type_name -> kindcompose.target.v1.EnsureResult
 	2,  // 2: kindcompose.target.v1.ConfigureRequest.common:type_name -> kindcompose.target.v1.Common
-	23, // 3: kindcompose.target.v1.ConfigureResponse.outputs:type_name -> kindcompose.target.v1.ConfigureResponse.OutputsEntry
-	2,  // 4: kindcompose.target.v1.EnsureRequest.common:type_name -> kindcompose.target.v1.Common
-	0,  // 5: kindcompose.target.v1.EnsureRequest.create:type_name -> kindcompose.target.v1.Create
-	9,  // 6: kindcompose.target.v1.EnsureResult.cluster:type_name -> kindcompose.target.v1.Cluster
-	1,  // 7: kindcompose.target.v1.Cluster.ownership:type_name -> kindcompose.target.v1.Ownership
-	10, // 8: kindcompose.target.v1.Cluster.kind:type_name -> kindcompose.target.v1.KindHandle
-	11, // 9: kindcompose.target.v1.Cluster.remote:type_name -> kindcompose.target.v1.RemoteHandle
-	2,  // 10: kindcompose.target.v1.InstallRequest.common:type_name -> kindcompose.target.v1.Common
-	9,  // 11: kindcompose.target.v1.InstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	12, // 12: kindcompose.target.v1.InstallRequest.into:type_name -> kindcompose.target.v1.Kube
-	14, // 13: kindcompose.target.v1.InstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	12, // 14: kindcompose.target.v1.VCluster.host:type_name -> kindcompose.target.v1.Kube
-	2,  // 15: kindcompose.target.v1.DescribeRequest.common:type_name -> kindcompose.target.v1.Common
-	9,  // 16: kindcompose.target.v1.DescribeRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	12, // 17: kindcompose.target.v1.DescribeRequest.into:type_name -> kindcompose.target.v1.Kube
-	14, // 18: kindcompose.target.v1.DescribeRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	17, // 19: kindcompose.target.v1.DescribeResponse.services:type_name -> kindcompose.target.v1.Service
-	19, // 20: kindcompose.target.v1.DescribeResponse.associations:type_name -> kindcompose.target.v1.Association
-	20, // 21: kindcompose.target.v1.DescribeResponse.ca:type_name -> kindcompose.target.v1.SecretRef
-	24, // 22: kindcompose.target.v1.DescribeResponse.attributes:type_name -> kindcompose.target.v1.DescribeResponse.AttributesEntry
-	18, // 23: kindcompose.target.v1.Service.endpoints:type_name -> kindcompose.target.v1.Endpoint
-	20, // 24: kindcompose.target.v1.Service.credentials:type_name -> kindcompose.target.v1.SecretRef
-	2,  // 25: kindcompose.target.v1.UninstallRequest.common:type_name -> kindcompose.target.v1.Common
-	9,  // 26: kindcompose.target.v1.UninstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	12, // 27: kindcompose.target.v1.UninstallRequest.into:type_name -> kindcompose.target.v1.Kube
-	14, // 28: kindcompose.target.v1.UninstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	2,  // 29: kindcompose.target.v1.DeleteRequest.common:type_name -> kindcompose.target.v1.Common
-	9,  // 30: kindcompose.target.v1.DeleteRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	5,  // 31: kindcompose.target.v1.TargetProvider.Configure:input_type -> kindcompose.target.v1.ConfigureRequest
-	7,  // 32: kindcompose.target.v1.TargetProvider.Ensure:input_type -> kindcompose.target.v1.EnsureRequest
-	13, // 33: kindcompose.target.v1.TargetProvider.Install:input_type -> kindcompose.target.v1.InstallRequest
-	15, // 34: kindcompose.target.v1.TargetProvider.Describe:input_type -> kindcompose.target.v1.DescribeRequest
-	21, // 35: kindcompose.target.v1.TargetProvider.Uninstall:input_type -> kindcompose.target.v1.UninstallRequest
-	22, // 36: kindcompose.target.v1.TargetProvider.Delete:input_type -> kindcompose.target.v1.DeleteRequest
-	6,  // 37: kindcompose.target.v1.TargetProvider.Configure:output_type -> kindcompose.target.v1.ConfigureResponse
-	3,  // 38: kindcompose.target.v1.TargetProvider.Ensure:output_type -> kindcompose.target.v1.Event
-	3,  // 39: kindcompose.target.v1.TargetProvider.Install:output_type -> kindcompose.target.v1.Event
-	16, // 40: kindcompose.target.v1.TargetProvider.Describe:output_type -> kindcompose.target.v1.DescribeResponse
-	3,  // 41: kindcompose.target.v1.TargetProvider.Uninstall:output_type -> kindcompose.target.v1.Event
-	3,  // 42: kindcompose.target.v1.TargetProvider.Delete:output_type -> kindcompose.target.v1.Event
-	37, // [37:43] is the sub-list for method output_type
-	31, // [31:37] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	25, // 3: kindcompose.target.v1.ConfigureResponse.outputs:type_name -> kindcompose.target.v1.ConfigureResponse.OutputsEntry
+	26, // 4: kindcompose.target.v1.ConfigureResponse.provided:type_name -> kindcompose.target.v1.ConfigureResponse.ProvidedEntry
+	27, // 5: kindcompose.target.v1.ProvidedService.capabilities:type_name -> kindcompose.target.v1.ProvidedService.CapabilitiesEntry
+	28, // 6: kindcompose.target.v1.ProvidedService.outputs:type_name -> kindcompose.target.v1.ProvidedService.OutputsEntry
+	2,  // 7: kindcompose.target.v1.EnsureRequest.common:type_name -> kindcompose.target.v1.Common
+	0,  // 8: kindcompose.target.v1.EnsureRequest.create:type_name -> kindcompose.target.v1.Create
+	11, // 9: kindcompose.target.v1.EnsureResult.cluster:type_name -> kindcompose.target.v1.Cluster
+	1,  // 10: kindcompose.target.v1.Cluster.ownership:type_name -> kindcompose.target.v1.Ownership
+	12, // 11: kindcompose.target.v1.Cluster.kind:type_name -> kindcompose.target.v1.KindHandle
+	13, // 12: kindcompose.target.v1.Cluster.remote:type_name -> kindcompose.target.v1.RemoteHandle
+	2,  // 13: kindcompose.target.v1.InstallRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 14: kindcompose.target.v1.InstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 15: kindcompose.target.v1.InstallRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 16: kindcompose.target.v1.InstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	14, // 17: kindcompose.target.v1.VCluster.host:type_name -> kindcompose.target.v1.Kube
+	2,  // 18: kindcompose.target.v1.DescribeRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 19: kindcompose.target.v1.DescribeRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 20: kindcompose.target.v1.DescribeRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 21: kindcompose.target.v1.DescribeRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	19, // 22: kindcompose.target.v1.DescribeResponse.services:type_name -> kindcompose.target.v1.Service
+	21, // 23: kindcompose.target.v1.DescribeResponse.associations:type_name -> kindcompose.target.v1.Association
+	22, // 24: kindcompose.target.v1.DescribeResponse.ca:type_name -> kindcompose.target.v1.SecretRef
+	29, // 25: kindcompose.target.v1.DescribeResponse.attributes:type_name -> kindcompose.target.v1.DescribeResponse.AttributesEntry
+	20, // 26: kindcompose.target.v1.Service.endpoints:type_name -> kindcompose.target.v1.Endpoint
+	22, // 27: kindcompose.target.v1.Service.credentials:type_name -> kindcompose.target.v1.SecretRef
+	2,  // 28: kindcompose.target.v1.UninstallRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 29: kindcompose.target.v1.UninstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 30: kindcompose.target.v1.UninstallRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 31: kindcompose.target.v1.UninstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	2,  // 32: kindcompose.target.v1.DeleteRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 33: kindcompose.target.v1.DeleteRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	7,  // 34: kindcompose.target.v1.ConfigureResponse.ProvidedEntry.value:type_name -> kindcompose.target.v1.ProvidedService
+	8,  // 35: kindcompose.target.v1.ProvidedService.CapabilitiesEntry.value:type_name -> kindcompose.target.v1.Capability
+	5,  // 36: kindcompose.target.v1.TargetProvider.Configure:input_type -> kindcompose.target.v1.ConfigureRequest
+	9,  // 37: kindcompose.target.v1.TargetProvider.Ensure:input_type -> kindcompose.target.v1.EnsureRequest
+	15, // 38: kindcompose.target.v1.TargetProvider.Install:input_type -> kindcompose.target.v1.InstallRequest
+	17, // 39: kindcompose.target.v1.TargetProvider.Describe:input_type -> kindcompose.target.v1.DescribeRequest
+	23, // 40: kindcompose.target.v1.TargetProvider.Uninstall:input_type -> kindcompose.target.v1.UninstallRequest
+	24, // 41: kindcompose.target.v1.TargetProvider.Delete:input_type -> kindcompose.target.v1.DeleteRequest
+	6,  // 42: kindcompose.target.v1.TargetProvider.Configure:output_type -> kindcompose.target.v1.ConfigureResponse
+	3,  // 43: kindcompose.target.v1.TargetProvider.Ensure:output_type -> kindcompose.target.v1.Event
+	3,  // 44: kindcompose.target.v1.TargetProvider.Install:output_type -> kindcompose.target.v1.Event
+	18, // 45: kindcompose.target.v1.TargetProvider.Describe:output_type -> kindcompose.target.v1.DescribeResponse
+	3,  // 46: kindcompose.target.v1.TargetProvider.Uninstall:output_type -> kindcompose.target.v1.Event
+	3,  // 47: kindcompose.target.v1.TargetProvider.Delete:output_type -> kindcompose.target.v1.Event
+	42, // [42:48] is the sub-list for method output_type
+	36, // [36:42] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_kindcompose_target_v1_target_proto_init() }
@@ -1692,7 +1832,7 @@ func file_kindcompose_target_v1_target_proto_init() {
 		(*Event_Progress)(nil),
 		(*Event_Result)(nil),
 	}
-	file_kindcompose_target_v1_target_proto_msgTypes[7].OneofWrappers = []any{
+	file_kindcompose_target_v1_target_proto_msgTypes[9].OneofWrappers = []any{
 		(*Cluster_Kind)(nil),
 		(*Cluster_Remote)(nil),
 	}
@@ -1702,7 +1842,7 @@ func file_kindcompose_target_v1_target_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kindcompose_target_v1_target_proto_rawDesc), len(file_kindcompose_target_v1_target_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -61,7 +61,12 @@ type Options struct {
 // FragmentRenderer renders a project's fragments into a compose file
 // (docs/design-fragments.md).
 type FragmentRenderer interface {
-	RenderFragments(ctx context.Context, f *config.File, cli fragments.CLI) (fragments.Result, error)
+	RenderFragments(
+		ctx context.Context,
+		f *config.File,
+		cli fragments.CLI,
+		svc fragments.Services,
+	) (fragments.Result, error)
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -84,18 +89,19 @@ type Engine struct {
 	DryRun bool
 }
 
-// New loads kind-compose.yml and the compose project, and picks the target.
-func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
+// project is what New reads before it loads anything: kind-compose.yml,
+// the project's own compose files, and the options compose loads them with.
+func project(o Options) (*config.File, compose.Options, error) {
 	wd := o.ProjectDir
 	if wd == "" {
 		var err error
 		if wd, err = os.Getwd(); err != nil {
-			return nil, err
+			return nil, compose.Options{}, err
 		}
 	}
 	f, err := config.Load(o.ConfigFile, wd)
 	if err != nil {
-		return nil, err
+		return nil, compose.Options{}, err
 	}
 	files := f.Compose
 	if len(o.ComposeFiles) > 0 {
@@ -103,13 +109,13 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 		for _, c := range o.ComposeFiles {
 			abs, aerr := filepath.Abs(c)
 			if aerr != nil {
-				return nil, aerr
+				return nil, compose.Options{}, aerr
 			}
 			files = append(files, abs)
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no compose file found in %s (looked for %v); name one with -f",
+		return nil, compose.Options{}, fmt.Errorf("no compose file found in %s (looked for %v); name one with -f",
 			f.Dir, config.ComposeFileNames)
 	}
 	name := o.ProjectName
@@ -120,27 +126,55 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if workDir == "" {
 		workDir = filepath.Dir(files[0])
 	}
-	co := compose.Options{WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles}
+	return f, compose.Options{
+		Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles,
+	}, nil
+}
+
+// projectTarget is the selected target for the loaded project: the one
+// built before rendering, if there was one, which must have been built for
+// the same project name, else a new one.
+func projectTarget(o Options, f *config.File, project string, early *early) (string, target.Target, error) {
+	if early != nil {
+		if early.project != project {
+			return "", nil, fmt.Errorf("the project's name read early, %s, is not the name it loaded with, %s",
+				early.project, project)
+		}
+		return early.name, early.target, nil
+	}
+	tname, tcfg, err := f.Select(o.Target)
+	if err != nil {
+		return "", nil, err
+	}
+	t, err := target.New(project, tname, tcfg, o.Providers)
+	return tname, t, err
+}
+
+// New loads kind-compose.yml and the compose project, and picks the target.
+func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
+	f, co, err := project(o)
+	if err != nil {
+		return nil, err
+	}
+	svc, early, err := targetServices(ctx, o, f, co)
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case len(f.Fragments) > 0:
 		var outputs map[string]string
-		if files, outputs, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, files, errw); err != nil {
+		if co.Files, outputs, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, svc, co.Files, errw); err != nil {
 			return nil, err
 		}
 		co.Outputs = []compose.OutputSet{{From: "the fragments", Prefix: fragments.OutputPrefix, Values: outputs}}
 	case !o.FragmentFlags.Empty():
 		return nil, errors.New("--preset, --set and --feature apply to fragments, and kind-compose.yml uses none")
 	}
-	co.Files = files
 	p, err := compose.Load(ctx, co)
 	if err != nil {
 		return nil, err
 	}
-	tname, tcfg, err := f.Select(o.Target)
-	if err != nil {
-		return nil, err
-	}
-	t, err := target.New(p.Name, tname, tcfg, o.Providers)
+	tname, t, err := projectTarget(o, f, p.Name, early)
 	if err != nil {
 		return nil, err
 	}

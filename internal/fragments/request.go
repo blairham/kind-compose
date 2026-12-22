@@ -18,6 +18,7 @@ import (
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
+	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // Pin is one pinned, verified fragment and where its layer is.
@@ -27,6 +28,14 @@ type Pin struct {
 	Digest  string
 	// Layer is the path to the fragment's tar.
 	Layer string
+}
+
+// Services are what the selected target's provider offers fragments
+// (ConfigureResponse.provided), by service name. Target is the selected
+// target's name; it is empty, and Provided nil, when nothing asked.
+type Services struct {
+	Provided map[string]*targetv1.ProvidedService
+	Target   string
 }
 
 // Address is the full address an instance's from: names, as the lock keys
@@ -42,8 +51,9 @@ func Address(fr config.Fragment) (string, error) {
 // Request is the render request for f: every pin, f's instances, the preset
 // cli or else the local file selects, f's patches, the local file's inputs,
 // and cli's --set and --feature. Everything is ordered, so one project and
-// one command line always give one request.
-func Request(f *config.File, pins []Pin, cli CLI) (*sourcev1.RenderRequest, error) {
+// one command line always give one request. svc is the selected target's
+// services, which an instance a target provides takes its outputs from.
+func Request(f *config.File, pins []Pin, cli CLI, svc Services) (*sourcev1.RenderRequest, error) {
 	req := &sourcev1.RenderRequest{}
 	pinned := map[string]bool{}
 	for _, p := range slices.SortedFunc(slices.Values(pins), func(a, b Pin) int {
@@ -55,7 +65,7 @@ func Request(f *config.File, pins []Pin, cli CLI) (*sourcev1.RenderRequest, erro
 		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
-		in, err := instance(name, f.Fragments[name], pinned)
+		in, err := anyInstance(name, f.Fragments[name], pinned, svc)
 		if err != nil {
 			return nil, err
 		}
@@ -104,6 +114,36 @@ func instance(name string, fr config.Fragment, pinned map[string]bool) (*sourcev
 		return nil, fmt.Errorf("fragments.%s.with: %w", name, err)
 	}
 	return &sourcev1.Instance{Name: name, Address: addr, WithJson: with, Features: fr.Features}, nil
+}
+
+// anyInstance is one fragments: entry, of either kind.
+func anyInstance(name string, fr config.Fragment, pinned map[string]bool, svc Services) (*sourcev1.Instance, error) {
+	if fr.Provided() {
+		return provided(name, fr, svc)
+	}
+	return instance(name, fr, pinned)
+}
+
+// provided is one fragments: entry the target provides: the service the
+// selected target's provider declares under that name.
+func provided(name string, fr config.Fragment, svc Services) (*sourcev1.Instance, error) {
+	if fr.Target != svc.Target {
+		return nil, fmt.Errorf("fragments.%s: target %s provides it, and the project runs on target %s",
+			name, fr.Target, svc.Target)
+	}
+	s, ok := svc.Provided[fr.Service]
+	if !ok {
+		return nil, fmt.Errorf("fragments.%s: target %s provides no service %q (it provides: %s)",
+			name, fr.Target, fr.Service, strings.Join(slices.Sorted(maps.Keys(svc.Provided)), ", "))
+	}
+	p := &sourcev1.Provided{
+		Target: fr.Target, Service: fr.Service,
+		Capabilities: map[string]*sourcev1.Capability{}, Outputs: s.GetOutputs(),
+	}
+	for c, guaranteed := range s.GetCapabilities() {
+		p.Capabilities[c] = &sourcev1.Capability{Outputs: guaranteed.GetOutputs()}
+	}
+	return &sourcev1.Instance{Name: name, Provided: p}, nil
 }
 
 // local is kind-compose.local.yml's inputs and features.

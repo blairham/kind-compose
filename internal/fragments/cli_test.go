@@ -31,7 +31,7 @@ func cliProject() (*config.File, []fragments.Pin) {
 
 func TestRequestCarriesTheCLILayer(t *testing.T) {
 	f, pins := cliProject()
-	plain, err := fragments.Request(f, pins, fragments.CLI{})
+	plain, err := fragments.Request(f, pins, fragments.CLI{}, fragments.Services{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestRequestCarriesTheCLILayer(t *testing.T) {
 		Set:     []string{"events.partitions=3", "events.topics=[a, b]", "db.database=orders"},
 		Feature: []string{"events:-sasl", "events:+ui"},
 	}
-	req, err := fragments.Request(f, pins, cli)
+	req, err := fragments.Request(f, pins, cli, fragments.Services{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestRequestCarriesTheCLILayer(t *testing.T) {
 	}
 	// Each flag changes the request, so the render cache never answers for
 	// a different command line.
-	again, err := fragments.Request(f, pins, cli)
+	again, err := fragments.Request(f, pins, cli, fragments.Services{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,13 @@ func TestRequestRefusesBadFlags(t *testing.T) {
 		`no fragment instance "cache"`:    {Feature: []string{"cache:+ui"}},
 	}
 	for want, cli := range cases {
-		if _, err := fragments.Request(f, pins, cli); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := fragments.Request(
+			f,
+			pins,
+			cli,
+			fragments.Services{},
+		); err == nil ||
+			!strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %q", cli, err, want)
 		}
 	}

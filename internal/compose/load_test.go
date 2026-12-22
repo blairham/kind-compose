@@ -139,3 +139,36 @@ func TestTwoOutputSets(t *testing.T) {
 		t.Fatalf("env DB=%s KAFKA=%s; want both sources' values", *env["DB"], *env["KAFKA"])
 	}
 }
+
+// ProjectName is the name Load gives, from the directory or from name:,
+// even while a ${...} names an output that has no value yet.
+func TestProjectNameIsLoads(t *testing.T) {
+	for _, tc := range []struct{ name, compose, given, want string }{
+		{"directory", "services:\n  api:\n    image: busybox\n    environment:\n      K: ${FRAGMENT_EVENTS_BOOTSTRAP}\n", "", "my-app"},
+		{"name:", "name: Orders_API\nservices:\n  api: {image: busybox}\n", "", "orders_api"},
+		{"given", "name: orders\nservices:\n  api: {image: busybox}\n", "billing", "billing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "My-App")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			f := filepath.Join(dir, "compose.yaml")
+			if err := os.WriteFile(f, []byte(tc.compose), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			o := Options{Files: []string{f}, WorkingDir: dir, Name: tc.given}
+			got, err := ProjectName(t.Context(), o)
+			if err != nil || got != tc.want {
+				t.Fatalf("ProjectName = %q, %v; want %q", got, err, tc.want)
+			}
+			o.Outputs = []OutputSet{{From: "the fragments", Prefix: "FRAGMENT_", Values: map[string]string{
+				"FRAGMENT_EVENTS_BOOTSTRAP": "events-1:9092",
+			}}}
+			p, err := Load(t.Context(), o)
+			if err != nil || p.Name != got {
+				t.Fatalf("Load's name = %v, %v; ProjectName said %q", p, err, got)
+			}
+		})
+	}
+}

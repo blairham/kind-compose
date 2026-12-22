@@ -106,6 +106,36 @@ func Load(ctx context.Context, o Options) (*types.Project, error) {
 	return p, nil
 }
 
+// ProjectName is the name Load gives the project, read without
+// interpolating: a target provider needs it before the fragments render,
+// when a ${...} naming one of their outputs has no value yet.
+func ProjectName(ctx context.Context, o Options) (string, error) {
+	opts := []cli.ProjectOptionsFn{
+		cli.WithWorkingDirectory(o.WorkingDir),
+		cli.WithOsEnv,
+		cli.WithEnvFiles(o.EnvFiles...),
+		cli.WithDotEnv,
+		cli.WithLoadOptions(func(lo *loader.Options) {
+			lo.SkipInterpolation = true
+			lo.SkipValidation = true
+			lo.SkipConsistencyCheck = true
+			lo.SkipResolveEnvironment = true
+		}),
+	}
+	if o.Name != "" {
+		opts = append(opts, cli.WithName(o.Name))
+	}
+	po, err := cli.NewProjectOptions(o.Files, opts...)
+	if err != nil {
+		return "", err
+	}
+	p, err := po.LoadProject(ctx)
+	if err != nil {
+		return "", err
+	}
+	return p.Name, nil
+}
+
 var invalidNameChars = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // DNSName turns a compose name (which may contain '_', '.' or capitals) into a

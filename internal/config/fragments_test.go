@@ -120,6 +120,49 @@ func TestFragments(t *testing.T) {
 	}
 }
 
+// An instance a target provides names a provider target and its service,
+// and nothing only a fragment takes.
+func TestProvidedInstances(t *testing.T) {
+	head := "requires:\n  sources:\n    kind-compose/source/fragments: \"^0.1\"\n" +
+		"  providers:\n    kind-compose/provider/kind-aws: \"^0.9\"\n" +
+		"targets:\n  aws: {provider: kind-aws, config: kind-aws.yml}\n  local: {kind: {}}\n" +
+		"default: aws\nfragments:\n  events:\n"
+	cases := []struct{ name, instance, wantErr string }{
+		{"valid", "    target: aws\n    service: msk/events\n", ""},
+		{"no service", "    target: aws\n", "fragments.events: target: and service: are both required"},
+		{"no target", "    service: msk/events\n", "fragments.events: target: and service: are both required"},
+		{
+			"with from", "    target: aws\n    service: msk/events\n    from: acme/kind-compose/fragment/kafka\n",
+			"takes no from, version, with or features",
+		},
+		{
+			"with inputs", "    target: aws\n    service: msk/events\n    with: {a: 1}\n",
+			"takes no from, version, with or features",
+		},
+		{"unknown target", "    target: gcp\n    service: msk/events\n", `no target named "gcp"`},
+		{"not a provider", "    target: local\n    service: msk/events\n", "target local has no provider"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, "kind-compose.yml", head+c.instance)
+			f, err := config.Load("", dir)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("Load error = %v, want one containing %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fr := f.Fragments["events"]; !fr.Provided() || fr.Target != "aws" || fr.Service != "msk/events" {
+				t.Fatalf("fragments.events = %+v", fr)
+			}
+		})
+	}
+}
+
 // A project that uses no fragments reads no local file, and sees no new
 // requirement.
 func TestNoFragmentsIgnoresTheLocalFile(t *testing.T) {

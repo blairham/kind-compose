@@ -106,6 +106,11 @@ func (c *FragmentsListCommand) Run(args []string) int {
 	fmt.Fprintln(w, "INSTANCE\tFRAGMENT\tVERSION\tFEATURES") //nolint:errcheck // flushed below
 	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
 		fr := f.Fragments[name]
+		if fr.Provided() {
+			//nolint:errcheck // flushed below
+			fmt.Fprintf(w, "%s\ttarget %s: %s\t-\t\n", name, fr.Target, fr.Service)
+			continue
+		}
 		addr, aerr := fragments.Address(fr)
 		if aerr != nil {
 			return c.fail(c.Name(), fmt.Errorf("fragments.%s: %w", name, aerr))
@@ -167,6 +172,10 @@ func (c *FragmentsShowCommand) Run(args []string) int {
 	}
 	addr := rest[0]
 	if fr, isInstance := f.Fragments[addr]; isInstance {
+		if fr.Provided() {
+			return c.fail(c.Name(), fmt.Errorf("%s is target %s's service %s, not a fragment: kind-compose describe shows it",
+				addr, fr.Target, fr.Service))
+		}
 		if addr, err = fragments.Address(fr); err != nil {
 			return c.fail(c.Name(), err)
 		}
@@ -257,7 +266,11 @@ func (c *FragmentsWhyCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(c.Name(), err)
 	}
-	res, err := c.sources().RenderFragments(ctx(), f, c.general.fragmentFlags())
+	svc, err := c.targetServices(ctx())
+	if err != nil {
+		return c.fail(c.Name(), err)
+	}
+	res, err := c.sources().RenderFragments(ctx(), f, c.general.fragmentFlags(), svc)
 	if err != nil {
 		return c.fail(c.Name(), err)
 	}
@@ -332,6 +345,10 @@ func (c *FragmentsDiffCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(c.Name(), err)
 	}
+	svc, err := c.targetServices(ctx())
+	if err != nil {
+		return c.fail(c.Name(), err)
+	}
 	models := make([]string, 2)
 	for i, preset := range rest {
 		flags := c.general.fragmentFlags()
@@ -341,7 +358,7 @@ func (c *FragmentsDiffCommand) Run(args []string) int {
 			return c.fail(c.Name(), fmt.Errorf("none means no preset, and %s selects %s",
 				config.LocalFileName, f.Local.Preset))
 		}
-		res, rerr := c.sources().RenderFragments(ctx(), f, flags)
+		res, rerr := c.sources().RenderFragments(ctx(), f, flags, svc)
 		if rerr != nil {
 			return c.fail(c.Name(), rerr)
 		}

@@ -86,6 +86,7 @@ func (r *registrySources) RenderFragments(
 	ctx context.Context,
 	f *config.File,
 	cli fragments.CLI,
+	svc fragments.Services,
 ) (fragments.Result, error) {
 	h, err := r.host()
 	if err != nil {
@@ -99,7 +100,7 @@ func (r *registrySources) RenderFragments(
 	if err != nil {
 		return fragments.Result{}, err
 	}
-	req, err := fragments.Request(f, ps, cli)
+	req, err := fragments.Request(f, ps, cli, svc)
 	if err != nil {
 		return fragments.Result{}, err
 	}

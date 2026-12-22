@@ -116,6 +116,9 @@ func fragmentUses(path string) ([]host.FragmentUse, error) {
 	uses := make([]host.FragmentUse, 0, len(f.Fragments))
 	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
 		fr := f.Fragments[name]
+		if fr.Provided() {
+			continue // the target provides it: there is nothing to pin
+		}
 		uses = append(uses, host.FragmentUse{Name: name, From: fr.From, Version: fr.Version})
 	}
 	return uses, nil

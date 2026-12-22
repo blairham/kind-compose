@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,7 +62,29 @@ func (fakeProvider) Configure(_ context.Context, r *targetv1.ConfigureRequest) (
 		Warnings:        []string{"a fake provider"},
 		OutputPrefix:    os.Getenv("FAKE_PREFIX"),
 		Outputs:         fakeOutputs(),
+		Provided:        fakeProvided(),
 	}, nil
+}
+
+// fakeProvided are FAKE_PROVIDED: a JSON object of services, each with
+// "capabilities" (capability to the outputs it guarantees) and "outputs".
+func fakeProvided() map[string]*targetv1.ProvidedService {
+	var in map[string]struct {
+		Capabilities map[string][]string `json:"capabilities"`
+		Outputs      map[string]string   `json:"outputs"`
+	}
+	if json.Unmarshal([]byte(os.Getenv("FAKE_PROVIDED")), &in) != nil {
+		return nil
+	}
+	out := map[string]*targetv1.ProvidedService{}
+	for name, s := range in {
+		ps := &targetv1.ProvidedService{Capabilities: map[string]*targetv1.Capability{}, Outputs: s.Outputs}
+		for c, outs := range s.Capabilities {
+			ps.Capabilities[c] = &targetv1.Capability{Outputs: outs}
+		}
+		out[name] = ps
+	}
+	return out
 }
 
 // fakeOutputs are FAKE_OUTPUTS, name=value pairs separated by spaces.
@@ -402,6 +425,32 @@ func TestProviderOutputs(t *testing.T) {
 		if _, _, err := f.p.Outputs(t.Context()); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("prefix %q outputs %q: %v, want %q", tc.prefix, tc.outputs, err, tc.want)
 		}
+	}
+}
+
+// The services a provider offers fragments come from the same Configure as
+// its outputs, and a capability guaranteeing an output the service lacks is
+// the provider's error.
+func TestProviderProvided(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_PROVIDED",
+		`{"msk/events": {"capabilities": {"kafka": ["bootstrap"]}, "outputs": {"bootstrap": "b-1.events:9092"}}}`)
+	got, err := f.p.Provided(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := got["msk/events"]
+	if s.GetOutputs()["bootstrap"] != "b-1.events:9092" ||
+		!slices.Equal(s.GetCapabilities()["kafka"].GetOutputs(), []string{"bootstrap"}) {
+		t.Fatalf("Provided = %v", got)
+	}
+	wantCalls(t, f.calls(t), "Configure dry=true target=local")
+
+	f = newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_PROVIDED", `{"msk/events": {"capabilities": {"kafka": ["bootstrap"]}, "outputs": {}}}`)
+	if _, err := f.p.Provided(t.Context()); err == nil ||
+		!strings.Contains(err.Error(), "msk/events guarantees bootstrap for kafka and has no such output") {
+		t.Fatalf("a guarantee with no output = %v", err)
 	}
 }
 
