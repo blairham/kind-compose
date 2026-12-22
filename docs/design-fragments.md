@@ -363,9 +363,38 @@ Proposed on #41 and accepted by the maintainer on 2026-12-20:
   `fragments why` shows it. Nothing changes in the registry or the lock: the default is still the
   fragment the registry pins, and a project swaps providers by naming its own instance.
 
+## Instances a target provides
+
+Decided on #84. A project can name an instance its target provides in place of a fragment:
+
+```yaml
+fragments:
+  events: {target: aws, service: msk/events}   # kind-aws's MSK stand-in
+  ui: {from: acme/kind-compose/fragment/kafka-ui, version: "^0"}   # requires {provides: kafka, ...}
+```
+
+- **The project decides**, by naming the instance. A fragment never asks a target for anything:
+  `events` provides `kafka`, so it fills `ui`'s requirement of that capability by the rule above.
+  Drop `events` and `ui` makes its default instead. A requirement of a named fragment is never
+  filled by a provided instance.
+- **The provider declares its services** in `ConfigureResponse.provided`, by a name it chooses
+  (`msk/events`): the capabilities each provides, the outputs it guarantees for each, and their
+  values. Like the provider's compose outputs they come from its file alone, so `config` and
+  `--dry-run` need no cluster. A guarantee naming an output the service lacks is the provider's
+  error.
+- **kind-compose asks first.** When an instance names a target, `engine.New` builds the selected
+  target before rendering, for the project name read from the project's own files
+  (`compose.ProjectName`), asks it once, and keeps it. The instance must name the selected
+  target, and a service its provider declares; `fragments why` and `diff` ask the same way.
+- **The request carries it** as an `Instance` whose `provided` holds the target, the service, the
+  capabilities and the output values, with no address, inputs or features. So the render stays
+  pure, and the cache keys on the values. There is nothing to pin: `init` and `update` skip it.
+- **It renders nothing.** The instance adds no services to the model, so placement never sees it,
+  and `down -v` owns nothing new: the service is the target's, removed by its `Uninstall` as
+  before. Its outputs reach the project as any instance's do (`${FRAGMENT_EVENTS_BOOTSTRAP}`).
+- **No credentials.** A provider's outputs never carry secrets, so a database that needs a password
+  waits on the target design's open question about credentials.
+
 ## Open questions
 
-- **Fragments that need target services** (#84). A Postgres fragment could be satisfied by a
-  container or by kind-aws's RDS stand-in. Whether a fragment can ask a target for a service, and how
-  that stays out of placement, is open. Capabilities (#85) are in place, so a target could become one
-  more provider of a capability.
+- **Credentials for a provided database.** See above.

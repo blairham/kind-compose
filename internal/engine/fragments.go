@@ -15,8 +15,10 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/fragments"
+	"github.com/blairham/kind-compose/internal/target"
 )
 
 // withFragments renders f's fragments and returns the compose files to load:
@@ -29,13 +31,14 @@ func withFragments(
 	r FragmentRenderer,
 	f *config.File,
 	cli fragments.CLI,
+	svc fragments.Services,
 	files []string,
 	errw io.Writer,
 ) ([]string, map[string]string, error) {
 	if r == nil {
 		return nil, nil, errors.New("kind-compose.yml uses fragments, which this command cannot render")
 	}
-	res, err := r.RenderFragments(ctx, f, cli)
+	res, err := r.RenderFragments(ctx, f, cli, svc)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -68,6 +71,59 @@ func withFragments(
 		)
 	}
 	return append([]string{res.Path}, files...), res.Outputs, nil
+}
+
+// early is a target built before the fragments render, because an instance
+// it provides needs its services, kept so New does not build it twice.
+type early struct {
+	target  target.Target
+	name    string // the target's name in kind-compose.yml
+	project string // the project name it was built for
+}
+
+// targetServices are the selected target's services when an instance of f
+// is one a target provides, with the target it built to ask; otherwise none,
+// and nothing is built. The provider needs the project's name, read from the
+// project's own files, since the rendered model never sets one.
+func targetServices(ctx context.Context, o Options, f *config.File, co compose.Options) (
+	fragments.Services, *early, error,
+) {
+	if !slices.ContainsFunc(slices.Collect(maps.Values(f.Fragments)), config.Fragment.Provided) {
+		return fragments.Services{}, nil, nil
+	}
+	tname, tcfg, err := f.Select(o.Target)
+	if err != nil {
+		return fragments.Services{}, nil, err
+	}
+	project, err := compose.ProjectName(ctx, co)
+	if err != nil {
+		return fragments.Services{}, nil, err
+	}
+	t, err := target.New(project, tname, tcfg, o.Providers)
+	if err != nil {
+		return fragments.Services{}, nil, err
+	}
+	svc := fragments.Services{Target: tname}
+	// A target with no provider provides nothing; the request names the
+	// instance it cannot fill.
+	if sp, ok := t.(target.ServiceProvider); ok {
+		if svc.Provided, err = sp.Provided(ctx); err != nil {
+			return fragments.Services{}, nil, err
+		}
+	}
+	return svc, &early{target: t, name: tname, project: project}, nil
+}
+
+// TargetServices are the services the selected target provides f's
+// instances, for a command that renders fragments without an engine
+// (fragments why, fragments diff).
+func TargetServices(ctx context.Context, o Options) (fragments.Services, error) {
+	f, co, err := project(o)
+	if err != nil {
+		return fragments.Services{}, err
+	}
+	svc, _, err := targetServices(ctx, o, f, co)
+	return svc, err
 }
 
 // serviceNames are the services: keys of one compose file, as written.

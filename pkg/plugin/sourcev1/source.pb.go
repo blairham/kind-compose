@@ -410,7 +410,11 @@ type Instance struct {
 	// With is the instance's inputs, as a JSON object.
 	WithJson []byte `protobuf:"bytes,3,opt,name=with_json,json=withJson,proto3" json:"with_json,omitempty"`
 	// Features are +name or -name.
-	Features      []string `protobuf:"bytes,4,rep,name=features,proto3" json:"features,omitempty"`
+	Features []string `protobuf:"bytes,4,rep,name=features,proto3" json:"features,omitempty"`
+	// Provided is set, and address, with_json and features are not, for an
+	// instance the target provides: it renders nothing and has the outputs
+	// given here.
+	Provided      *Provided `protobuf:"bytes,5,opt,name=provided,proto3" json:"provided,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -473,6 +477,131 @@ func (x *Instance) GetFeatures() []string {
 	return nil
 }
 
+func (x *Instance) GetProvided() *Provided {
+	if x != nil {
+		return x.Provided
+	}
+	return nil
+}
+
+// Provided is an instance a target provides in place of a fragment.
+type Provided struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Target and Service name it: the kind-compose.yml target and the
+	// service its provider declares.
+	Target  string `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Service string `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	// Capabilities are what it provides, each with the outputs it guarantees.
+	Capabilities map[string]*Capability `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Outputs are its values by output name.
+	Outputs       map[string]string `protobuf:"bytes,4,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Provided) Reset() {
+	*x = Provided{}
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Provided) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Provided) ProtoMessage() {}
+
+func (x *Provided) ProtoReflect() protoreflect.Message {
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Provided.ProtoReflect.Descriptor instead.
+func (*Provided) Descriptor() ([]byte, []int) {
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Provided) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *Provided) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *Provided) GetCapabilities() map[string]*Capability {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+func (x *Provided) GetOutputs() map[string]string {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
+// Capability is what a provided instance guarantees for one capability.
+type Capability struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outputs       []string               `protobuf:"bytes,1,rep,name=outputs,proto3" json:"outputs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Capability) Reset() {
+	*x = Capability{}
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Capability) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Capability) ProtoMessage() {}
+
+func (x *Capability) ProtoReflect() protoreflect.Message {
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Capability.ProtoReflect.Descriptor instead.
+func (*Capability) Descriptor() ([]byte, []int) {
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Capability) GetOutputs() []string {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
 // Preset is the selected entry of kind-compose.yml's presets:.
 type Preset struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -488,7 +617,7 @@ type Preset struct {
 
 func (x *Preset) Reset() {
 	*x = Preset{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[7]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +629,7 @@ func (x *Preset) String() string {
 func (*Preset) ProtoMessage() {}
 
 func (x *Preset) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[7]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +642,7 @@ func (x *Preset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Preset.ProtoReflect.Descriptor instead.
 func (*Preset) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{7}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Preset) GetName() string {
@@ -553,7 +682,7 @@ type Features struct {
 
 func (x *Features) Reset() {
 	*x = Features{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[8]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +694,7 @@ func (x *Features) String() string {
 func (*Features) ProtoMessage() {}
 
 func (x *Features) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[8]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +707,7 @@ func (x *Features) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Features.ProtoReflect.Descriptor instead.
 func (*Features) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{8}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Features) GetFeatures() []string {
@@ -602,7 +731,7 @@ type Patch struct {
 
 func (x *Patch) Reset() {
 	*x = Patch{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[9]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +743,7 @@ func (x *Patch) String() string {
 func (*Patch) ProtoMessage() {}
 
 func (x *Patch) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[9]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +756,7 @@ func (x *Patch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Patch.ProtoReflect.Descriptor instead.
 func (*Patch) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{9}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Patch) GetOp() string {
@@ -662,7 +791,7 @@ type Local struct {
 
 func (x *Local) Reset() {
 	*x = Local{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[10]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +803,7 @@ func (x *Local) String() string {
 func (*Local) ProtoMessage() {}
 
 func (x *Local) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[10]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +816,7 @@ func (x *Local) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Local.ProtoReflect.Descriptor instead.
 func (*Local) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{10}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Local) GetFeatures() map[string]*Features {
@@ -716,7 +845,7 @@ type Cli struct {
 
 func (x *Cli) Reset() {
 	*x = Cli{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[11]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +857,7 @@ func (x *Cli) String() string {
 func (*Cli) ProtoMessage() {}
 
 func (x *Cli) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[11]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +870,7 @@ func (x *Cli) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cli.ProtoReflect.Descriptor instead.
 func (*Cli) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{11}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Cli) GetFeatures() map[string]*Features {
@@ -778,7 +907,7 @@ type RenderRequest struct {
 
 func (x *RenderRequest) Reset() {
 	*x = RenderRequest{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[12]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +919,7 @@ func (x *RenderRequest) String() string {
 func (*RenderRequest) ProtoMessage() {}
 
 func (x *RenderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[12]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +932,7 @@ func (x *RenderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderRequest.ProtoReflect.Descriptor instead.
 func (*RenderRequest) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{12}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RenderRequest) GetFragments() []*Fragment {
@@ -861,7 +990,7 @@ type Setting struct {
 
 func (x *Setting) Reset() {
 	*x = Setting{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[13]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -873,7 +1002,7 @@ func (x *Setting) String() string {
 func (*Setting) ProtoMessage() {}
 
 func (x *Setting) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[13]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -886,7 +1015,7 @@ func (x *Setting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Setting.ProtoReflect.Descriptor instead.
 func (*Setting) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{13}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Setting) GetLayer() string {
@@ -916,7 +1045,7 @@ type Provenance struct {
 
 func (x *Provenance) Reset() {
 	*x = Provenance{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[14]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -928,7 +1057,7 @@ func (x *Provenance) String() string {
 func (*Provenance) ProtoMessage() {}
 
 func (x *Provenance) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[14]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -941,7 +1070,7 @@ func (x *Provenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Provenance.ProtoReflect.Descriptor instead.
 func (*Provenance) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{14}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Provenance) GetPath() string {
@@ -977,7 +1106,7 @@ type RenderResponse struct {
 
 func (x *RenderResponse) Reset() {
 	*x = RenderResponse{}
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[15]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -989,7 +1118,7 @@ func (x *RenderResponse) String() string {
 func (*RenderResponse) ProtoMessage() {}
 
 func (x *RenderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kindcompose_source_v1_source_proto_msgTypes[15]
+	mi := &file_kindcompose_source_v1_source_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1002,7 +1131,7 @@ func (x *RenderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderResponse.ProtoReflect.Descriptor instead.
 func (*RenderResponse) Descriptor() ([]byte, []int) {
-	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{15}
+	return file_kindcompose_source_v1_source_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RenderResponse) GetCompose() []byte {
@@ -1061,12 +1190,27 @@ const file_kindcompose_source_v1_source_proto_rawDesc = "" +
 	"\x0fInspectResponse\x124\n" +
 	"\x06inputs\x18\x01 \x03(\v2\x1c.kindcompose.source.v1.InputR\x06inputs\x12:\n" +
 	"\bfeatures\x18\x02 \x03(\v2\x1e.kindcompose.source.v1.FeatureR\bfeatures\x127\n" +
-	"\aoutputs\x18\x03 \x03(\v2\x1d.kindcompose.source.v1.OutputR\aoutputs\"q\n" +
+	"\aoutputs\x18\x03 \x03(\v2\x1d.kindcompose.source.v1.OutputR\aoutputs\"\xae\x01\n" +
 	"\bInstance\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1b\n" +
 	"\twith_json\x18\x03 \x01(\fR\bwithJson\x12\x1a\n" +
-	"\bfeatures\x18\x04 \x03(\tR\bfeatures\"\xe8\x02\n" +
+	"\bfeatures\x18\x04 \x03(\tR\bfeatures\x12;\n" +
+	"\bprovided\x18\x05 \x01(\v2\x1f.kindcompose.source.v1.ProvidedR\bprovided\"\xfb\x02\n" +
+	"\bProvided\x12\x16\n" +
+	"\x06target\x18\x01 \x01(\tR\x06target\x12\x18\n" +
+	"\aservice\x18\x02 \x01(\tR\aservice\x12U\n" +
+	"\fcapabilities\x18\x03 \x03(\v21.kindcompose.source.v1.Provided.CapabilitiesEntryR\fcapabilities\x12F\n" +
+	"\aoutputs\x18\x04 \x03(\v2,.kindcompose.source.v1.Provided.OutputsEntryR\aoutputs\x1ab\n" +
+	"\x11CapabilitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x127\n" +
+	"\x05value\x18\x02 \x01(\v2!.kindcompose.source.v1.CapabilityR\x05value:\x028\x01\x1a:\n" +
+	"\fOutputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"&\n" +
+	"\n" +
+	"Capability\x12\x18\n" +
+	"\aoutputs\x18\x01 \x03(\tR\aoutputs\"\xe8\x02\n" +
 	"\x06Preset\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tfragments\x18\x02 \x03(\tR\tfragments\x12G\n" +
@@ -1144,7 +1288,7 @@ func file_kindcompose_source_v1_source_proto_rawDescGZIP() []byte {
 	return file_kindcompose_source_v1_source_proto_rawDescData
 }
 
-var file_kindcompose_source_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_kindcompose_source_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_kindcompose_source_v1_source_proto_goTypes = []any{
 	(*Fragment)(nil),        // 0: kindcompose.source.v1.Fragment
 	(*InspectRequest)(nil),  // 1: kindcompose.source.v1.InspectRequest
@@ -1153,55 +1297,63 @@ var file_kindcompose_source_v1_source_proto_goTypes = []any{
 	(*Output)(nil),          // 4: kindcompose.source.v1.Output
 	(*InspectResponse)(nil), // 5: kindcompose.source.v1.InspectResponse
 	(*Instance)(nil),        // 6: kindcompose.source.v1.Instance
-	(*Preset)(nil),          // 7: kindcompose.source.v1.Preset
-	(*Features)(nil),        // 8: kindcompose.source.v1.Features
-	(*Patch)(nil),           // 9: kindcompose.source.v1.Patch
-	(*Local)(nil),           // 10: kindcompose.source.v1.Local
-	(*Cli)(nil),             // 11: kindcompose.source.v1.Cli
-	(*RenderRequest)(nil),   // 12: kindcompose.source.v1.RenderRequest
-	(*Setting)(nil),         // 13: kindcompose.source.v1.Setting
-	(*Provenance)(nil),      // 14: kindcompose.source.v1.Provenance
-	(*RenderResponse)(nil),  // 15: kindcompose.source.v1.RenderResponse
-	nil,                     // 16: kindcompose.source.v1.Preset.FeaturesEntry
-	nil,                     // 17: kindcompose.source.v1.Preset.WithJsonEntry
-	nil,                     // 18: kindcompose.source.v1.Local.FeaturesEntry
-	nil,                     // 19: kindcompose.source.v1.Local.WithJsonEntry
-	nil,                     // 20: kindcompose.source.v1.Cli.FeaturesEntry
-	nil,                     // 21: kindcompose.source.v1.Cli.WithJsonEntry
-	nil,                     // 22: kindcompose.source.v1.RenderResponse.OutputsEntry
+	(*Provided)(nil),        // 7: kindcompose.source.v1.Provided
+	(*Capability)(nil),      // 8: kindcompose.source.v1.Capability
+	(*Preset)(nil),          // 9: kindcompose.source.v1.Preset
+	(*Features)(nil),        // 10: kindcompose.source.v1.Features
+	(*Patch)(nil),           // 11: kindcompose.source.v1.Patch
+	(*Local)(nil),           // 12: kindcompose.source.v1.Local
+	(*Cli)(nil),             // 13: kindcompose.source.v1.Cli
+	(*RenderRequest)(nil),   // 14: kindcompose.source.v1.RenderRequest
+	(*Setting)(nil),         // 15: kindcompose.source.v1.Setting
+	(*Provenance)(nil),      // 16: kindcompose.source.v1.Provenance
+	(*RenderResponse)(nil),  // 17: kindcompose.source.v1.RenderResponse
+	nil,                     // 18: kindcompose.source.v1.Provided.CapabilitiesEntry
+	nil,                     // 19: kindcompose.source.v1.Provided.OutputsEntry
+	nil,                     // 20: kindcompose.source.v1.Preset.FeaturesEntry
+	nil,                     // 21: kindcompose.source.v1.Preset.WithJsonEntry
+	nil,                     // 22: kindcompose.source.v1.Local.FeaturesEntry
+	nil,                     // 23: kindcompose.source.v1.Local.WithJsonEntry
+	nil,                     // 24: kindcompose.source.v1.Cli.FeaturesEntry
+	nil,                     // 25: kindcompose.source.v1.Cli.WithJsonEntry
+	nil,                     // 26: kindcompose.source.v1.RenderResponse.OutputsEntry
 }
 var file_kindcompose_source_v1_source_proto_depIdxs = []int32{
 	0,  // 0: kindcompose.source.v1.InspectRequest.fragment:type_name -> kindcompose.source.v1.Fragment
 	2,  // 1: kindcompose.source.v1.InspectResponse.inputs:type_name -> kindcompose.source.v1.Input
 	3,  // 2: kindcompose.source.v1.InspectResponse.features:type_name -> kindcompose.source.v1.Feature
 	4,  // 3: kindcompose.source.v1.InspectResponse.outputs:type_name -> kindcompose.source.v1.Output
-	16, // 4: kindcompose.source.v1.Preset.features:type_name -> kindcompose.source.v1.Preset.FeaturesEntry
-	17, // 5: kindcompose.source.v1.Preset.with_json:type_name -> kindcompose.source.v1.Preset.WithJsonEntry
-	18, // 6: kindcompose.source.v1.Local.features:type_name -> kindcompose.source.v1.Local.FeaturesEntry
-	19, // 7: kindcompose.source.v1.Local.with_json:type_name -> kindcompose.source.v1.Local.WithJsonEntry
-	20, // 8: kindcompose.source.v1.Cli.features:type_name -> kindcompose.source.v1.Cli.FeaturesEntry
-	21, // 9: kindcompose.source.v1.Cli.with_json:type_name -> kindcompose.source.v1.Cli.WithJsonEntry
-	0,  // 10: kindcompose.source.v1.RenderRequest.fragments:type_name -> kindcompose.source.v1.Fragment
-	6,  // 11: kindcompose.source.v1.RenderRequest.instances:type_name -> kindcompose.source.v1.Instance
-	7,  // 12: kindcompose.source.v1.RenderRequest.preset:type_name -> kindcompose.source.v1.Preset
-	9,  // 13: kindcompose.source.v1.RenderRequest.patches:type_name -> kindcompose.source.v1.Patch
-	10, // 14: kindcompose.source.v1.RenderRequest.local:type_name -> kindcompose.source.v1.Local
-	11, // 15: kindcompose.source.v1.RenderRequest.cli:type_name -> kindcompose.source.v1.Cli
-	13, // 16: kindcompose.source.v1.Provenance.settings:type_name -> kindcompose.source.v1.Setting
-	14, // 17: kindcompose.source.v1.RenderResponse.provenance:type_name -> kindcompose.source.v1.Provenance
-	22, // 18: kindcompose.source.v1.RenderResponse.outputs:type_name -> kindcompose.source.v1.RenderResponse.OutputsEntry
-	8,  // 19: kindcompose.source.v1.Preset.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	8,  // 20: kindcompose.source.v1.Local.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	8,  // 21: kindcompose.source.v1.Cli.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
-	1,  // 22: kindcompose.source.v1.SourcePlugin.Inspect:input_type -> kindcompose.source.v1.InspectRequest
-	12, // 23: kindcompose.source.v1.SourcePlugin.Render:input_type -> kindcompose.source.v1.RenderRequest
-	5,  // 24: kindcompose.source.v1.SourcePlugin.Inspect:output_type -> kindcompose.source.v1.InspectResponse
-	15, // 25: kindcompose.source.v1.SourcePlugin.Render:output_type -> kindcompose.source.v1.RenderResponse
-	24, // [24:26] is the sub-list for method output_type
-	22, // [22:24] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	7,  // 4: kindcompose.source.v1.Instance.provided:type_name -> kindcompose.source.v1.Provided
+	18, // 5: kindcompose.source.v1.Provided.capabilities:type_name -> kindcompose.source.v1.Provided.CapabilitiesEntry
+	19, // 6: kindcompose.source.v1.Provided.outputs:type_name -> kindcompose.source.v1.Provided.OutputsEntry
+	20, // 7: kindcompose.source.v1.Preset.features:type_name -> kindcompose.source.v1.Preset.FeaturesEntry
+	21, // 8: kindcompose.source.v1.Preset.with_json:type_name -> kindcompose.source.v1.Preset.WithJsonEntry
+	22, // 9: kindcompose.source.v1.Local.features:type_name -> kindcompose.source.v1.Local.FeaturesEntry
+	23, // 10: kindcompose.source.v1.Local.with_json:type_name -> kindcompose.source.v1.Local.WithJsonEntry
+	24, // 11: kindcompose.source.v1.Cli.features:type_name -> kindcompose.source.v1.Cli.FeaturesEntry
+	25, // 12: kindcompose.source.v1.Cli.with_json:type_name -> kindcompose.source.v1.Cli.WithJsonEntry
+	0,  // 13: kindcompose.source.v1.RenderRequest.fragments:type_name -> kindcompose.source.v1.Fragment
+	6,  // 14: kindcompose.source.v1.RenderRequest.instances:type_name -> kindcompose.source.v1.Instance
+	9,  // 15: kindcompose.source.v1.RenderRequest.preset:type_name -> kindcompose.source.v1.Preset
+	11, // 16: kindcompose.source.v1.RenderRequest.patches:type_name -> kindcompose.source.v1.Patch
+	12, // 17: kindcompose.source.v1.RenderRequest.local:type_name -> kindcompose.source.v1.Local
+	13, // 18: kindcompose.source.v1.RenderRequest.cli:type_name -> kindcompose.source.v1.Cli
+	15, // 19: kindcompose.source.v1.Provenance.settings:type_name -> kindcompose.source.v1.Setting
+	16, // 20: kindcompose.source.v1.RenderResponse.provenance:type_name -> kindcompose.source.v1.Provenance
+	26, // 21: kindcompose.source.v1.RenderResponse.outputs:type_name -> kindcompose.source.v1.RenderResponse.OutputsEntry
+	8,  // 22: kindcompose.source.v1.Provided.CapabilitiesEntry.value:type_name -> kindcompose.source.v1.Capability
+	10, // 23: kindcompose.source.v1.Preset.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	10, // 24: kindcompose.source.v1.Local.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	10, // 25: kindcompose.source.v1.Cli.FeaturesEntry.value:type_name -> kindcompose.source.v1.Features
+	1,  // 26: kindcompose.source.v1.SourcePlugin.Inspect:input_type -> kindcompose.source.v1.InspectRequest
+	14, // 27: kindcompose.source.v1.SourcePlugin.Render:input_type -> kindcompose.source.v1.RenderRequest
+	5,  // 28: kindcompose.source.v1.SourcePlugin.Inspect:output_type -> kindcompose.source.v1.InspectResponse
+	17, // 29: kindcompose.source.v1.SourcePlugin.Render:output_type -> kindcompose.source.v1.RenderResponse
+	28, // [28:30] is the sub-list for method output_type
+	26, // [26:28] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_kindcompose_source_v1_source_proto_init() }
@@ -1215,7 +1367,7 @@ func file_kindcompose_source_v1_source_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kindcompose_source_v1_source_proto_rawDesc), len(file_kindcompose_source_v1_source_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -44,7 +44,15 @@ type Fragment struct {
 	Version string `json:"version"`
 	// Features are the owner's toggles: +name on, -name off.
 	Features []string `json:"features,omitempty"`
+	// Target and Service, in place of From and Version, make an instance
+	// the target provides: the service its provider declares, which fills
+	// a fragment's requirement of a capability it provides.
+	Target  string `json:"target,omitempty"`
+	Service string `json:"service,omitempty"`
 }
+
+// Provided reports whether the instance is one a target provides.
+func (fr Fragment) Provided() bool { return fr.Target != "" || fr.Service != "" }
 
 // Preset is a named selection of fragments, features and inputs, chosen
 // with --preset.
@@ -102,7 +110,7 @@ func (f *File) checkFragments() error {
 		)
 	}
 	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
-		if err := checkFragment(name, f.Fragments[name]); err != nil {
+		if err := f.checkFragment(name, f.Fragments[name]); err != nil {
 			return err
 		}
 	}
@@ -119,9 +127,12 @@ func (f *File) checkFragments() error {
 	return f.loadLocal()
 }
 
-func checkFragment(name string, fr Fragment) error {
+func (f *File) checkFragment(name string, fr Fragment) error {
 	if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
 		return fmt.Errorf("fragments: instance %q: %s", name, strings.Join(errs, "; "))
+	}
+	if fr.Provided() {
+		return f.checkProvided(name, fr)
 	}
 	if fr.From == "" || fr.Version == "" {
 		return fmt.Errorf("fragments.%s: from: and version: are both required", name)
@@ -138,6 +149,27 @@ func checkFragment(name string, fr Fragment) error {
 		return fmt.Errorf("fragments.%s: %w", name, err)
 	}
 	return checkFeatures("fragments."+name, fr.Features)
+}
+
+// checkProvided refuses an instance a target provides that does not name
+// both a provider target and a service, or that also says what only a
+// fragment can take.
+func (f *File) checkProvided(name string, fr Fragment) error {
+	where := "fragments." + name
+	if fr.Target == "" || fr.Service == "" {
+		return fmt.Errorf("%s: target: and service: are both required", where)
+	}
+	if fr.From != "" || fr.Version != "" || len(fr.With) > 0 || len(fr.Features) > 0 {
+		return fmt.Errorf("%s: an instance a target provides takes no from, version, with or features", where)
+	}
+	t, ok := f.Targets[fr.Target]
+	if !ok {
+		return fmt.Errorf("%s: no target named %q (defined: %v)", where, fr.Target, f.TargetNames())
+	}
+	if t.Provider == "" {
+		return fmt.Errorf("%s: target %s has no provider, so it provides no services", where, fr.Target)
+	}
+	return nil
 }
 
 func checkFeatures(where string, fs []string) error {

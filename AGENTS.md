@@ -52,7 +52,11 @@ context.
   `command/fragments.go` is `fragments list/show/why/diff`. An `up` of a fragment project records
   the volume and image names `down` needs (`internal/engine/record.go`). `command/sources.go`
   feeds it from the registry host, and `engine.New` (`internal/engine/fragments.go`) loads the
-  rendered model ahead of the project's files, refusing a service both define. The command tests'
+  rendered model ahead of the project's files, refusing a service both define. An instance with
+  `target:`/`service:` is one the target provides (#84): `engine.New` builds the selected target
+  first (`targetServices`, for `compose.ProjectName`), asks it once (`target.ServiceProvider`),
+  keeps it, and `fragments.Request` sends the service as an `Instance.provided`; `init` skips it,
+  and `fragments why`/`diff` ask through `engine.TargetServices`. The command tests'
   binary is itself the fake source plugin (`TestMain` in `command/sources_test.go`).
 - `pkg/vcluster/` — public: `HostName`, the name a vcluster gives what it syncs to the host, so a
   provider can find a vcluster pod's ServiceAccount there (measured on vcluster 0.38.1).

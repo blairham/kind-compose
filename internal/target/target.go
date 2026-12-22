@@ -22,6 +22,7 @@ import (
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/render"
+	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // ErrNotRunning means the target's cluster does not exist or is stopped.
@@ -112,6 +113,13 @@ type ProviderDescriber interface {
 // the provider's file alone, so no cluster is needed.
 type Outputter interface {
 	Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error)
+}
+
+// ServiceProvider is a target whose provider offers services a project's
+// fragments may use in place of a fragment (docs/design-fragments.md,
+// *Instances a target provides*). Like outputs, they need no cluster.
+type ServiceProvider interface {
+	Provided(ctx context.Context) (map[string]*targetv1.ProvidedService, error)
 }
 
 type Target interface {

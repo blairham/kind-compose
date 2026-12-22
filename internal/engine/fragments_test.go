@@ -17,19 +17,30 @@ import (
 
 // fakeFragments renders model, as a source plugin would have.
 type fakeFragments struct {
-	model string
-	dir   string
-	calls int
+	model   string
+	dir     string
+	svc     fragments.Services // the services the last render was given
+	outputs map[string]string  // what the render returns, keyed <instance>.<output>
+	calls   int
 }
 
-func (f *fakeFragments) RenderFragments(_ context.Context, _ *config.File, _ fragments.CLI) (fragments.Result, error) {
+func (f *fakeFragments) RenderFragments(
+	_ context.Context, _ *config.File, _ fragments.CLI, svc fragments.Services,
+) (fragments.Result, error) {
 	f.calls++
+	f.svc = svc
 	path := filepath.Join(f.dir, fragments.ComposeFile)
 	if err := os.WriteFile(path, []byte(f.model), 0o600); err != nil {
 		return fragments.Result{}, err
 	}
 	names, err := fragments.Check([]byte(f.model))
-	return fragments.Result{Path: path, Services: names, Warnings: []string{"patched events-1"}}, err
+	vars, verr := fragments.Variables(f.outputs)
+	if verr != nil {
+		return fragments.Result{}, verr
+	}
+	return fragments.Result{
+		Path: path, Services: names, Outputs: vars, Warnings: []string{"patched events-1"},
+	}, err
 }
 
 // fragmentProject writes a project using one fragment instance, events, and

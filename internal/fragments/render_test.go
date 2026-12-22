@@ -152,7 +152,7 @@ func TestRequest(t *testing.T) {
 		{Address: "ghcr.io/acme/kind-compose/fragment/zookeeper", Version: "3.0.0", Digest: "sha256:33", Layer: "/c/33"},
 		{Address: "ghcr.io/acme/kind-compose/fragment/kafka", Version: "2.1.0", Digest: "sha256:11", Layer: "/c/11"},
 	}
-	req, err := fragments.Request(f, pins, fragments.CLI{})
+	req, err := fragments.Request(f, pins, fragments.CLI{}, fragments.Services{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestRequest(t *testing.T) {
 
 	// One project always gives one key, whatever order its pins came in.
 	slicesReversed := []fragments.Pin{pins[2], pins[1], pins[0]}
-	again, err := fragments.Request(f, slicesReversed, fragments.CLI{})
+	again, err := fragments.Request(f, slicesReversed, fragments.CLI{}, fragments.Services{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +199,7 @@ func TestRequest(t *testing.T) {
 		f,
 		pins[1:],
 		fragments.CLI{},
+		fragments.Services{},
 	); err == nil ||
 		!strings.Contains(err.Error(), "run kind-compose init") {
 		t.Fatalf("an unpinned instance = %v", err)

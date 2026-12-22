@@ -114,6 +114,7 @@ message ConfigureResponse {
   repeated string warnings = 3;
   string output_prefix = 4;       // e.g. "KIND_AWS_"; every output name starts with it
   map<string, string> outputs = 5;
+  map<string, ProvidedService> provided = 6; // services fragments may use (below)
 }
 ```
 
@@ -155,6 +156,23 @@ services:
 - **Checked against reality.** After `Install`, kind-compose compares each output with what `Describe`
   reports for the same endpoint. A difference is a provider bug, and `up` reports it as an error
   rather than running services against the wrong address.
+
+#### Provided services
+
+The services the provider's file declares that a project's fragments may use in place of a fragment
+(`docs/design-fragments.md`, *Instances a target provides*), by a name the provider chooses:
+
+```proto
+message ProvidedService {
+  map<string, Capability> capabilities = 1; // "kafka" → the outputs it guarantees
+  map<string, string> outputs = 2;          // "bootstrap" → "b-1.events:9092"
+}
+```
+
+Like outputs, they come from the file alone, so they are known with no cluster, and they carry no
+credentials. Output names here are a fragment's (`bootstrap`), not the prefixed compose names.
+kind-compose asks for them only when a project names one, and refuses a guarantee that names an
+output the service does not have.
 
 ### Ensure
 

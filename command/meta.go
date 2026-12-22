@@ -200,8 +200,19 @@ func isFlagValue(out []string) bool {
 
 // Engine loads the project for the general options.
 func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
+	return engine.New(ctx, m.engineOptions(), m.Out, m.Err)
+}
+
+// targetServices are the services the selected target provides the
+// project's fragments, for a command that renders them without an engine.
+func (m *Meta) targetServices(ctx context.Context) (fragments.Services, error) {
+	return engine.TargetServices(ctx, m.engineOptions())
+}
+
+// engineOptions are the engine's options from the general options.
+func (m *Meta) engineOptions() engine.Options {
 	g := m.general
-	return engine.New(ctx, engine.Options{
+	return engine.Options{
 		ConfigFile:    g.Config,
 		ComposeFiles:  g.Files,
 		ProjectDir:    g.ProjectDir,
@@ -213,7 +224,7 @@ func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
 		Providers:     &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
 		Fragments:     m.sources(),
 		FragmentFlags: g.fragmentFlags(),
-	}, m.Out, m.Err)
+	}
 }
 
 // sources renders and inspects the project's fragments through the registry.

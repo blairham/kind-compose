@@ -75,6 +75,27 @@ message Instance {
   bytes with_json = 3;
   // Features are +name or -name.
   repeated string features = 4;
+  // Provided is set, and address, with_json and features are not, for an
+  // instance the target provides: it renders nothing and has the outputs
+  // given here.
+  Provided provided = 5;
+}
+
+// Provided is an instance a target provides in place of a fragment.
+message Provided {
+  // Target and Service name it: the kind-compose.yml target and the
+  // service its provider declares.
+  string target = 1;
+  string service = 2;
+  // Capabilities are what it provides, each with the outputs it guarantees.
+  map<string, Capability> capabilities = 3;
+  // Outputs are its values by output name.
+  map<string, string> outputs = 4;
+}
+
+// Capability is what a provided instance guarantees for one capability.
+message Capability {
+  repeated string outputs = 1;
 }
 
 // Preset is the selected entry of kind-compose.yml's presets:.
