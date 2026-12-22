@@ -39,6 +39,11 @@ service pulls one definition instead of keeping a copy. A project names the frag
 `kind-compose.yml` and supplies their inputs. kind-compose turns them into ordinary compose services
 before it does anything else.
 
+Not to be confused with the Compose specification's *fragments*, which are YAML anchors and aliases
+within one file. A kind-compose fragment is a published, versioned artifact that is resolved,
+verified and pinned. The name stays (#86): the config key, the commands, the artifact kind, the
+plugin, its repository and the signing workflow already carry it.
+
 kind-compose does not turn them itself. A **source plugin** does: a second plugin kind beside the
 target providers (kind-aws is the first of those). The host resolves, pins and verifies fragments with
 the same registry code it uses for plugins, hands them to the source plugin, and gets compose YAML
@@ -351,8 +356,8 @@ Proposed on #41 and accepted by the maintainer on 2026-12-20:
 
 ## Open questions
 
-- **Fragments that need target services.** A Postgres fragment could be satisfied by a container or
-  by kind-aws's RDS stand-in. Whether a fragment can ask a target for a service, and how that stays
-  out of placement, is open.
-- **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment.
-- **The name.** Whether "fragments" stays the name.
+- **Fragments that need target services** (#84). A Postgres fragment could be satisfied by a
+  container or by kind-aws's RDS stand-in. Whether a fragment can ask a target for a service, and how
+  that stays out of placement, is open. Parked behind #85: a target could become one more provider of
+  a capability.
+- **Requiring a capability** ("a Kafka-compatible broker") rather than a named fragment (#85).
