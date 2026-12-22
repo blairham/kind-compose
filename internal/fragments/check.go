@@ -19,7 +19,7 @@ var topLevel = []string{"services", "volumes", "networks", "configs", "secrets"}
 // Check refuses a rendered model that says where it runs, which only the
 // project may say (docs/design-fragments.md, "What a fragment may not say"):
 // a published host port, a bind mount of a host path, deploy.placement,
-// x-kind-compose, host networking, a volume backed by a host device, or a
+// x-kind-compose beyond secretEnv, host networking, a volume backed by a host device, or a
 // top-level key beyond services and what they use. It returns the model's
 // service names, sorted. The check is the host's, so no source plugin can
 // widen it.
@@ -68,8 +68,24 @@ func checkService(name string, s map[string]any) []error {
 			errs = append(errs, fmt.Errorf("service %s: deploy.placement", name))
 		}
 	}
-	if _, ok := s["x-kind-compose"]; ok {
-		errs = append(errs, fmt.Errorf("service %s: x-kind-compose", name))
+	// secretEnv places nothing: it is how a fragment reads a secret it was
+	// handed (#92). Every other key of the extension says where the service
+	// runs, or is one a later release may add, so it stays the project's.
+	if ext, ok := s["x-kind-compose"]; ok {
+		var placing []string
+		m, isMap := ext.(map[string]any)
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			if k != "secretEnv" {
+				placing = append(placing, k)
+			}
+		}
+		switch {
+		case !isMap:
+			errs = append(errs, fmt.Errorf("service %s: x-kind-compose", name))
+		case len(placing) > 0:
+			errs = append(errs, fmt.Errorf("service %s: x-kind-compose.%s (a fragment may set only secretEnv)",
+				name, strings.Join(placing, ", x-kind-compose.")))
+		}
 	}
 	for _, k := range []string{"network_mode", "pid", "ipc"} {
 		if s[k] == "host" {

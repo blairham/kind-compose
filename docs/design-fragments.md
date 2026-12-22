@@ -216,7 +216,8 @@ where it runs. The host refuses rendered output that sets:
 As built (`internal/fragments/check.go`), that is:
 - a published port, in the short or the long syntax;
 - a bind mount, short or long;
-- `deploy.placement`, or any service-level `x-kind-compose`;
+- `deploy.placement`, or a service-level `x-kind-compose` with any key but `secretEnv` (#96: it
+  places nothing, and it is how a requirer reads a secret, *Secrets* below);
 - `network_mode`, `pid` or `ipc` set to `host`;
 - a volume whose `driver_opts.device` names a host path;
 - any top-level key other than `services`, `volumes`, `networks`, `configs` and `secrets` (so no
