@@ -29,7 +29,7 @@ func (c *PluginExecCommand) Synopsis() string {
 
 // Help implements cli.Command.
 func (c *PluginExecCommand) Help() string {
-	return brand(`Usage: kind-compose plugin exec <provider> [--] [args...]
+	return brand(`Usage: kind-compose plugin exec [-c <path>] <provider> [--] [args...]
 
   Runs the provider kind-compose.yml requires (kind-compose/provider/<provider>)
   at the version kind-compose.lock pins, with args, as its own command line:
@@ -38,11 +38,25 @@ func (c *PluginExecCommand) Help() string {
 
   The binary is fetched and verified first when this machine lacks it, and a
   dev override (kind-compose dev link) runs in its place. The exit code is the
-  plugin's own.`)
+  plugin's own.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml whose requires: and lock to use, given before the
+    provider's name. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward.`)
 }
 
 // Run implements cli.Command.
 func (c *PluginExecCommand) Run(args []string) int {
+	// -c is read only before the provider's name: what follows is the
+	// provider's own command line.
+	configPath, args, err := takeConfig(args, true)
+	if err != nil {
+		c.UI.Error("Error parsing flags: " + err.Error())
+		return 1
+	}
 	if len(args) == 0 || args[0] == "--" {
 		c.UI.Error(c.Help())
 		return 1
@@ -53,7 +67,7 @@ func (c *PluginExecCommand) Run(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	h, err := c.registryHost("")
+	h, err := c.registryHost(configPath)
 	if err != nil {
 		c.UI.Error(appName + " " + cmdPluginExec + ": " + err.Error())
 		return 1
