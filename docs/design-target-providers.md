@@ -1,6 +1,11 @@
 # Design: target providers
 
-**Status:** DRAFT, for review. Nothing here is implemented.
+**Status:** built (kind-compose 0.6.0, 2026-12-18). Steps 1 to 3 of the Plan are done: kind-compose
+runs `provider:` targets through the contract below (`proto/kindcompose/target/v1`,
+`internal/target/provider.go`), and kind-aws serves it (kind-aws 0.18.0 is the current release). Since
+then the contract has gained the install namespace and vcluster (0.8.0), provided services for
+fragments, and their secrets (#84, #92). Step 4 is in progress in those repos, and the *Open
+questions* are still open.
 **Depends on:** the plugin registry (`blairham/plugin-registry`, `docs/design.md`), which this answers
 the open question *the kind-aws target contract* for. Fragments (`docs/design-fragments.md`) are the
 other plugin kind kind-compose hosts.
@@ -359,7 +364,7 @@ sees it. For kind-aws that is the `kind-aws-services` ConfigMap each instance al
 
 ## kind-aws as the first provider
 
-What kind-aws needs, tracked in blairham/kind-aws#87:
+What kind-aws needed, done in blairham/kind-aws#87 (closed 2026-12-18):
 
 - **Serve the contract** from the same binary, when go-plugin's cookie is in its environment. The CLI
   is unchanged otherwise, and `kind-compose plugin exec kind-aws -- s3 sync ...` reaches it at the
@@ -378,7 +383,8 @@ What kind-aws needs, tracked in blairham/kind-aws#87:
   turned into `_`. All of them qualify because kind-aws's file states the endpoint names, and kind-aws
   never derives AWS's generated parts.
 
-What goes away: kind-compose-provider's `internal/kindaws`, which runs the kind-aws CLI itself. A
+What goes away (step 4 of the Plan, not finished: both repos still have an `internal/kindaws`):
+kind-compose-provider's `internal/kindaws`, which runs the kind-aws CLI itself. A
 scenario that wants AWS stand-ins names a kind-aws target in its `kind-compose.yml`. k3s-provider
 reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its k3s cluster's context.
 
@@ -393,22 +399,26 @@ reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its 
   Also two projects on one cluster, where the first project's `down -v` uninstalls its own instance,
   leaves the other's, and is refused `Delete`.
 - **End to end:** `examples/` gains a kind-aws project, run with `KIND_COMPOSE_STATE_DIR` in scratch
-  space and a scratch cluster name, never a shared cluster someone uses.
+  space and a scratch cluster name, never a shared cluster someone uses. Not done yet: `examples/` has
+  only `basic`. Real kind-aws projects have been checked by hand, as each change's PR records.
 
 ## Plan
 
-1. The proto, the handshake, `Configure` and the fake provider; the `provider:` and `config:` target
-   keys (kind-compose#39).
-2. Handles to the existing kind and remote targets, recorded state, and the command sequences.
-3. kind-aws serves the contract (kind-aws#87).
-4. kind-compose-provider and k3s-provider move to a kind-aws target (the registry design's step 6).
+1. Done: the proto, the handshake, `Configure` and the fake provider; the `provider:` and `config:`
+   target keys (kind-compose#39).
+2. Done (0.6.0): handles to the existing kind and remote targets, recorded state, and the command
+   sequences.
+3. Done: kind-aws serves the contract (kind-aws#87).
+4. In progress: kind-compose-provider and k3s-provider move to a kind-aws target (the registry
+   design's step 6). kind-compose-provider#55 installs a run's services through one.
 
 ## Open questions
 
 - **`Stop`.** Whether an `OWNED` cluster should stop on `down`, as an owned kind cluster does, and what
   the services need in order to come back.
-- **Credentials in compose.** Outputs carry no secrets. Whether a provider's `SecretRef`s should
-  become compose `secrets:` with `external: true`, which kind-compose already mounts whole, is open.
+- **Credentials in compose.** Outputs carry no secrets. A provided service's secrets reach a fragment
+  through `x-kind-compose.secretEnv` (#92). Whether a provider's `SecretRef`s should also become compose
+  `secrets:` with `external: true`, which kind-compose already mounts whole, is open.
 - **More than one provider per target.** One for now. A second would need an order between their
   `Install`s and a rule for who owns the cluster.
 - **Other local clusters** (k3d, minikube) as a third handle kind.
