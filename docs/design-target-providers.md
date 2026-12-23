@@ -52,7 +52,10 @@ one of those, and the provider adds only what they lack: creating the cluster, a
 | `remote` | a `context:` target with the handle's kubeconfig and context | pushed to the target's `registry:` | the forwarder, or `publish: loadBalancer` | refused |
 
 The target entry keeps kind-compose's own keys for its half (`registry`, `volumeSize`,
-`storageClass`, `publish`, `isolation`). `isolation: vcluster` works with a `kind` handle only, because
+`storageClass`, `publish`, `isolation`). `registry`, `volumeSize`, `storageClass` and `publish` are a `remote`
+handle's: a `kind` handle loads images, keeps volumes on the node and publishes through the port proxy, so
+on a provider whose handle is `kind` they are refused, named, before `Ensure` creates anything (#100), as
+`publish:` is on a plain `kind:` target. `isolation: vcluster` works with a `kind` handle only, because
 kind-compose does not yet support it on a `context:` target. `kind:` or `context:` beside `provider:` is an error: the
 provider decides the cluster.
 

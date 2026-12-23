@@ -89,7 +89,7 @@ func TestProviderTargets(t *testing.T) {
 				t.Fatalf("Load error = %v, want one containing %q", err, c.wantErr)
 			case c.wantErr == "":
 				got := f.Targets["local"]
-				if got.ProviderConfig != filepath.Join(dir, "kind-aws.yml") || got.VolumeSize != config.DefaultVolumeSize {
+				if got.ProviderConfig != filepath.Join(dir, "kind-aws.yml") || got.VolumeSize != "" {
 					t.Fatalf("target not normalized: %+v", got)
 				}
 			}

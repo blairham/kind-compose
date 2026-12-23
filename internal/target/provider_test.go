@@ -614,3 +614,60 @@ func TestCommonCarriesTheInstallNamespace(t *testing.T) {
 		}
 	}
 }
+
+// A kind handle has no use for claims, a load balancer or a registry, so
+// a target that sets them is refused, naming each, before Ensure creates
+// anything (#100). A remote handle honors them, and a kind handle without
+// them is not refused.
+func TestProviderRefusesRemoteKeysOnAKindHandle(t *testing.T) {
+	for _, c := range []struct {
+		cfg config.Target
+		key string
+	}{
+		{key: "storageClass", cfg: config.Target{StorageClass: "gp3"}},
+		{key: "volumeSize", cfg: config.Target{VolumeSize: "5Gi"}},
+		{key: "publish", cfg: config.Target{Publish: &config.Publish{Type: config.PublishLoadBalancer}}},
+		{key: "registry", cfg: config.Target{Registry: "123.dkr.ecr.us-east-1.amazonaws.com"}},
+	} {
+		t.Run(c.key, func(t *testing.T) {
+			f := newProviderFixture(t, c.cfg)
+			t.Setenv("FAKE_HANDLE", "kind")
+			_, err := f.p.Up(t.Context(), discard(), Requirements{})
+			if err == nil || !strings.Contains(err.Error(), "has no use for "+c.key) {
+				t.Fatalf("Up = %v, want %s refused", err, c.key)
+			}
+			wantCalls(t, f.calls(t), "Configure")
+		})
+	}
+	t.Run("all of them, named together", func(t *testing.T) {
+		f := newProviderFixture(t, config.Target{StorageClass: "gp3", Registry: "r.example"})
+		t.Setenv("FAKE_HANDLE", "kind")
+		_, err := f.p.Up(t.Context(), discard(), Requirements{})
+		if err == nil || !strings.Contains(err.Error(), "has no use for storageClass, registry") {
+			t.Fatalf("Up = %v", err)
+		}
+	})
+	t.Run("a remote handle honors them", func(t *testing.T) {
+		f := newProviderFixture(t, config.Target{StorageClass: "gp3", VolumeSize: "5Gi"})
+		if _, err := f.p.Up(
+			t.Context(),
+			discard(),
+			Requirements{},
+		); err != nil &&
+			strings.Contains(err.Error(), "has no use") {
+			t.Fatalf("Up = %v", err)
+		}
+	})
+	t.Run("a kind handle without them", func(t *testing.T) {
+		f := newProviderFixture(t, config.Target{})
+		t.Setenv("FAKE_HANDLE", "kind")
+		if _, err := f.p.Up(
+			t.Context(),
+			discard(),
+			Requirements{},
+		); err != nil &&
+			strings.Contains(err.Error(), "has no use") {
+			t.Fatalf("Up = %v", err)
+		}
+	})
+}

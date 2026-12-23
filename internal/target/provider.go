@@ -293,6 +293,11 @@ func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cl
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := cluster.GetHandle().(*targetv1.Cluster_Kind); ok {
+		if rerr := p.refuseOnKind(); rerr != nil {
+			return nil, rerr
+		}
+	}
 	in, err := p.innerFor(cluster)
 	if err != nil {
 		return nil, err
@@ -346,6 +351,13 @@ func (p *Provider) ensure(
 	}
 	if p.cfg.Isolation == config.IsolationVCluster && !conf.GetVclusterInstall() {
 		return nil, fmt.Errorf("target %s: provider %s cannot install into a vcluster", p.name, p.cfg.Provider)
+	}
+	// Refused before Ensure when the provider's file makes a kind cluster, so
+	// nothing is created for a project that cannot run as it says.
+	if h := conf.GetHandles(); len(h) == 1 && h[0] == "kind" {
+		if rerr := p.refuseOnKind(); rerr != nil {
+			return nil, rerr
+		}
 	}
 	stream, err := prov.Ensure(ctx, &targetv1.EnsureRequest{Common: p.common(req.DryRun), Create: createOf(req.Create)})
 	if err != nil {
@@ -790,4 +802,32 @@ func recordedIn(project string, out []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// refuseOnKind refuses the target's own keys a kind cluster has no use for,
+// when the provider's handle is one (#100): claims, a load balancer and a
+// registry are a remote cluster's, while a kind cluster's volumes are node
+// directories, its ports go through the port proxy and its images are loaded
+// into its nodes. Ignoring them hid that the project did not run as it said,
+// as a plain kind: target already refuses publish:.
+func (p *Provider) refuseOnKind() error {
+	var keys []string
+	if p.cfg.StorageClass != "" {
+		keys = append(keys, "storageClass")
+	}
+	if p.cfg.VolumeSize != "" {
+		keys = append(keys, "volumeSize")
+	}
+	if p.cfg.Publish != nil {
+		keys = append(keys, "publish")
+	}
+	if p.cfg.Registry != "" {
+		keys = append(keys, "registry")
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return fmt.Errorf("target %s: provider %s gives a kind cluster, which has no use for %s: its volumes are "+
+		"node directories, its ports go through the port proxy and its images are loaded into its nodes; "+
+		"remove %s from the target", p.name, p.cfg.Provider, strings.Join(keys, ", "), strings.Join(keys, ", "))
 }

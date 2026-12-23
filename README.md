@@ -105,7 +105,10 @@ targets:
 ```
 
 A `provider:` target's cluster and the services beside the project come from the provider; kind-compose
-runs the project on that cluster as it would on a shared kind cluster or a `context:` target. `down`
+runs the project on that cluster as it would on a shared kind cluster or a `context:` target. When the
+provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storageClass` and `publish` are
+refused, as on a `kind:` target: that cluster loads images, keeps volumes on its node and publishes through
+the port proxy. `down`
 leaves the provider's cluster and services alone; `down -v` uninstalls the services and deletes the
 cluster if the provider made it for this project, using the exact provider build that set it up. See
 [docs/design-target-providers.md](docs/design-target-providers.md).
