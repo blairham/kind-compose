@@ -7,6 +7,14 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.14.3](https://github.com/blairham/kind-compose/compare/v0.14.2...v0.14.3) (2026-12-23)
+
+
+### Fixed
+
+* **command:** honor -c in init, update, providers, plugin exec and dev ([#111](https://github.com/blairham/kind-compose/issues/111)) ([8e9be22](https://github.com/blairham/kind-compose/commit/8e9be22d4f6c1808a5fd0b5ede67d9e60dfbeba5)), closes [#99](https://github.com/blairham/kind-compose/issues/99)
+* **target:** refuse remote-only keys on a provider's kind handle ([#108](https://github.com/blairham/kind-compose/issues/108)) ([d1d4eda](https://github.com/blairham/kind-compose/commit/d1d4eda8adf4076f7fc9a1de1f5364f9ad02eb36)), closes [#100](https://github.com/blairham/kind-compose/issues/100)
+
 ## [0.14.2](https://github.com/blairham/kind-compose/compare/v0.14.1...v0.14.2) (2026-12-22)
 
 
