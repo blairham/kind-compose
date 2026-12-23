@@ -129,10 +129,9 @@ func (f *File) normalizeProvider(name string, t Target) (Target, error) {
 	if !filepath.IsAbs(t.ProviderConfig) {
 		t.ProviderConfig = filepath.Join(f.Dir, t.ProviderConfig)
 	}
-	if t.VolumeSize == "" {
-		t.VolumeSize = DefaultVolumeSize
-	}
-	if _, err := resource.ParseQuantity(t.VolumeSize); err != nil {
+	// Not defaulted here: a kind handle refuses one that was set (#100), and
+	// a remote handle defaults it where it makes the claims.
+	if _, err := resource.ParseQuantity(t.VolumeSize); t.VolumeSize != "" && err != nil {
 		return t, fmt.Errorf("target %q: volumeSize %q is not a quantity such as 1Gi", name, t.VolumeSize)
 	}
 	t.Registry = strings.TrimSuffix(t.Registry, "/")
