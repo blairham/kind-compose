@@ -657,6 +657,13 @@ Remove cached plugins no lock on this machine pins.
 
 ```text
 Usage: kind-compose cache prune
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## config
@@ -885,6 +892,13 @@ Usage: kind-compose dev link <address> <path>
   <path> is a binary, or a Go module directory that is built when its
   sources change. The lock is never touched; a frozen run (CI) refuses
   to start with an override set.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## dev list
@@ -893,6 +907,13 @@ List dev overrides and trusted dev keys.
 
 ```text
 Usage: kind-compose dev list
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## dev trust
@@ -905,6 +926,13 @@ Usage: kind-compose dev trust <namespace> <public-key.pem>
   Trusts signatures made with this key on plugins and indexes read from a
   local OCI layout, never from a registry. plugin-registry dev keygen
   makes the key.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## dev unlink
@@ -913,6 +941,13 @@ Stop overriding a plugin.
 
 ```text
 Usage: kind-compose dev unlink <address>
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## fragments
@@ -1239,6 +1274,13 @@ Usage: kind-compose init [-locked]
   -locked
     Change nothing: fail if the lock does not already answer every
     requirement. The default when CI is set.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## kill
@@ -1437,7 +1479,7 @@ Usage: kind-compose plugin <subcommand> [args]
 Run a required provider's own command line at its locked version.
 
 ```text
-Usage: kind-compose plugin exec <provider> [--] [args...]
+Usage: kind-compose plugin exec [-c <path>] <provider> [--] [args...]
 
   Runs the provider kind-compose.yml requires (kind-compose/provider/<provider>)
   at the version kind-compose.lock pins, with args, as its own command line:
@@ -1447,6 +1489,13 @@ Usage: kind-compose plugin exec <provider> [--] [args...]
   The binary is fetched and verified first when this machine lacks it, and a
   dev override (kind-compose dev link) runs in its place. The exit code is the
   plugin's own.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml whose requires: and lock to use, given before the
+    provider's name. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward.
 ```
 
 ## port
@@ -1530,6 +1579,13 @@ Show required, locked, cached and overridden plugins.
 
 ```text
 Usage: kind-compose providers list
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## providers mirror
@@ -1542,6 +1598,13 @@ Usage: kind-compose providers mirror <dir>
   Writes every pinned version, for every platform the lock covers, with
   its signatures and the plugin index, to an OCI layout at <dir>. Point a
   mirror at oci-layout://<dir> to resolve from it with no network.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## providers path
@@ -1552,6 +1615,13 @@ Print the binary a plugin runs from.
 Usage: kind-compose providers path <address>
 
   Installs the pinned version first if the cache lacks it.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## providers search
@@ -1560,6 +1630,13 @@ Search the plugin index.
 
 ```text
 Usage: kind-compose providers search [-namespace=<ns>] <text>
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## pull
@@ -1948,6 +2025,13 @@ Usage: kind-compose update [<address>...]
   Moves each pin (or only the named ones) to the newest version its
   constraint allows, verifies it, and writes the lock. A version whose tag
   now names different content is refused, not followed.
+
+General Options:
+
+  -c, -config=<path>
+    The kind-compose.yml to use. Defaults to the first kind-compose.yml or
+    kind-compose.yaml found from the current directory upward. The lock is
+    kind-compose.lock beside it.
 ```
 
 ## version

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -307,5 +308,79 @@ func TestRegistryHostFragmentIdentity(t *testing.T) {
 	if len(h.Trust) != 1 || !strings.Contains(h.Trust[0].FragmentIdentity, "publish-fragment") ||
 		!strings.Contains(h.Trust[0].Identity, "publish-plugin") {
 		t.Fatalf("trust = %+v", h.Trust)
+	}
+}
+
+// The registry's commands and plugin exec read the kind-compose.yml -c
+// names, and put the lock beside it, from a directory with no
+// kind-compose.yml of its own (#99). Before, they searched from the working
+// directory whatever -c said.
+func TestRegistryCommandsHonorConfig(t *testing.T) {
+	for _, args := range [][]string{
+		{"init", "-c", "%s"},
+		{"init", "-config=%s"},
+		{"init", "--config", "%s"},
+		{"-c", "%s", "init"}, // before the command, as docker compose takes it
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			p := newRegistryProject(t)
+			t.Chdir(t.TempDir())
+			cfg := filepath.Join(p.dir, "kind-compose.yml")
+			for i, a := range args {
+				args[i] = strings.Replace(a, "%s", cfg, 1)
+			}
+			out, _ := registryCLI(t, 0, args...)
+			if !strings.Contains(out, "Wrote "+filepath.Join(p.dir, lockFile)) {
+				t.Fatalf("init did not write the lock beside %s:\n%s", cfg, out)
+			}
+			if _, err := os.Stat(lockFile); err == nil {
+				t.Fatal("init wrote a lock in the working directory")
+			}
+			// Another registry command reads the same file.
+			out, _ = registryCLI(t, 0, "providers", "path", "-c", cfg, "kind-compose/provider/fake")
+			if !strings.HasSuffix(strings.TrimSpace(out), "fake-provider") {
+				t.Fatalf("providers path = %q", out)
+			}
+		})
+	}
+}
+
+func TestPluginExecHonorsConfig(t *testing.T) {
+	p := newRegistryProject(t)
+	t.Chdir(t.TempDir())
+	cfg := filepath.Join(p.dir, "kind-compose.yml")
+	// A -c after the provider's name is the provider's own.
+	out, _ := registryCLI(t, 3, "plugin", "exec", "-c", cfg, "fake", "--", "-c", "x")
+	if strings.TrimSpace(out) != "fake-provider -c x" {
+		t.Fatalf("plugin exec ran %q, want the provider with its own -c", out)
+	}
+	if _, err := os.Stat(filepath.Join(p.dir, lockFile)); err != nil {
+		t.Fatalf("no lock beside %s: %v", cfg, err)
+	}
+}
+
+func TestTakeConfig(t *testing.T) {
+	for _, c := range []struct {
+		path       string
+		args       []string
+		rest       []string
+		positional bool
+	}{
+		{args: []string{"-c", "a.yml", "-locked"}, path: "a.yml", rest: []string{"-locked"}},
+		{args: []string{"-ca.yml"}, path: "", rest: []string{"-ca.yml"}},
+		{args: []string{"-c=a.yml", "x"}, path: "a.yml", rest: []string{"x"}},
+		{args: []string{"--config=a.yml"}, path: "a.yml", rest: []string{}},
+		{args: []string{"x", "-config", "a.yml"}, path: "a.yml", rest: []string{"x"}},
+		{args: []string{"-check"}, path: "", rest: []string{"-check"}},
+		{args: []string{"--", "-c", "a.yml"}, path: "", rest: []string{"--", "-c", "a.yml"}},
+		{args: []string{"fake", "-c", "a.yml"}, positional: true, path: "", rest: []string{"fake", "-c", "a.yml"}},
+	} {
+		path, rest, err := takeConfig(c.args, c.positional)
+		if err != nil || path != c.path || !slices.Equal(rest, c.rest) {
+			t.Errorf("takeConfig(%q) = %q, %q, %v; want %q, %q", c.args, path, rest, err, c.path, c.rest)
+		}
+	}
+	if _, _, err := takeConfig([]string{"-c"}, false); err == nil {
+		t.Error("takeConfig(-c) with no path: no error")
 	}
 }

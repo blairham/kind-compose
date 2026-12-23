@@ -87,19 +87,31 @@ func (m Meta) registryHost(path string) (*host.Host, error) {
 }
 
 // registryCommands are the plugin registry's shared commands (init, update,
-// providers list/search/path/mirror, cache prune, dev ...), each reading
-// kind-compose.yml from the working directory upward.
+// providers list/search/path/mirror, cache prune, dev ...), each reading the
+// kind-compose.yml -c names, or the one found from the working directory
+// upward (#99).
 func registryCommands(meta Meta) map[string]cli.CommandFactory {
-	return hostcmd.Commands(hostcmd.Options{
+	var path string // -c, set by configCommand before the command runs
+	cmds := hostcmd.Commands(hostcmd.Options{
 		UI:    meta.UI,
 		Out:   meta.Out,
 		Name:  Name,
 		Group: providersGroup,
-		Host:  func() (*host.Host, error) { return meta.registryHost("") },
+		Host:  func() (*host.Host, error) { return meta.registryHost(path) },
 		// init and update pin the fragments kind-compose.yml uses, after its
 		// plugins, so a fragment's requires.plugins are checked against them.
-		Fragments: func() ([]host.FragmentUse, error) { return fragmentUses("") },
+		Fragments: func() ([]host.FragmentUse, error) { return fragmentUses(path) },
 	})
+	for name, factory := range cmds {
+		cmds[name] = func() (cli.Command, error) {
+			c, err := factory()
+			if err != nil {
+				return nil, err
+			}
+			return configCommand{Command: c, path: &path, ui: meta.UI}, nil
+		}
+	}
+	return cmds
 }
 
 // fragmentUses are the fragment instances kind-compose.yml (path, or the one
