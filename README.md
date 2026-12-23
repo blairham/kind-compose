@@ -90,13 +90,24 @@ judge exactly what `up` would apply. Problems are collected and reported togethe
 
 ### Plugins
 
-kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry):
-target providers, of which kind-aws will be the first. A project names the ones it needs:
+kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),
+of two kinds:
+
+- **Target providers** give a target its cluster and the services beside the project.
+  [kind-aws](https://github.com/blairham/kind-aws) (`kind-compose/provider/kind-aws`) is one: a kind
+  cluster with AWS stand-ins (RDS, ElastiCache, MSK, S3, ...). The contract is
+  [docs/design-target-providers.md](docs/design-target-providers.md).
+- **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
+  [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is one,
+  and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The contract is
+  [docs/design-fragments.md](docs/design-fragments.md).
+
+A project names the ones it needs:
 
 ```yaml
 requires:
   providers:
-    kind-compose/provider/kind-aws: "~> 0.9"
+    kind-compose/provider/kind-aws: "~> 0.18"
 targets:
   local:
     provider: kind-aws
@@ -113,11 +124,30 @@ leaves the provider's cluster and services alone; `down -v` uninstalls the servi
 cluster if the provider made it for this project, using the exact provider build that set it up. See
 [docs/design-target-providers.md](docs/design-target-providers.md).
 
+Fragments are named under `fragments:`, each from a source plugin the project requires:
+
+```yaml
+requires:
+  sources:
+    kind-compose/source/fragments: "~> 0.6"
+fragments:
+  kafka:
+    from: kind-compose/fragment/kafka
+    version: "~> 0.3"
+    with: {partitions: 3}
+```
+
+Every command that loads the project renders them ahead of its own compose files; a fragment's outputs
+reach those files as `${FRAGMENT_<INSTANCE>_<OUTPUT>}`. `--preset`, `--set` and `--feature` change the
+inputs for one run, and `kind-compose fragments list|show|why|diff` shows what was rendered and why. A
+fragment instance can also name a service the target provides instead (`target:`, `service:`), such as
+kind-aws's MSK. See [docs/design-fragments.md](docs/design-fragments.md).
+
 `kind-compose init` resolves each to the newest version the range allows, verifies its signature,
 downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock. Then every
 run uses exactly the pinned build, and in CI (`CI` set) a provider the lock lacks is an error, not a
 download. Downloads live in `~/.local/share/kind-compose/plugins/registry/` (`$XDG_DATA_HOME` moves
-it), each at a path that names it, such as `blairham/provider/kind-aws/0.9.0/kind-aws-provider`.
+it), each at a path that names it, such as `blairham/provider/kind-aws/0.18.0/kind-aws-provider`.
 
 - `kind-compose update` moves pins to the newest versions their ranges allow.
 - `kind-compose providers list|search|path|mirror` shows, finds, locates and mirrors them.
