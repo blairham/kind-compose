@@ -226,12 +226,13 @@ func (p *Provider) innerFor(c *targetv1.Cluster) (Target, error) {
 		k, err := NewKind(p.project, &config.KindTarget{
 			Name: h.Kind.GetName(), Shared: true, Create: config.CreateNever,
 		})
-		if err != nil || p.cfg.Isolation != config.IsolationVCluster {
-			if k != nil {
-				k.keys = remoteKeysOf(p.project, p.cfg)
-				k.keys.push = h.Kind.GetRegistryPush()
-			}
-			return k, err
+		if err != nil {
+			return nil, err
+		}
+		k.keys = remoteKeysOf(p.project, p.cfg)
+		k.keys.push = h.Kind.GetRegistryPush()
+		if p.cfg.Isolation != config.IsolationVCluster {
+			return k, nil
 		}
 		return NewVCluster(k)
 	case *targetv1.Cluster_Remote:
@@ -297,11 +298,6 @@ func (p *Provider) Up(ctx context.Context, out io.Writer, req Requirements) (*Cl
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := cluster.GetHandle().(*targetv1.Cluster_Kind); ok {
-		if rerr := p.refuseOnKind(); rerr != nil {
-			return nil, rerr
-		}
-	}
 	in, err := p.innerFor(cluster)
 	if err != nil {
 		return nil, err
@@ -355,13 +351,6 @@ func (p *Provider) ensure(
 	}
 	if p.cfg.Isolation == config.IsolationVCluster && !conf.GetVclusterInstall() {
 		return nil, fmt.Errorf("target %s: provider %s cannot install into a vcluster", p.name, p.cfg.Provider)
-	}
-	// Refused before Ensure when the provider's file makes a kind cluster, so
-	// nothing is created for a project that cannot run as it says.
-	if h := conf.GetHandles(); len(h) == 1 && h[0] == "kind" {
-		if rerr := p.refuseOnKind(); rerr != nil {
-			return nil, rerr
-		}
 	}
 	stream, err := prov.Ensure(ctx, &targetv1.EnsureRequest{Common: p.common(req.DryRun), Create: createOf(req.Create)})
 	if err != nil {
@@ -806,35 +795,4 @@ func recordedIn(project string, out []string) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// refuseOnKind refuses the target's own keys a kind handle cannot honor.
-// Without isolation it honors them all (#109: remoteKeys). Under
-// isolation: vcluster it honors none yet: the claims, the LoadBalancer
-// Service and its address would be the vcluster's, synced to the host under
-// other names, and that has not been built or measured. Ignoring them would
-// hide that the project did not run as it said (#100).
-func (p *Provider) refuseOnKind() error {
-	if p.cfg.Isolation != config.IsolationVCluster {
-		return nil
-	}
-	var keys []string
-	if p.cfg.StorageClass != "" {
-		keys = append(keys, "storageClass")
-	}
-	if p.cfg.VolumeSize != "" {
-		keys = append(keys, "volumeSize")
-	}
-	if p.cfg.LoadBalanced() {
-		keys = append(keys, "publish")
-	}
-	if p.cfg.Registry != "" {
-		keys = append(keys, "registry")
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	return fmt.Errorf("target %s: provider %s gives a kind cluster, and under isolation: vcluster kind-compose "+
-		"cannot honor %s there yet: remove %s from the target, or the isolation",
-		p.name, p.cfg.Provider, strings.Join(keys, ", "), strings.Join(keys, ", "))
 }

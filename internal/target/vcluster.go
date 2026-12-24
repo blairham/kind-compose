@@ -84,7 +84,7 @@ func (v *VCluster) Up(ctx context.Context, w io.Writer, req Requirements) (*Clus
 	if nsErr := v.ensureNamespace(ctx, host); nsErr != nil {
 		return nil, nsErr
 	}
-	values, err := vclusterValues(ctx, host)
+	values, err := vclusterValues(ctx, host, v.keys.lb != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +122,25 @@ func (v *VCluster) Connect(ctx context.Context) (*Cluster, error) {
 		return nil, ErrNotRunning
 	}
 	return v.connectVCluster(ctx, host, false)
+}
+
+// Bindings implements Target. Under a provider's publish: loadBalancer the
+// address is read from the vcluster's own Service: on the host it is synced
+// under another name (vcluster.HostName), and the vcluster copies the
+// controller's status back to it (#120). The port proxy is the kind
+// target's, as without the key.
+func (v *VCluster) Bindings(ctx context.Context) ([]Binding, error) {
+	if v.keys.lb == nil {
+		return v.Kind.Bindings(ctx)
+	}
+	c, err := v.Connect(ctx)
+	if errors.Is(err, ErrNotRunning) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return lbBindings(ctx, c.Config, c.Namespace, v.keys.lb.Name)
 }
 
 // ensureNamespace creates the host namespace labeled as kind-compose's, so

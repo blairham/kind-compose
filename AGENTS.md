@@ -256,8 +256,12 @@ context.
   `registry_push` (#121) maps its host to a push address: then docker pushes there (`remoteKeys.pushRef`,
   passed to `pushBuilt`) and the pods keep the original name. kind-aws maps each `ecr.registries` name
   to its stand-in at `127.0.0.1:<ecr.port>`, which its nodes mirror, so `registry:` keeps the EKS value
-  and nothing is pushed to AWS. An unmapped host is pushed to as named. Under `isolation: vcluster` they are still refused
-  (`refuseOnKind`): the claims and Service would be the vcluster's, synced to the host under other names.
+  and nothing is pushed to AWS. An unmapped host is pushed to as named. Under `isolation: vcluster` they
+  are honored too (#120): the claims and the Service are the vcluster's, synced to the host under other
+  names, where the provisioner and the controller serve them and the vcluster copies the status back, so
+  `VCluster.Bindings` reads the address from the vcluster's own Service, and the vcluster's quota allows
+  one LoadBalancer Service (`allowLoadBalancer`; none without `publish`, so an existing vcluster is not
+  upgraded for nothing). The pods are synced unchanged, so they pull from the node's mirror as without it.
 - **Services sharing a volume share a node** on a target whose volumes are claims. Block-storage claims
   are ReadWriteOnce, so a second pod on another node never starts (Multi-Attach). A long-running service
   (`restart: always|unless-stopped`) that mounts a volume an earlier one (in dependency order) mounts gets

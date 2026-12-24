@@ -129,3 +129,21 @@ func TestVClusterNamespaceIsTheProjects(t *testing.T) {
 		t.Errorf("Common.Namespace = %q, want shop", got)
 	}
 }
+
+// A provider's publish: loadBalancer raises the vcluster's quota to one
+// LoadBalancer Service, which syncs to the host namespace it covers; without
+// it the quota stays at none, so an existing vcluster is not upgraded.
+func TestVClusterQuotaAllowsTheLoadBalancer(t *testing.T) {
+	quota := func(v map[string]any) any { return valuesQuota(v)["services.loadbalancers"] }
+	v := vclusterValuesFor([]string{"172.18.0.0/16"}, false)
+	if got := quota(v); got != 0 {
+		t.Errorf("services.loadbalancers = %v without the key, want 0", got)
+	}
+	allowLoadBalancer(v)
+	if got := quota(v); got != 1 {
+		t.Errorf("services.loadbalancers = %v with the key, want 1", got)
+	}
+	if got := vclusterQuota["services.loadbalancers"]; got != 0 {
+		t.Errorf("allowLoadBalancer changed the shared default to %v", got)
+	}
+}
