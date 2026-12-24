@@ -227,6 +227,9 @@ func (p *Provider) innerFor(c *targetv1.Cluster) (Target, error) {
 			Name: h.Kind.GetName(), Shared: true, Create: config.CreateNever,
 		})
 		if err != nil || p.cfg.Isolation != config.IsolationVCluster {
+			if k != nil {
+				k.keys = remoteKeysOf(p.project, p.cfg)
+			}
 			return k, err
 		}
 		return NewVCluster(k)
@@ -804,13 +807,16 @@ func recordedIn(project string, out []string) ([]string, error) {
 	return out, nil
 }
 
-// refuseOnKind refuses the target's own keys a kind cluster has no use for,
-// when the provider's handle is one (#100): claims, a load balancer and a
-// registry are a remote cluster's, while a kind cluster's volumes are node
-// directories, its ports go through the port proxy and its images are loaded
-// into its nodes. Ignoring them hid that the project did not run as it said,
-// as a plain kind: target already refuses publish:.
+// refuseOnKind refuses the target's own keys a kind handle cannot honor.
+// Without isolation it honors them all (#109: remoteKeys). Under
+// isolation: vcluster it honors none yet: the claims, the LoadBalancer
+// Service and its address would be the vcluster's, synced to the host under
+// other names, and that has not been built or measured. Ignoring them would
+// hide that the project did not run as it said (#100).
 func (p *Provider) refuseOnKind() error {
+	if p.cfg.Isolation != config.IsolationVCluster {
+		return nil
+	}
 	var keys []string
 	if p.cfg.StorageClass != "" {
 		keys = append(keys, "storageClass")
@@ -818,7 +824,7 @@ func (p *Provider) refuseOnKind() error {
 	if p.cfg.VolumeSize != "" {
 		keys = append(keys, "volumeSize")
 	}
-	if p.cfg.Publish != nil {
+	if p.cfg.LoadBalanced() {
 		keys = append(keys, "publish")
 	}
 	if p.cfg.Registry != "" {
@@ -827,7 +833,7 @@ func (p *Provider) refuseOnKind() error {
 	if len(keys) == 0 {
 		return nil
 	}
-	return fmt.Errorf("target %s: provider %s gives a kind cluster, which has no use for %s: its volumes are "+
-		"node directories, its ports go through the port proxy and its images are loaded into its nodes; "+
-		"remove %s from the target", p.name, p.cfg.Provider, strings.Join(keys, ", "), strings.Join(keys, ", "))
+	return fmt.Errorf("target %s: provider %s gives a kind cluster, and under isolation: vcluster kind-compose "+
+		"cannot honor %s there yet: remove %s from the target, or the isolation",
+		p.name, p.cfg.Provider, strings.Join(keys, ", "), strings.Join(keys, ", "))
 }

@@ -53,14 +53,29 @@ one of those, and the provider adds only what they lack: creating the cluster, a
 
 | Handle | kind-compose drives it as | Images | Published ports | Binds |
 |---|---|---|---|---|
-| `kind` | a shared kind cluster named by the handle, never created, stopped or deleted by kind-compose | loaded onto the nodes | the project's port proxy | only under the handle's `mounts` |
+| `kind` | a shared kind cluster named by the handle, never created, stopped or deleted by kind-compose | loaded onto the nodes, or pushed to the target's `registry:` | the project's port proxy, or `publish: loadBalancer` | only under the handle's `mounts` |
 | `remote` | a `context:` target with the handle's kubeconfig and context | pushed to the target's `registry:` | the forwarder, or `publish: loadBalancer` | refused |
 
 The target entry keeps kind-compose's own keys for its half (`registry`, `volumeSize`,
-`storageClass`, `publish`, `isolation`). `registry`, `volumeSize`, `storageClass` and `publish` are a `remote`
-handle's: a `kind` handle loads images, keeps volumes on the node and publishes through the port proxy, so
-on a provider whose handle is `kind` they are refused, named, before `Ensure` creates anything (#100), as
-`publish:` is on a plain `kind:` target. `isolation: vcluster` works with a `kind` handle only, because
+`storageClass`, `publish`, `isolation`). A `remote` handle uses them as a `context:` target does. A `kind`
+handle honors them too (#109), so a provider's kind cluster runs the project as the cluster it imitates
+would (kind-aws: gp3 storage classes, an NLB-style load balancer controller, an ECR stand-in):
+
+- `storageClass` or `volumeSize` makes named volumes claims of that class and size (default `1Gi`)
+  instead of node directories, filled by the pods themselves (`fillClaims`), as on a `context:` target;
+  `down` keeps the namespace that holds them and `down -v` deletes them.
+- `publish: {type: loadBalancer}` renders the one LoadBalancer Service instead of the port proxy (an
+  earlier up's proxy is removed), and `ps` shows the address the cluster's controller gives it.
+- `registry` pushes built images there under the content tag (`<registry>/<name>:kc-<image id>`) instead
+  of loading them, and the pods pull that reference. Docker pushes from this machine and the nodes pull
+  from inside the cluster, so the name must reach the same registry from both: for kind-aws, its ECR
+  stand-in's own address (`localhost:<ecr.port>`), which its nodes mirror. An ECR name would push to
+  real ECR. Images that are not built are still loaded.
+
+Under `isolation: vcluster` a `kind` handle does not honor them yet (the claims and the Service would
+be the vcluster's, synced to the host under other names), so they are refused there, named, before
+`Ensure` creates anything (#100); `publish: {type: forward}` is the port proxy and is accepted.
+`isolation: vcluster` works with a `kind` handle only, because
 kind-compose does not yet support it on a `context:` target. `kind:` or `context:` beside `provider:` is an error: the
 provider decides the cluster.
 

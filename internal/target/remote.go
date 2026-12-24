@@ -19,6 +19,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/config"
@@ -216,15 +217,18 @@ func (r *Remote) RenderOptions(o *render.Options) {
 // <registry>/<name>:<content tag>. The tag is the image's own ID, so every
 // rebuild is a new reference and nodes never run a stale image cached under
 // a reused tag. A name that already names a registry host is kept as is.
-func (r *Remote) builtRef(image string) string {
+func (r *Remote) builtRef(image string) string { return builtRef(r.registry, image) }
+
+// builtRef is Remote.builtRef for any target that pushes to registry.
+func builtRef(registry, image string) string {
 	repo := image
 	if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
 		repo = repo[:i]
 	}
 	switch {
 	case hasRegistryHost(repo):
-	case r.registry != "":
-		repo = r.registry + "/" + repo
+	case registry != "":
+		repo = registry + "/" + repo
 	default:
 		return image // nowhere to push it: LoadImages says so
 	}
@@ -245,18 +249,27 @@ func hasRegistryHost(repo string) bool {
 // LoadImages implements Target: built images are tagged and pushed; every
 // other image the cluster pulls from where its name says.
 func (r *Remote) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
-	pushed := r.readPushed()
 	for _, im := range req.Images {
-		if !im.Built {
-			continue
-		}
-		if im.Ref == im.Source || !strings.Contains(im.Ref, "/") {
+		if im.Built && (im.Ref == im.Source || !strings.Contains(im.Ref, "/")) {
 			return fmt.Errorf(
 				"%s builds %s, but target context %s names no registry to push it to: set registry: in kind-compose.yml",
 				r.project,
 				im.Source,
 				r.kubeContext,
 			)
+		}
+	}
+	return pushBuilt(ctx, w, r.dir, req)
+}
+
+// pushBuilt tags and pushes the request's built images to their Refs,
+// skipping those dir's record says were pushed already: a Ref is a content
+// tag, so what it names never changes once pushed.
+func pushBuilt(ctx context.Context, w io.Writer, dir string, req LoadRequest) error {
+	pushed := readPushed(dir)
+	for _, im := range req.Images {
+		if !im.Built {
+			continue
 		}
 		if pushed[im.Ref] {
 			continue
@@ -273,7 +286,7 @@ func (r *Remote) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) e
 			return fmt.Errorf("pushing %s: %w%s", im.Ref, err, pushHint(im.Ref))
 		}
 		pushed[im.Ref] = true
-		if err := r.writePushed(pushed); err != nil {
+		if err := writePushed(dir, pushed); err != nil {
 			return err
 		}
 	}
@@ -297,11 +310,11 @@ func pushHint(ref string) string {
 	)
 }
 
-func (r *Remote) pushedPath() string { return filepath.Join(r.dir, "pushed.json") }
+func pushedPath(dir string) string { return filepath.Join(dir, "pushed.json") }
 
-func (r *Remote) readPushed() map[string]bool {
+func readPushed(dir string) map[string]bool {
 	m := map[string]bool{}
-	b, err := os.ReadFile(r.pushedPath()) //nolint:gosec // our own state folder
+	b, err := os.ReadFile(pushedPath(dir)) //nolint:gosec // our own state folder
 	if err != nil {
 		return m
 	}
@@ -311,15 +324,15 @@ func (r *Remote) readPushed() map[string]bool {
 	return m
 }
 
-func (r *Remote) writePushed(m map[string]bool) error {
-	if err := os.MkdirAll(r.dir, 0o700); err != nil {
+func writePushed(dir string, m map[string]bool) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(r.pushedPath(), b, 0o600)
+	return os.WriteFile(pushedPath(dir), b, 0o600)
 }
 
 // Publish implements Target: the background forwarder (package forward),
@@ -407,11 +420,16 @@ func (r *Remote) lbBindings(ctx context.Context) ([]Binding, error) {
 	if err != nil {
 		return nil, err
 	}
+	return lbBindings(ctx, cfg, r.namespace, r.lb.Name)
+}
+
+// lbBindings reads the bindings of the LoadBalancer Service name in ns.
+func lbBindings(ctx context.Context, cfg *rest.Config, ns, name string) ([]Binding, error) {
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
-	svc, err := cs.CoreV1().Services(r.namespace).Get(ctx, r.lb.Name, metav1.GetOptions{})
+	svc, err := cs.CoreV1().Services(ns).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil, nil
 	}

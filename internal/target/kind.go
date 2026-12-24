@@ -71,6 +71,8 @@ type Kind struct {
 	createPolicy string
 	providerOnce sync.Once
 	shared       bool
+	// keys are a provider target's remote keys, on its kind handle.
+	keys remoteKeys
 }
 
 type kindState struct {
@@ -127,8 +129,9 @@ func (k *Kind) Namespace() string { return compose.DNSName(k.project) }
 // platform is the node's.
 func (k *Kind) Platform(context.Context) (string, error) { return "", nil }
 
-// NamespaceHoldsVolumes implements Target: volumes live on the node.
-func (k *Kind) NamespaceHoldsVolumes() bool { return false }
+// NamespaceHoldsVolumes implements Target: volumes live on the node, unless
+// a provider's storageClass or volumeSize makes them claims.
+func (k *Kind) NamespaceHoldsVolumes() bool { return k.keys.claims }
 
 func (k *Kind) node() string { return k.name + "-control-plane" }
 
@@ -549,6 +552,7 @@ func (k *Kind) RenderOptions(o *render.Options) {
 			return render.PathFile
 		}
 	}
+	k.keys.renderOptions(o)
 }
 
 // LoadImages implements Target. Images docker has locally are copied into the
@@ -559,10 +563,22 @@ func (k *Kind) RenderOptions(o *render.Options) {
 // the node: under docker's containerd image store, docker reports the
 // manifest-list digest while the node reports the config digest, so the two
 // never match and every up would reload every image.
+//
+// With a provider's registry, built images are pushed there instead, and
+// the nodes pull them; with its claims, the pods fill their own volumes
+// (render's fillClaims), as on a remote target.
 func (k *Kind) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) error {
 	images := make([]string, 0, len(req.Images))
+	push := LoadRequest{DryRun: req.DryRun}
 	for _, im := range req.Images {
+		if k.keys.pushes(im) {
+			push.Images = append(push.Images, im)
+			continue
+		}
 		images = append(images, im.Source)
+	}
+	if err := pushBuilt(ctx, w, k.dir, push); err != nil {
+		return err
 	}
 	p, err := k.clusters()
 	if err != nil {
@@ -585,8 +601,8 @@ func (k *Kind) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) err
 			}
 		}
 	}
-	if len(nodeList) == 0 {
-		return nil // no cluster yet (a dry run): nothing to fill
+	if len(nodeList) == 0 || k.keys.claims {
+		return nil // no cluster yet (a dry run), or claims the pods fill
 	}
 	return k.fillVolumes(ctx, w, req.Fills, req.DryRun)
 }
@@ -673,8 +689,12 @@ type proxyPort struct {
 
 // Publish implements Target: one proxy container, on the kind network,
 // publishing every port docker-style and forwarding it to the node's
-// NodePort. Its labels record the mapping for Bindings.
+// NodePort. Its labels record the mapping for Bindings. A provider's
+// publish: loadBalancer needs no proxy.
 func (k *Kind) Publish(ctx context.Context, ports []Port) error {
+	if k.keys.lb != nil {
+		return k.publishLoadBalanced(ctx)
+	}
 	publish, forwards, record := proxyPlan(ports, k.node())
 	recordJSON, err := json.Marshal(record)
 	if err != nil {
@@ -777,6 +797,9 @@ func shortHash(s string) string {
 
 // Bindings implements Target.
 func (k *Kind) Bindings(ctx context.Context) ([]Binding, error) {
+	if k.keys.lb != nil {
+		return k.lbBindings(ctx)
+	}
 	c, err := docker.Inspect(ctx, k.proxy())
 	if errors.Is(err, docker.ErrNotFound) {
 		return nil, nil
@@ -894,7 +917,7 @@ func (k *Kind) planDown(ctx context.Context, w io.Writer, req DownRequest) error
 	}
 	running := node.State == docker.StateRunning
 	if k.shared {
-		if req.Volumes && running {
+		if req.Volumes && running && !k.keys.claims {
 			for _, v := range req.VolumeNames {
 				output.Progress(w, " ✔ Volume %s  Removed", v)
 			}
@@ -946,6 +969,11 @@ func (k *Kind) downOwned(ctx context.Context, w io.Writer, node *docker.Containe
 func (k *Kind) downShared(ctx context.Context, w io.Writer, node *docker.Container, req DownRequest) error {
 	if !req.Volumes {
 		return nil
+	}
+	if k.keys.claims {
+		// The volumes are claims, which the engine deleted with the
+		// project's objects.
+		return os.RemoveAll(k.dir)
 	}
 	if node != nil && node.State == docker.StateRunning {
 		for _, v := range req.VolumeNames {

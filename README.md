@@ -117,9 +117,12 @@ targets:
 
 A `provider:` target's cluster and the services beside the project come from the provider; kind-compose
 runs the project on that cluster as it would on a shared kind cluster or a `context:` target. When the
-provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storageClass` and `publish` are
-refused, as on a `kind:` target: that cluster loads images, keeps volumes on its node and publishes through
-the port proxy. `down`
+provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storageClass` and
+`publish: {type: loadBalancer}` work as on a `context:` target: volumes become claims of that class, ports
+are published through one LoadBalancer Service the cluster's controller serves, and built images are pushed
+to `registry` (for kind-aws, its ECR stand-in at `localhost:<ecr.port>`) instead of loaded. Without them it
+loads images, keeps volumes on its node and publishes through the port proxy. Under `isolation: vcluster`
+they are refused for now. `down`
 leaves the provider's cluster and services alone; `down -v` uninstalls the services and deletes the
 cluster if the provider made it for this project, using the exact provider build that set it up. See
 [docs/design-target-providers.md](docs/design-target-providers.md).

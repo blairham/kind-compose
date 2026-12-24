@@ -217,6 +217,14 @@ context.
   host port range onto one container port, a container port published twice, and two services on one
   port are refused. The Service records which service owns each port (`kind-compose/ports`), and `ps`
   shows the load balancer's address. `down` deletes it with the project's other objects.
+- **A provider's kind handle honors the remote keys** (#109): `storageClass`/`volumeSize` (claims,
+  filled by `fillClaims`, the namespace kept by `down`), `publish: {type: loadBalancer}` (the one
+  LoadBalancer Service; no port proxy) and `registry` (built images pushed under the content tag, not
+  loaded), so a cluster shaped like EKS (kind-aws) runs the project as EKS would. They ride on `Kind` as
+  `remoteKeys` (`target/kindkeys.go`), set only by `Provider.innerFor`; a plain `kind:` target never has
+  them. Pods pull what docker pushed, so `registry` must name one both reach: kind-aws's ECR stand-in at
+  `localhost:<port>`, which its nodes mirror. Under `isolation: vcluster` they are still refused
+  (`refuseOnKind`): the claims and Service would be the vcluster's, synced to the host under other names.
 - **Services sharing a volume share a node** on a target whose volumes are claims. Block-storage claims
   are ReadWriteOnce, so a second pod on another node never starts (Multi-Attach). A long-running service
   (`restart: always|unless-stopped`) that mounts a volume an earlier one (in dependency order) mounts gets
