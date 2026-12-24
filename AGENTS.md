@@ -78,6 +78,10 @@ context.
   location in `provider-<target>/provider.json`; every later command reads that record (only `up`
   calls `Ensure`), and `down -v` runs `Uninstall`, the inner target's `down -v`, then `Delete` for an
   `OWNED` cluster, all through the recorded binary, refusing if its digest no longer matches.
+  The record (and the provider's `plugin/` state) is removed last, only once all three have
+  succeeded, so any of them failing leaves `down -v` retryable (#129): a kind handle's inner
+  `down -v` spares `provider-<target>/` (`Kind.keep`, set by `innerFor`) when it removes the
+  project's state directory, and `Provider.Down` removes that directory if it is left empty.
   `cache prune` keeps every recorded binary (`target.RecordedProviders`, the registry host's `InUse`),
   so an `update` followed by a prune never leaves a project unable to tear down.
   Its outputs (`Outputter`, from a dry-run `Configure` asked once) reach the compose interpolation

@@ -231,6 +231,7 @@ func (p *Provider) innerFor(c *targetv1.Cluster) (Target, error) {
 		}
 		k.keys = remoteKeysOf(p.project, p.cfg)
 		k.keys.push = h.Kind.GetRegistryPush()
+		k.keep = filepath.Base(p.dir) // the record outlives the inner down -v (#129)
 		if p.cfg.Isolation != config.IsolationVCluster {
 			return k, nil
 		}
@@ -588,7 +589,8 @@ func (p *Provider) Bindings(ctx context.Context) ([]Binding, error) {
 // and services stay. With Volumes, the provider's services go first
 // (Uninstall), then the project's volumes (the handle's target), then the
 // cluster if the provider owns it (Delete), all through the binary that set
-// the target up.
+// the target up. The record goes last, so any of them failing leaves what
+// down -v needs to be run again (#129).
 func (p *Provider) Down(ctx context.Context, out io.Writer, req DownRequest) error {
 	w := &lockedWriter{w: out} // the provider's stderr is copied in from another goroutine
 	s, err := p.readState()
@@ -637,7 +639,17 @@ func (p *Provider) Down(ctx context.Context, out io.Writer, req DownRequest) err
 		return nil
 	}
 	p.state, p.inner = nil, nil
-	return os.RemoveAll(p.dir)
+	if err := os.RemoveAll(p.dir); err != nil {
+		return err
+	}
+	// A kind handle's down -v left the project's directory for this one;
+	// remove it too if nothing else is left in it.
+	if err := os.Remove(filepath.Dir(p.dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if entries, rerr := os.ReadDir(filepath.Dir(p.dir)); rerr != nil || len(entries) == 0 {
+			return err
+		}
+	}
+	return nil
 }
 
 // lockedWriter serializes writes: kind-compose's progress lines and the
