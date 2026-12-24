@@ -528,7 +528,13 @@ func (e *Engine) projectPods(
 		}
 		pods = append(pods, p)
 	}
-	sort.Slice(pods, func(i, j int) bool { return pods[i].Name < pods[j].Name })
+	numberGlobal(pods)
+	sort.SliceStable(pods, func(i, j int) bool {
+		if a, b := containerName(&pods[i]), containerName(&pods[j]); a != b {
+			return a < b
+		}
+		return pods[i].Name < pods[j].Name
+	})
 	return pods, nil
 }
 

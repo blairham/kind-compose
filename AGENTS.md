@@ -107,6 +107,21 @@ context.
   volume. `stop`, `rm -s` and `down` first delete the StatefulSet with orphan propagation, so the pods
   stop with their grace period and are not recreated behind them. Pod deletion waits on the pod's UID,
   not its name, since the controller recreates a deleted name at once. kind clusters keep bare pods.
+  **`deploy.mode: global` on a remote target is a DaemonSet** (`OnDelete`, #114), the one exception to
+  kind-compose naming its pods: a DaemonSet's controller names them and the node set decides how many
+  there are, so no `<service>-<n>` can be fixed at render time. Instead the engine finds them by label
+  (`kind-compose/global=true`, also in the DaemonSet's selector, so a bare pod the service ran before is
+  never adopted, and up removes it) and numbers them when it lists them (`numberGlobal`, in
+  `projectPods`): sorted by node name, from 1, pods being deleted or not yet scheduled last. That number
+  is what `ps`, `logs` prefixes, `exec --index`, `logs --index` and `stop`/`rm` progress show
+  (`<service>-<n>`); it is stable while the node set is, and moves when a node joins or leaves. `up`
+  compares each pod's config hash with the template's (`render.Service.Template`; `Pods` is empty) and
+  deletes those that differ, and `up --wait`/`depends_on` wait until the DaemonSet's
+  `desiredNumberScheduled` pods of the current hash meet the condition (none schedulable is an error, and
+  `service_completed_successfully` can never hold). A DaemonSet's pods always restart, so `restart:` is
+  ignored with a warning; `container_name` is refused. The maintainer chose this over kind-compose creating
+  one named pod per node itself, which keeps the names but leaves a node added later uncovered until the
+  next `up`, the very thing a controller is there for.
 - **A headless Service per service name** (`publishNotReadyAddresses`), so names resolve to pod IPs as
   on a compose network, as soon as the container runs. Network aliases and links get their own.
 - **`enableServiceLinks: false`** on every pod: kubelet's `<SVC>_PORT=tcp://...` variables collide with
@@ -210,9 +225,10 @@ context.
   reports a refusal the real run would not hit. Commands that cannot honor it refuse the flag.
 - **Scheduling:** `deploy.placement.constraints` become a nodeSelector (`node.labels.<k> == <v>`,
   `node.hostname`, `node.platform.os/arch`); `!=`, preferences and `max_replicas_per_node` are reported
-  and ignored. `deploy.mode: global` is reported and rendered as `replicated` (with `replicas` beside it
-  reported too): a DaemonSet cannot give its pods kind-compose's `<service>-<n>` names, which up, ps, exec and
-  logs depend on (#114). What compose cannot say at all goes in a service's **`x-kind-compose:`** block
+  and ignored. `deploy.mode: global` is a DaemonSet where `render.Options.Controllers` is set (see One
+  Pod per replica); on a kind target, one node, it is reported and rendered as `replicated`, which there
+  is the same single pod. `replicas` beside it is reported either way (compose refuses the pair), and a
+  global service mounting a claim is warned that a ReadWriteOnce claim holds only one node. What compose cannot say at all goes in a service's **`x-kind-compose:`** block
   (`serviceAccount`, `tolerations`, and `secretEnv`: environment variables from a Secret's keys, as
   `secretKeyRef`, for values made by the same `up`), which docker compose ignores like any `x-` key. It is decoded
   strictly: an unknown key is an error, so a typo never silently does nothing. Add a field there only

@@ -54,7 +54,7 @@ func (e *Engine) Stop(ctx context.Context, services []string, timeout *int64) er
 		}
 		var names []string
 		for _, p := range pods {
-			e.progress(" ✔ Container %s  Stopped", p.Name)
+			e.progress(" ✔ Container %s  Stopped", containerName(&p))
 			names = append(names, p.Name)
 		}
 		if e.DryRun {
@@ -112,7 +112,7 @@ func (e *Engine) Rm(ctx context.Context, services []string, stop bool) error {
 	for _, p := range pods {
 		terminal := p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed
 		if terminal || stop {
-			e.progress(" ✔ Container %s  Removed", p.Name)
+			e.progress(" ✔ Container %s  Removed", containerName(&p))
 			names = append(names, p.Name)
 		}
 	}
@@ -487,6 +487,10 @@ func (e *Engine) Convert(ctx context.Context) error {
 	}
 	docs = append(docs, manifestDocs(out)...)
 	for _, s := range out.Services {
+		if s.DaemonSet != nil {
+			docs = append(docs, s.DaemonSet)
+			continue
+		}
 		if s.Controller != nil {
 			// the controller makes the pods: its template is what is applied
 			docs = append(docs, s.Controller)

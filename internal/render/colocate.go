@@ -55,7 +55,9 @@ func colocations(p *types.Project, order []string) map[string][]string {
 // shares a volume with (see colocations).
 func (r *renderer) colocate(s *types.ServiceConfig, spec *corev1.PodSpec) {
 	with := r.colocated[s.Name]
-	if len(with) == 0 {
+	if len(with) == 0 || r.global(s) {
+		// a global service runs on every node: pinning it to one would
+		// leave the rest of its pods unschedulable
 		return
 	}
 	terms := make([]corev1.PodAffinityTerm, 0, len(with))

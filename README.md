@@ -199,6 +199,7 @@ it), each at a path that names it, such as `blairham/provider/kind-aws/0.18.0/ki
 | --- | --- |
 | a service's container | one Pod per replica, `<service>-<n>`, restart policy from `restart:` |
 | `restart: always`/`unless-stopped` on a remote target | a StatefulSet running those same pods, so a lost node's pods come back |
+| `deploy.mode: global` on a remote target | a DaemonSet (`OnDelete`), one pod per node; kind-compose shows them as `<service>-<n>`, numbered by node name (on a kind cluster, one node: one pod, and a warning) |
 | service name on the network | a headless Service of that name (plus one per alias) |
 | `ports:` | a NodePort Service, published on the host by a small proxy container |
 | `build:` | `docker build`, then loaded into the kind node. `build.secrets` are passed as `--secret` from their top-level `secrets:` entry's `environment:` or `file:`; an undeclared secret or an unset variable is an error, not an empty mount |

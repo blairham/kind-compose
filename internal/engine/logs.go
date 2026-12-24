@@ -145,7 +145,7 @@ func (ls *logSession) poll(ctx context.Context, pods []corev1.Pod) bool {
 			ls.reported[uid] = true
 			go func() {
 				time.Sleep(300 * time.Millisecond) // let the stream drain first
-				ls.e.progress("%s exited with code %d", p.Name, exitCode(&p))
+				ls.e.progress("%s exited with code %d", containerName(&p), exitCode(&p))
 			}()
 		}
 	}
@@ -159,7 +159,7 @@ func (ls *logSession) write(pod *corev1.Pod, line string) bool {
 	if ls.o.NoPrefix {
 		ls.out.Println(line)
 	} else {
-		prefix := fmt.Sprintf("%-*s |", ls.width, pod.Name)
+		prefix := fmt.Sprintf("%-*s |", ls.width, containerName(pod))
 		if c := ls.colors[pod.Labels[render.LabelService]]; c != "" {
 			prefix = "\x1b[" + c + "m" + prefix + "\x1b[0m"
 		}

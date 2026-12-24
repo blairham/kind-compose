@@ -55,7 +55,8 @@ Exec Options:
     Run the command in this directory.
 
   -index=<n>
-    Which replica of the service. Defaults to 1.
+    Which replica of the service. Defaults to 1. A deploy.mode: global
+    service's pods are numbered by node name, from 1.
 
   -i, -interactive
     Accepted for compatibility: standard input is always attached.

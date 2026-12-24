@@ -159,7 +159,7 @@ func (e *Engine) serviceName(dns string) string {
 }
 
 func (e *Engine) container(p *corev1.Pod, bindings []target.Binding) Container {
-	c := Container{Name: p.Name, Service: e.serviceName(p.Labels[render.LabelService])}
+	c := Container{Name: containerName(p), Service: e.serviceName(p.Labels[render.LabelService])}
 	if len(p.Spec.Containers) > 0 {
 		k := p.Spec.Containers[0]
 		c.Image = k.Image

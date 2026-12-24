@@ -398,7 +398,8 @@ Logs Options:
     Only lines newer than this, e.g. 42m.
 
   -index=<n>
-    Only this replica of each service.
+    Only this replica of each service. A deploy.mode: global service's
+    pods are numbered by node name, from 1.
 ```
 
 ## exec
@@ -478,7 +479,8 @@ Exec Options:
     Run the command in this directory.
 
   -index=<n>
-    Which replica of the service. Defaults to 1.
+    Which replica of the service. Defaults to 1. A deploy.mode: global
+    service's pods are numbered by node name, from 1.
 
   -i, -interactive
     Accepted for compatibility: standard input is always attached.
@@ -812,8 +814,8 @@ Usage: kind-compose describe [options]
   context, the namespace and the target's type (kind for a kind cluster
   kind-compose manages, context for an existing cluster), and for each
   service the labels that select its pods, its container's name and ports,
-  the ports published on this machine, and the StatefulSet that runs it
-  when one does.
+  the ports published on this machine, and the StatefulSet or DaemonSet
+  that runs it when one does.
 
   Under isolation: vcluster the kubeconfig and context are the vcluster's,
   and host names the real cluster under it: its kubeconfig, its context and
