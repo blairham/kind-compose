@@ -615,59 +615,126 @@ func TestCommonCarriesTheInstallNamespace(t *testing.T) {
 	}
 }
 
-// A kind handle has no use for claims, a load balancer or a registry, so
-// a target that sets them is refused, naming each, before Ensure creates
-// anything (#100). A remote handle honors them, and a kind handle without
-// them is not refused.
-func TestProviderRefusesRemoteKeysOnAKindHandle(t *testing.T) {
-	for _, c := range []struct {
+// A kind handle honors storageClass, volumeSize, publish: loadBalancer and
+// registry (#109), so a target that sets them is not refused; under
+// isolation: vcluster it cannot yet, and refuses each, named, before Ensure
+// creates anything (#100).
+func TestProviderKindHandleRemoteKeys(t *testing.T) {
+	keys := []struct {
 		cfg config.Target
 		key string
 	}{
 		{key: "storageClass", cfg: config.Target{StorageClass: "gp3"}},
 		{key: "volumeSize", cfg: config.Target{VolumeSize: "5Gi"}},
 		{key: "publish", cfg: config.Target{Publish: &config.Publish{Type: config.PublishLoadBalancer}}},
-		{key: "registry", cfg: config.Target{Registry: "123.dkr.ecr.us-east-1.amazonaws.com"}},
-	} {
-		t.Run(c.key, func(t *testing.T) {
+		{key: "registry", cfg: config.Target{Registry: "localhost:5001"}},
+	}
+	for _, c := range keys {
+		t.Run(c.key+" is honored", func(t *testing.T) {
 			f := newProviderFixture(t, c.cfg)
 			t.Setenv("FAKE_HANDLE", "kind")
+			// Up goes on to the kind cluster, which does not exist here.
+			if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil &&
+				strings.Contains(err.Error(), "cannot honor") {
+				t.Fatalf("Up = %v", err)
+			}
+			if calls := f.calls(t); len(calls) < 2 || !strings.HasPrefix(calls[1], "Ensure") {
+				t.Fatalf("calls = %v, want Configure then Ensure", calls)
+			}
+		})
+		t.Run(c.key+" is refused under vcluster", func(t *testing.T) {
+			cfg := c.cfg
+			cfg.Isolation = config.IsolationVCluster
+			f := newProviderFixture(t, cfg)
+			t.Setenv("FAKE_HANDLE", "kind")
+			t.Setenv("FAKE_VCLUSTER", "1")
 			_, err := f.p.Up(t.Context(), discard(), Requirements{})
-			if err == nil || !strings.Contains(err.Error(), "has no use for "+c.key) {
+			if err == nil || !strings.Contains(err.Error(), "cannot honor "+c.key) {
 				t.Fatalf("Up = %v, want %s refused", err, c.key)
 			}
 			wantCalls(t, f.calls(t), "Configure")
 		})
 	}
-	t.Run("all of them, named together", func(t *testing.T) {
-		f := newProviderFixture(t, config.Target{StorageClass: "gp3", Registry: "r.example"})
+	t.Run("publish: forward is the port proxy, under vcluster too", func(t *testing.T) {
+		f := newProviderFixture(t, config.Target{
+			Isolation: config.IsolationVCluster, Publish: &config.Publish{Type: config.PublishForward},
+		})
 		t.Setenv("FAKE_HANDLE", "kind")
-		_, err := f.p.Up(t.Context(), discard(), Requirements{})
-		if err == nil || !strings.Contains(err.Error(), "has no use for storageClass, registry") {
+		t.Setenv("FAKE_VCLUSTER", "1")
+		if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil &&
+			strings.Contains(err.Error(), "cannot honor") {
 			t.Fatalf("Up = %v", err)
 		}
 	})
-	t.Run("a remote handle honors them", func(t *testing.T) {
-		f := newProviderFixture(t, config.Target{StorageClass: "gp3", VolumeSize: "5Gi"})
-		if _, err := f.p.Up(
-			t.Context(),
-			discard(),
-			Requirements{},
-		); err != nil &&
-			strings.Contains(err.Error(), "has no use") {
-			t.Fatalf("Up = %v", err)
-		}
+}
+
+// The kind handle's target carries the keys: claims of the class and size,
+// one LoadBalancer Service instead of the proxy's NodePorts, and built
+// images under the registry's content tag.
+func TestProviderKindHandleRendersRemoteKeys(t *testing.T) {
+	f := newProviderFixture(t, config.Target{
+		StorageClass: "gp3",
+		Registry:     "localhost:5001",
+		Publish:      &config.Publish{Type: config.PublishLoadBalancer, LoadBalancerClass: "service.k8s.aws/nlb"},
 	})
-	t.Run("a kind handle without them", func(t *testing.T) {
-		f := newProviderFixture(t, config.Target{})
-		t.Setenv("FAKE_HANDLE", "kind")
-		if _, err := f.p.Up(
-			t.Context(),
-			discard(),
-			Requirements{},
-		); err != nil &&
-			strings.Contains(err.Error(), "has no use") {
-			t.Fatalf("Up = %v", err)
+	in, err := f.p.innerFor(&targetv1.Cluster{Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{Name: "aws"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o render.Options
+	in.RenderOptions(&o)
+	if !o.ClaimVolumes || o.StorageClass != "gp3" || o.ClaimSize != config.DefaultVolumeSize {
+		t.Errorf("claims: ClaimVolumes %v, StorageClass %q, ClaimSize %q", o.ClaimVolumes, o.StorageClass, o.ClaimSize)
+	}
+	if !in.NamespaceHoldsVolumes() {
+		t.Error("NamespaceHoldsVolumes = false with claims")
+	}
+	if o.LoadBalancer == nil || o.LoadBalancer.Name != "shop-published" ||
+		o.LoadBalancer.Class != "service.k8s.aws/nlb" || !o.NoNodePorts {
+		t.Errorf("LoadBalancer = %+v, NoNodePorts %v", o.LoadBalancer, o.NoNodePorts)
+	}
+	if o.ImageRef == nil {
+		t.Fatal("no ImageRef with a registry")
+	}
+	if got := o.ImageRef("shop-web", true); !strings.HasPrefix(got, "localhost:5001/shop-web:") {
+		t.Errorf("built ImageRef = %s", got)
+	}
+	if got := o.ImageRef("redis:7", false); got != "redis:7" {
+		t.Errorf("pulled ImageRef = %s", got)
+	}
+	if !o.BindMounts || o.NamedVolume == nil {
+		t.Error("the kind target's own options were dropped")
+	}
+
+	plain, err := newProviderFixture(t, config.Target{}).p.innerFor(
+		&targetv1.Cluster{Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{Name: "aws"}}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var po render.Options
+	plain.RenderOptions(&po)
+	if po.ClaimVolumes || po.LoadBalancer != nil || po.ImageRef != nil || plain.NamespaceHoldsVolumes() {
+		t.Errorf("a kind handle without the keys renders %+v", po)
+	}
+}
+
+// Only a built image with a registry reference is pushed; the rest load.
+func TestRemoteKeysPushes(t *testing.T) {
+	rk := remoteKeys{registry: "localhost:5001"}
+	for _, c := range []struct {
+		im   Image
+		want bool
+	}{
+		{Image{Source: "shop-web", Ref: "localhost:5001/shop-web:kc-0123456789ab", Built: true}, true},
+		{Image{Source: "redis:7", Ref: "redis:7"}, false},
+		{Image{Source: "shop-web", Ref: "shop-web", Built: true}, false},
+	} {
+		if got := rk.pushes(c.im); got != c.want {
+			t.Errorf("pushes(%+v) = %v, want %v", c.im, got, c.want)
 		}
-	})
+	}
+	if (remoteKeys{}).pushes(Image{Source: "a", Ref: "r/a:1", Built: true}) {
+		t.Error("pushes with no registry")
+	}
 }
