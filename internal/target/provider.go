@@ -229,6 +229,7 @@ func (p *Provider) innerFor(c *targetv1.Cluster) (Target, error) {
 		if err != nil || p.cfg.Isolation != config.IsolationVCluster {
 			if k != nil {
 				k.keys = remoteKeysOf(p.project, p.cfg)
+				k.keys.push = h.Kind.GetRegistryPush()
 			}
 			return k, err
 		}

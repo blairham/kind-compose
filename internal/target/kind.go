@@ -577,7 +577,7 @@ func (k *Kind) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) err
 		}
 		images = append(images, im.Source)
 	}
-	if err := pushBuilt(ctx, w, k.dir, push); err != nil {
+	if err := pushBuilt(ctx, w, k.dir, push, k.keys.pushRef); err != nil {
 		return err
 	}
 	p, err := k.clusters()

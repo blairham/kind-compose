@@ -26,6 +26,11 @@ type remoteKeys struct {
 	// registry is where built images are pushed, instead of loaded; the
 	// nodes pull them from there.
 	registry string
+	// push is the handle's registry_push (#121): a registry host the nodes
+	// pull from, mapped to the address docker on this machine pushes it at.
+	// It lets registry: keep the name the project uses on the real cluster
+	// (an ECR host) while the push goes to the provider's stand-in.
+	push map[string]string
 	// claimSize and storageClass are set with claims: named volumes are
 	// claims instead of node directories.
 	claimSize    string
@@ -77,6 +82,23 @@ func (rk remoteKeys) renderOptions(o *render.Options) {
 // pushes reports whether im is pushed to the registry rather than loaded.
 func (rk remoteKeys) pushes(im Image) bool {
 	return rk.registry != "" && im.Built && im.Ref != im.Source && strings.Contains(im.Ref, "/")
+}
+
+// pushRef is where docker pushes ref from this machine: ref with its
+// registry host replaced by the handle's push address for that host, or ref
+// itself when the handle maps no such host. The repository and tag are
+// kept, so the nodes find what was pushed under ref.
+func (rk remoteKeys) pushRef(ref string) string {
+	host, rest, found := strings.Cut(ref, "/")
+	if !found {
+		return ref
+	}
+	for name, addr := range rk.push {
+		if addr != "" && strings.EqualFold(name, host) {
+			return addr + "/" + rest
+		}
+	}
+	return ref
 }
 
 // publishLoadBalanced is Publish under publish: loadBalancer: the Service

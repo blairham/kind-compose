@@ -122,6 +122,14 @@ message Cluster {
 message KindHandle {
   string name = 1;            // the kind cluster's name
   repeated string mounts = 2; // host paths mounted on every node at the same path
+  // registry_push maps a registry host the nodes pull from (an ECR name,
+  // 123456789012.dkr.ecr.us-east-1.amazonaws.com) to the address docker on
+  // this machine pushes it at (127.0.0.1:5000). A built image whose
+  // reference names a key is pushed to the mapped address under the same
+  // repository and tag, and the pods keep the original name: the provider
+  // makes the nodes resolve that name to the same registry. A host with no
+  // entry is pushed to as named.
+  map<string, string> registry_push = 3;
 }
 
 message RemoteHandle {}

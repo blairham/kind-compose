@@ -252,8 +252,11 @@ context.
   LoadBalancer Service; no port proxy) and `registry` (built images pushed under the content tag, not
   loaded), so a cluster shaped like EKS (kind-aws) runs the project as EKS would. They ride on `Kind` as
   `remoteKeys` (`target/kindkeys.go`), set only by `Provider.innerFor`; a plain `kind:` target never has
-  them. Pods pull what docker pushed, so `registry` must name one both reach: kind-aws's ECR stand-in at
-  `localhost:<port>`, which its nodes mirror. Under `isolation: vcluster` they are still refused
+  them. Pods pull what docker pushed, so `registry` must name one both reach, unless the handle's
+  `registry_push` (#121) maps its host to a push address: then docker pushes there (`remoteKeys.pushRef`,
+  passed to `pushBuilt`) and the pods keep the original name. kind-aws maps each `ecr.registries` name
+  to its stand-in at `127.0.0.1:<ecr.port>`, which its nodes mirror, so `registry:` keeps the EKS value
+  and nothing is pushed to AWS. An unmapped host is pushed to as named. Under `isolation: vcluster` they are still refused
   (`refuseOnKind`): the claims and Service would be the vcluster's, synced to the host under other names.
 - **Services sharing a volume share a node** on a target whose volumes are claims. Block-storage claims
   are ReadWriteOnce, so a second pod on another node never starts (Multi-Attach). A long-running service

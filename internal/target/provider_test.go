@@ -719,6 +719,69 @@ func TestProviderKindHandleRendersRemoteKeys(t *testing.T) {
 	}
 }
 
+// A kind handle's registry_push (#121) lets registry: keep the ECR name:
+// the pods pull under that name, while the push goes to the address the
+// handle maps it to. A registry the handle does not map pushes as named.
+func TestProviderKindHandleRegistryPush(t *testing.T) {
+	const ecr = "123456789012.dkr.ecr.us-east-1.amazonaws.com"
+	handle := &targetv1.Cluster{Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{
+		Name:         "aws",
+		RegistryPush: map[string]string{ecr: "127.0.0.1:5000"},
+	}}}
+	for _, c := range []struct {
+		name, registry, wantPull, wantPush string
+	}{
+		{"mapped", ecr + "/team", ecr + "/team/shop-web:", "127.0.0.1:5000/team/shop-web:"},
+		{"mapped, no path", ecr, ecr + "/shop-web:", "127.0.0.1:5000/shop-web:"},
+		{"mapped, other case", strings.ToUpper(ecr), strings.ToUpper(ecr) + "/shop-web:", "127.0.0.1:5000/shop-web:"},
+		{"not mapped", "localhost:5001", "localhost:5001/shop-web:", "localhost:5001/shop-web:"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newProviderFixture(t, config.Target{Registry: c.registry})
+			in, err := f.p.innerFor(handle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var o render.Options
+			in.RenderOptions(&o)
+			ref := o.ImageRef("shop-web", true)
+			if !strings.HasPrefix(ref, c.wantPull) {
+				t.Fatalf("pod image = %s, want %s...", ref, c.wantPull)
+			}
+			k, ok := in.(*Kind)
+			if !ok {
+				t.Fatalf("inner = %T, want *Kind", in)
+			}
+			var out bytes.Buffer
+			req := LoadRequest{DryRun: true, Images: []Image{{Source: "shop-web", Ref: ref, Built: true}}}
+			if err := pushBuilt(t.Context(), &out, t.TempDir(), req, k.keys.pushRef); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "Pushing image "+c.wantPush) {
+				t.Errorf("push = %q, want to %s...", out.String(), c.wantPush)
+			}
+		})
+	}
+}
+
+func TestRemoteKeysPushRef(t *testing.T) {
+	rk := remoteKeys{push: map[string]string{"ecr.example.com": "127.0.0.1:5000", "empty.example.com": ""}}
+	for ref, want := range map[string]string{
+		"ecr.example.com/a/b:kc-1":   "127.0.0.1:5000/a/b:kc-1",
+		"ecr.example.com:443/a:kc-1": "ecr.example.com:443/a:kc-1", // another host
+		"other.example.com/a:kc-1":   "other.example.com/a:kc-1",
+		"empty.example.com/a:kc-1":   "empty.example.com/a:kc-1", // no address, no mapping
+		"shop-web":                   "shop-web",
+	} {
+		if got := rk.pushRef(ref); got != want {
+			t.Errorf("pushRef(%s) = %s, want %s", ref, got, want)
+		}
+	}
+	if got := (remoteKeys{}).pushRef("ecr.example.com/a:1"); got != "ecr.example.com/a:1" {
+		t.Errorf("pushRef with no map = %s", got)
+	}
+}
+
 // Only a built image with a registry reference is pushed; the rest load.
 func TestRemoteKeysPushes(t *testing.T) {
 	rk := remoteKeys{registry: "localhost:5001"}
