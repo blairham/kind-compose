@@ -278,8 +278,9 @@ secrets:
 	}
 }
 
-// deploy.mode: global is not honored yet; it must be reported, not dropped
-// (#114), and so must replicas beside it, which compose itself refuses.
+// On a kind target (no Controllers) deploy.mode: global cannot be honored
+// (one node: one pod); it must be reported, not dropped (#114), and so must
+// replicas beside it, which compose itself refuses.
 func TestGlobalDeployModeIsReported(t *testing.T) {
 	p := load(t, `
 services:

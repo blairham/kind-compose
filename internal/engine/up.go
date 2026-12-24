@@ -342,6 +342,9 @@ func (e *Engine) startService(
 
 // reconcile makes one service's pods match its rendering.
 func (e *Engine) reconcile(ctx context.Context, cs *kubernetes.Clientset, s *render.Service, o UpOptions) error {
+	if s.DaemonSet != nil {
+		return e.reconcileGlobal(ctx, cs, s, o)
+	}
 	if s.Controller != nil {
 		return e.reconcileControlled(ctx, cs, s, o)
 	}
@@ -466,7 +469,7 @@ func (e *Engine) waitCondition(ctx context.Context, cs *kubernetes.Clientset, de
 		return fmt.Errorf("dependency %s has no healthcheck, so condition service_healthy can never be met", dep.Name)
 	}
 	if cond == render.ServiceHealthy {
-		e.progress(" ✔ Container %s  Waiting", dep.Pods[0].Name)
+		e.progress(" ✔ Container %s  Waiting", waitName(dep))
 	}
 	for {
 		ok, err := e.conditionMet(ctx, cs, dep, cond)
@@ -475,7 +478,7 @@ func (e *Engine) waitCondition(ctx context.Context, cs *kubernetes.Clientset, de
 		}
 		if ok {
 			if cond == render.ServiceHealthy {
-				e.progress(" ✔ Container %s  Healthy", dep.Pods[0].Name)
+				e.progress(" ✔ Container %s  Healthy", waitName(dep))
 			}
 			return nil
 		}
@@ -493,6 +496,9 @@ func (e *Engine) conditionMet(
 	s *render.Service,
 	cond string,
 ) (bool, error) {
+	if s.DaemonSet != nil {
+		return e.globalConditionMet(ctx, cs, s, cond)
+	}
 	for _, want := range s.Pods {
 		p, err := cs.CoreV1().Pods(e.Namespace()).Get(ctx, want.Name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
@@ -507,6 +513,63 @@ func (e *Engine) conditionMet(
 		}
 	}
 	return true, nil
+}
+
+// globalConditionMet is conditionMet for a deploy.mode: global service:
+// its pods are not known by name, so the condition holds once the DaemonSet
+// has seen its current template, every node it schedules has a pod of the
+// current config hash, and each of those meets the condition.
+func (e *Engine) globalConditionMet(
+	ctx context.Context,
+	cs *kubernetes.Clientset,
+	s *render.Service,
+	cond string,
+) (bool, error) {
+	if cond == render.ServiceCompletedSuccessfully {
+		return false, fmt.Errorf("service %s runs one pod per node (deploy.mode: global), "+
+			"whose pods always restart, so condition service_completed_successfully can never be met", s.Name)
+	}
+	ds, err := cs.AppsV1().DaemonSets(e.Namespace()).Get(ctx, s.DaemonSet.Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if ds.Status.ObservedGeneration < ds.Generation {
+		return false, nil
+	}
+	desired := int(ds.Status.DesiredNumberScheduled)
+	if desired == 0 {
+		return false, fmt.Errorf("service %s (deploy.mode: global): no node can run its pods", s.Name)
+	}
+	pods, err := e.projectPods(ctx, cs, map[string]bool{s.Name: true}, false)
+	if err != nil {
+		return false, err
+	}
+	current := 0
+	for i := range pods {
+		p := &pods[i]
+		if !render.Global(p) || p.DeletionTimestamp != nil || !sameConfig(s.Template, p) {
+			continue
+		}
+		ok, merr := podMeets(p, s.Name, cond)
+		if merr != nil || !ok {
+			return false, merr
+		}
+		current++
+	}
+	return current >= desired, nil
+}
+
+// waitName is the container a wait on a service names: its first replica,
+// or for a global service (whose pods are numbered only at runtime) the
+// service itself.
+func waitName(s *render.Service) string {
+	if len(s.Pods) > 0 {
+		return s.Pods[0].Name
+	}
+	return s.DNSName
 }
 
 // podMeets reports whether one pod meets a depends_on condition, or why it

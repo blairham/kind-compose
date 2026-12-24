@@ -24,8 +24,8 @@ Usage: kind-compose describe [options]
   context, the namespace and the target's type (kind for a kind cluster
   kind-compose manages, context for an existing cluster), and for each
   service the labels that select its pods, its container's name and ports,
-  the ports published on this machine, and the StatefulSet that runs it
-  when one does.
+  the ports published on this machine, and the StatefulSet or DaemonSet
+  that runs it when one does.
 
   Under isolation: vcluster the kubeconfig and context are the vcluster's,
   and host names the real cluster under it: its kubeconfig, its context and

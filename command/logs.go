@@ -62,7 +62,8 @@ Logs Options:
     Only lines newer than this, e.g. 42m.
 
   -index=<n>
-    Only this replica of each service.
+    Only this replica of each service. A deploy.mode: global service's
+    pods are numbered by node name, from 1.
 `)
 }
 

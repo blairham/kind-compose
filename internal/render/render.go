@@ -140,11 +140,31 @@ type Service struct {
 	// up applies it and deletes the pods that changed, instead of creating
 	// Pods itself. Pods still lists the pods it is expected to run.
 	Controller *appsv1.StatefulSet
+	// DaemonSet, when set, runs a deploy.mode: global service, one pod per
+	// node (Options.Controllers). Pods is then empty: the controller names
+	// the pods and the nodes decide how many, so the engine finds them by
+	// label (LabelGlobal) and numbers them by node. Template is the pod
+	// each node gets, config hash included, and Replicas is 0.
+	DaemonSet *appsv1.DaemonSet
+	Template  *corev1.Pod
 	// Fills are the named volumes Docker would fill from Image while they
 	// are empty (Fill).
 	Fills       []Fill
 	Replicas    int
 	Healthcheck bool
+}
+
+// Pod is a pod of the service as rendered, for what every replica shares
+// (its containers and ports): the DaemonSet's template for a global
+// service, the first replica otherwise, nil for a service with none.
+func (s *Service) Pod() *corev1.Pod {
+	if s.Template != nil {
+		return s.Template
+	}
+	if len(s.Pods) > 0 {
+		return s.Pods[0]
+	}
+	return nil
 }
 
 // Output is a rendered project.
@@ -345,6 +365,13 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 		}
 		svc.DependsOn[d] = cond
 	}
+	global := r.global(s)
+	if global && s.ContainerName != "" {
+		return nil, fmt.Errorf(
+			"container_name %q cannot be used with deploy.mode: global (one container per node)",
+			s.ContainerName,
+		)
+	}
 	if s.ContainerName != "" && svc.Replicas > 1 {
 		return nil, fmt.Errorf("container_name %q cannot be used with %d replicas", s.ContainerName, svc.Replicas)
 	}
@@ -352,6 +379,11 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 	spec, hashParts, err := r.podSpec(s, image)
 	if err != nil {
 		return nil, err
+	}
+	if global {
+		// A DaemonSet's pods always restart (the API refuses any other
+		// policy), as a swarm global service's do by default.
+		spec.RestartPolicy = corev1.RestartPolicyAlways
 	}
 	if r.o.LoadBalancer != nil && len(s.Ports) > 0 {
 		ports, perr := lbPorts(s)
@@ -376,6 +408,19 @@ func (r *renderer) service(s *types.ServiceConfig) (*Service, error) {
 	}
 	hash := hex.EncodeToString(h.Sum(nil))[:16]
 
+	if global {
+		// One pod per node: the controller names them, so Pods stays empty
+		// and Template is the pod each node gets.
+		tmpl := r.pod(s, dns, 0, spec, hash)
+		delete(tmpl.Labels, LabelReplica)
+		tmpl.Labels[LabelGlobal] = labelTrue
+		svc.Replicas = 0
+		svc.Template = tmpl
+		svc.DaemonSet = r.daemonSet(s, dns, tmpl)
+		r.headless(dns, s.Name, servicePorts(s))
+		svc.Published = r.published(s, dns)
+		return svc, nil
+	}
 	for i := 1; i <= svc.Replicas; i++ {
 		name := fmt.Sprintf("%s-%d", dns, i)
 		if s.ContainerName != "" {
@@ -1039,13 +1084,12 @@ func (r *renderer) unsupported(s *types.ServiceConfig) {
 	}
 }
 
-// deployMode reports a deploy.mode kind-compose does not honor. Every
-// service is rendered as `replicated` (Replicas pods), so `global`, compose's
-// "one per node", would otherwise become a single pod without a word: the
-// same thing on a one-node kind cluster, a different deployment on a
-// multi-node target. compose rejects replicas alongside global, but its
-// loader accepts the pair, so that is reported too: the replicas are what
-// is rendered.
+// deployMode reports a deploy.mode kind-compose does not honor. `global`,
+// compose's "one per node", is a DaemonSet on a target whose nodes come and
+// go (global); elsewhere (a kind cluster, one node) the service is rendered
+// as `replicated`, Replicas pods, and that is reported rather than done
+// without a word. compose rejects replicas alongside global, but its loader
+// accepts the pair, so that is reported too.
 func (r *renderer) deployMode(s *types.ServiceConfig) {
 	if s.Deploy == nil {
 		return
@@ -1053,6 +1097,22 @@ func (r *renderer) deployMode(s *types.ServiceConfig) {
 	switch mode := s.Deploy.Mode; mode {
 	case "", "replicated":
 	case "global":
+		if r.global(s) {
+			if s.Deploy.Replicas != nil || s.Scale != nil {
+				r.warnf(s.Name, "deploy.replicas cannot be used with deploy.mode: global; "+
+					"compose refuses the pair, kind-compose runs one pod per node and ignores the replicas")
+			}
+			if restartPolicy(s) != corev1.RestartPolicyAlways && (s.Restart != "" || s.Deploy.RestartPolicy != nil) {
+				r.warnf(s.Name, "deploy.mode: global runs as a DaemonSet, whose pods always restart; the restart policy is ignored")
+			}
+			for _, v := range s.Volumes {
+				if r.o.ClaimVolumes && v.Type == types.VolumeTypeVolume && v.Source != "" {
+					r.warnf(s.Name, "deploy.mode: global mounts volume %s, a ReadWriteOnce claim: "+
+						"pods on a second node will not start while another node holds it", v.Source)
+				}
+			}
+			return
+		}
 		n := Replicas(s)
 		r.warnf(s.Name, "deploy.mode: global (one container per node) is not supported and is ignored; "+
 			"the service runs as %d %s", n, plural(n, "pod", "pods"))

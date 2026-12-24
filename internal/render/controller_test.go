@@ -4,6 +4,7 @@
 package render_test
 
 import (
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -167,5 +168,134 @@ func TestLoadBalancedControllerPodsAreEndpoints(t *testing.T) {
 	}
 	if !named {
 		t.Fatal("the controller's pods do not declare the port the load balancer targets by name")
+	}
+}
+
+// deploy.mode: global on a target with controllers is a DaemonSet (#114):
+// OnDelete, its pods always restarting, selected by the global label so no
+// bare pod of the service is adopted, and no pods named at render time.
+func TestGlobalServiceIsADaemonSet(t *testing.T) {
+	p := load(t, `
+services:
+  agent:
+    image: busybox
+    command: sleep 3600
+    deploy: {mode: global}
+  scaled:
+    image: busybox
+    restart: "no"
+    deploy: {mode: global, replicas: 3}
+  plain: {image: nginx, restart: always}
+`)
+	o := opts()
+	o.Controllers = true
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := service(t, out, "agent")
+	ds := agent.DaemonSet
+	if ds == nil {
+		t.Fatal("deploy.mode: global rendered no DaemonSet")
+	}
+	if agent.Controller != nil || len(agent.Pods) != 0 || agent.Replicas != 0 {
+		t.Errorf("global service: statefulset %v, %d pods, %d replicas; want only the DaemonSet",
+			agent.Controller != nil, len(agent.Pods), agent.Replicas)
+	}
+	if ds.Name != "agent" || ds.Kind != "DaemonSet" {
+		t.Errorf("daemonset %s/%s", ds.Kind, ds.Name)
+	}
+	if ds.Spec.UpdateStrategy.Type != appsv1.OnDeleteDaemonSetStrategyType {
+		t.Errorf("update strategy %q: up decides which pods are replaced", ds.Spec.UpdateStrategy.Type)
+	}
+	tmpl := ds.Spec.Template
+	if tmpl.Spec.RestartPolicy != corev1.RestartPolicyAlways {
+		t.Errorf("template restart policy %q: the API accepts only Always for a DaemonSet", tmpl.Spec.RestartPolicy)
+	}
+	if tmpl.Spec.Hostname != "" {
+		t.Errorf("template hostname %q: each pod must get its own", tmpl.Spec.Hostname)
+	}
+	if _, ok := tmpl.Labels[render.LabelReplica]; ok {
+		t.Error("the template carries a replica number; the engine numbers global pods at runtime")
+	}
+	if agent.Template == nil || tmpl.Annotations[render.AnnotationHash] == "" ||
+		tmpl.Annotations[render.AnnotationHash] != agent.Template.Annotations[render.AnnotationHash] {
+		t.Error("the template's config hash is missing or differs from Service.Template's")
+	}
+	if !render.Global(&corev1.Pod{ObjectMeta: tmpl.ObjectMeta}) {
+		t.Error("the DaemonSet's pods do not carry the global label the engine finds them by")
+	}
+	sel, err := metav1.LabelSelectorAsSelector(ds.Spec.Selector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sel.Matches(labels.Set(tmpl.Labels)) {
+		t.Error("the template does not match its own selector")
+	}
+	bare := map[string]string{}
+	for k, v := range tmpl.Labels {
+		if k != render.LabelGlobal {
+			bare[k] = v
+		}
+	}
+	if sel.Matches(labels.Set(bare)) {
+		t.Error("the selector adopts a bare pod of the service")
+	}
+	oneOff := map[string]string{render.LabelOneOff: "true"}
+	for k, v := range tmpl.Labels {
+		oneOff[k] = v
+	}
+	if sel.Matches(labels.Set(oneOff)) {
+		t.Error("the selector adopts one-off containers")
+	}
+	if service(t, out, "plain").DaemonSet != nil {
+		t.Error("a replicated service got a DaemonSet")
+	}
+	for _, want := range []string{
+		"service scaled: deploy.replicas cannot be used with deploy.mode: global",
+		"service scaled: deploy.mode: global runs as a DaemonSet, whose pods always restart",
+	} {
+		found := false
+		for _, w := range out.Warnings {
+			found = found || strings.Contains(w, want)
+		}
+		if !found {
+			t.Errorf("no warning %q in %v", want, out.Warnings)
+		}
+	}
+	for _, w := range out.Warnings {
+		if strings.Contains(w, "not supported") || strings.Contains(w, "service agent:") {
+			t.Errorf("unexpected warning: %s", w)
+		}
+	}
+}
+
+func TestGlobalServiceRefusesContainerName(t *testing.T) {
+	p := load(t, "services: {agent: {image: busybox, container_name: one, deploy: {mode: global}}}\n")
+	o := opts()
+	o.Controllers = true
+	if _, err := render.Render(p, o); err == nil || !strings.Contains(err.Error(), "deploy.mode: global") {
+		t.Fatalf("err = %v, want container_name refused beside deploy.mode: global", err)
+	}
+}
+
+func TestGlobalServiceOnClaimsIsWarned(t *testing.T) {
+	p := load(
+		t,
+		"services: {agent: {image: busybox, deploy: {mode: global}, volumes: [\"data:/data\"]}}\nvolumes: {data: {}}\n",
+	)
+	o := opts()
+	o.Controllers = true
+	o.ClaimVolumes = true
+	out, err := render.Render(p, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, w := range out.Warnings {
+		found = found || strings.Contains(w, "ReadWriteOnce")
+	}
+	if !found {
+		t.Fatalf("no ReadWriteOnce warning in %v", out.Warnings)
 	}
 }

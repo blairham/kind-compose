@@ -298,10 +298,13 @@ func (e *Engine) planService(
 			have[existing[i].Name] = &existing[i]
 		}
 	}
+	if s.DaemonSet != nil {
+		return e.planGlobal(ctx, cs, s, o, existing, nsExists)
+	}
 	var problems []error
 	if s.Controller != nil && nsExists {
 		// The controller makes the pods: the server judges its template.
-		if err := e.applyController(ctx, cs, s.Controller, true); err != nil {
+		if err := e.applyController(ctx, cs, resourceStatefulSets, s.Controller.Name, s.Controller, true); err != nil {
 			return []error{err}
 		}
 	}
@@ -327,6 +330,50 @@ func (e *Engine) planService(
 		}
 	}
 	return problems
+}
+
+// planGlobal is planService for a deploy.mode: global service: what
+// reconcileGlobal would do. The server judges the DaemonSet; its pods are
+// the live ones, found by label and numbered by node.
+func (e *Engine) planGlobal(
+	ctx context.Context,
+	cs *kubernetes.Clientset,
+	s *render.Service,
+	o UpOptions,
+	existing []corev1.Pod,
+	nsExists bool,
+) []error {
+	var global []corev1.Pod
+	for _, p := range existing {
+		if render.Global(&p) {
+			global = append(global, p)
+		} else {
+			e.progress(" ✔ Container %s  Removed", p.Name)
+		}
+	}
+	created := true
+	if nsExists {
+		_, err := cs.AppsV1().DaemonSets(e.Namespace()).Get(ctx, s.DaemonSet.Name, metav1.GetOptions{})
+		if err != nil && !apierrors.IsNotFound(err) {
+			return []error{err}
+		}
+		created = err != nil
+		if aerr := e.applyController(ctx, cs, resourceDaemonSets, s.DaemonSet.Name, s.DaemonSet, true); aerr != nil {
+			return []error{aerr}
+		}
+	}
+	if created {
+		e.progress(" ✔ DaemonSet %s  Created", s.DaemonSet.Name)
+	}
+	for i := range global {
+		p := &global[i]
+		action := podAction(s.Template, p, o)
+		e.progress(" ✔ Container %s  %s", containerName(p), action)
+		if action != actionKeep {
+			e.progress(" ✔ Container %s  Started", containerName(p))
+		}
+	}
+	return nil
 }
 
 // dryRunPod has the server validate creating a pod. The pod of that name
@@ -357,6 +404,9 @@ func (e *Engine) planOffline(out *render.Output, sel map[string]bool) {
 	for _, s := range out.Services {
 		if !sel[s.Name] {
 			continue
+		}
+		if s.DaemonSet != nil {
+			e.progress(" ✔ DaemonSet %s  %s", s.DaemonSet.Name, actionCreate)
 		}
 		for _, pod := range s.Pods {
 			e.progress(" ✔ Container %s  %s", pod.Name, actionCreate)

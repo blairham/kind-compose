@@ -48,8 +48,9 @@ type HostDescription struct {
 
 // ServiceDescription is one service of a Description.
 type ServiceDescription struct {
-	// Controller is set when a StatefulSet runs the service's pods (remote
-	// targets, restart: always or unless-stopped); nil means bare pods.
+	// Controller is set when a controller runs the service's pods, on remote
+	// targets: a StatefulSet (restart: always or unless-stopped) or a
+	// DaemonSet (deploy.mode: global, Replicas 0); nil means bare pods.
 	Controller *ControllerDescription `json:"controller,omitempty"`
 	// MatchLabels selects the service's pods, one-off containers (run)
 	// included; LabelSelector is the same selector without them.
@@ -156,6 +157,9 @@ func describe(
 		if s.Controller != nil {
 			sd.Controller = &ControllerDescription{Kind: "StatefulSet", Name: s.Controller.Name}
 		}
+		if s.DaemonSet != nil {
+			sd.Controller = &ControllerDescription{Kind: "DaemonSet", Name: s.DaemonSet.Name}
+		}
 		sd.Ports = containerPorts(s)
 		sd.Published = published(bindings, s.Name)
 		d.Services = append(d.Services, sd)
@@ -166,11 +170,12 @@ func describe(
 
 // containerPorts are the ports of s's own container in its pod template.
 func containerPorts(s *render.Service) []PortDescription {
-	if len(s.Pods) == 0 {
+	pod := s.Pod()
+	if pod == nil {
 		return nil
 	}
 	var out []PortDescription
-	for _, ctr := range s.Pods[0].Spec.Containers {
+	for _, ctr := range pod.Spec.Containers {
 		if ctr.Name != s.DNSName {
 			continue
 		}
