@@ -69,6 +69,9 @@ type Kind struct {
 	nodeImage    string
 	dir          string
 	createPolicy string
+	// keep is an entry of dir that down -v leaves: a provider target's own
+	// directory, whose record Delete still needs (#129).
+	keep         string
 	providerOnce sync.Once
 	shared       bool
 	// keys are a provider target's remote keys, on its kind handle.
@@ -952,9 +955,9 @@ func (k *Kind) downOwned(ctx context.Context, w io.Writer, node *docker.Containe
 		if err := p.Delete(k.name, k.kubeconfig()); err != nil {
 			return err
 		}
-		return os.RemoveAll(k.dir)
+		return k.removeState()
 	case req.Volumes:
-		return os.RemoveAll(k.dir)
+		return k.removeState()
 	case node != nil && node.State == docker.StateRunning:
 		output.Progress(w, "Stopping %s", k.Describe())
 		_, err := docker.Output(ctx, "stop", k.node())
@@ -973,7 +976,7 @@ func (k *Kind) downShared(ctx context.Context, w io.Writer, node *docker.Contain
 	if k.keys.claims {
 		// The volumes are claims, which the engine deleted with the
 		// project's objects.
-		return os.RemoveAll(k.dir)
+		return k.removeState()
 	}
 	if node != nil && node.State == docker.StateRunning {
 		for _, v := range req.VolumeNames {
@@ -991,7 +994,32 @@ func (k *Kind) downShared(ctx context.Context, w io.Writer, node *docker.Contain
 			k.name,
 		)
 	}
-	return os.RemoveAll(k.dir)
+	return k.removeState()
+}
+
+// removeState removes the project's state directory, down -v's last step,
+// sparing keep: a provider target removes its own directory itself, once
+// Delete has succeeded, so a failed Delete can be run again.
+func (k *Kind) removeState() error {
+	if k.keep == "" {
+		return os.RemoveAll(k.dir)
+	}
+	entries, err := os.ReadDir(k.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Name() == k.keep {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(k.dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // safeVolumeName: a volume name becomes a path on the node, so it must be

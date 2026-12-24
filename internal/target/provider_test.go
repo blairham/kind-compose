@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/docker"
 	"github.com/blairham/kind-compose/internal/render"
 	"github.com/blairham/kind-compose/pkg/plugin"
 	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
@@ -155,6 +156,9 @@ func (fakeProvider) Uninstall(r *targetv1.UninstallRequest, _ grpc.ServerStreami
 
 func (fakeProvider) Delete(r *targetv1.DeleteRequest, _ grpc.ServerStreamingServer[targetv1.Event]) error {
 	record("Delete", r.GetCommon(), "cluster="+r.GetCluster().GetId())
+	if os.Getenv("FAKE_DELETE") == "fail" {
+		return status.Error(codes.Unavailable, "the cluster's API server is unreachable")
+	}
 	return nil
 }
 
@@ -207,6 +211,7 @@ func newProviderFixture(t *testing.T, cfg config.Target) providerFixture {
 	t.Setenv("FAKE_PREFIX", "")
 	t.Setenv("FAKE_OUTPUTS", "")
 	t.Setenv("FAKE_DESCRIBE", "")
+	t.Setenv("FAKE_DELETE", "")
 	cfg.Provider, cfg.ProviderConfig = "fake", "/project/fake.yml"
 	p, err := NewProvider("shop", "local", cfg, testProviders{t})
 	if err != nil {
@@ -321,6 +326,75 @@ func TestProviderDownVolumes(t *testing.T) {
 				t.Fatalf("down -v left the target's state: %v", err)
 			}
 		})
+	}
+}
+
+// A kind handle's inner down -v removes the project's state directory, which
+// holds the provider target's record (#129). A Delete that fails after it
+// must leave the record, so down -v can be run again until Delete succeeds.
+func TestProviderDownVolumesRetriesAFailedDelete(t *testing.T) {
+	f := newProviderFixture(t, config.Target{})
+	t.Setenv("FAKE_DELETE", "fail")
+	// A docker with no containers: the shared kind cluster's node and its
+	// port proxy are already gone, so its down -v only removes state.
+	fake := filepath.Join(t.TempDir(), "docker")
+	if err := os.WriteFile(
+		fake,
+		[]byte("#!/bin/sh\necho \"Error: No such container: $*\" >&2\nexit 1\n"),
+		0o700,
+	); err != nil {
+		t.Fatal(err)
+	}
+	was := docker.Binary
+	docker.Binary = fake
+	t.Cleanup(func() { docker.Binary = was })
+
+	bin, err := testProviders{t}.Provider(t.Context(), "fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := protojson.Marshal(&targetv1.Cluster{
+		Id: "fake-1", Ownership: targetv1.Ownership_OWNERSHIP_OWNED,
+		Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{Name: "aws"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.p.writeState(
+		&providerState{Binary: bin, Into: installedInto{Context: "kind-aws", Namespace: "shop"}, Cluster: c},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Dir(f.p.dir)
+	if err = os.WriteFile(filepath.Join(project, "images.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err = f.p.Down(t.Context(), discard(), DownRequest{Volumes: true})
+	if err == nil || !strings.Contains(err.Error(), "Delete") {
+		t.Fatalf("Down = %v, want Delete's failure", err)
+	}
+	wantCalls(t, f.calls(t), "Uninstall dry=false target=local", "Delete dry=false target=local cluster=fake-1")
+	if _, err = os.Stat(f.p.statePath()); err != nil {
+		t.Fatalf("a failed Delete lost the record, so down -v cannot be run again: %v", err)
+	}
+	if _, err = os.Stat(filepath.Join(project, "images.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the kind target's own state survived its down -v: %v", err)
+	}
+
+	// The retry is a new command, working only from the record.
+	t.Setenv("FAKE_DELETE", "")
+	again, err := NewProvider("shop", "local", f.p.cfg, testProviders{t})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Down(t.Context(), discard(), DownRequest{Volumes: true}); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, f.calls(t), "Uninstall dry=false target=local", "Delete dry=false target=local cluster=fake-1")
+	if _, err := os.Stat(project); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("down -v left the project's state: %v", err)
 	}
 }
 
