@@ -71,6 +71,9 @@ func (e *Engine) reconcileControlled(
 	if err != nil {
 		return err
 	}
+	if existing, err = e.removeGlobalPods(ctx, cs, existing); err != nil {
+		return err
+	}
 	have := map[string]*corev1.Pod{}
 	for i := range existing {
 		have[existing[i].Name] = &existing[i]
@@ -115,12 +118,7 @@ func (e *Engine) reconcileGlobal(
 	if err != nil {
 		return err
 	}
-	var global []corev1.Pod
-	for _, p := range existing {
-		if render.Global(&p) {
-			global = append(global, p)
-		}
-	}
+	global, _ := splitGlobal(existing)
 	// everything not the DaemonSet's goes
 	if err := e.removeExtra(ctx, cs, existing, globalNames(global)); err != nil {
 		return err

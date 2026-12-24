@@ -85,6 +85,14 @@ func (e *Engine) execTarget(
 	if err != nil {
 		return nil, err
 	}
+	return pickReplica(pods, service, index)
+}
+
+// pickReplica is the running pod of service numbered index (0 means 1).
+// An index past the service's pods is reported as out of range, naming how
+// many there are: a global service has one per node, which the user may
+// not know, and "not running" would send them looking for a crash.
+func pickReplica(pods []corev1.Pod, service string, index int) (*corev1.Pod, error) {
 	if index == 0 {
 		index = 1
 	}
@@ -94,6 +102,13 @@ func (e *Engine) execTarget(
 			p.DeletionTimestamp == nil {
 			return p, nil
 		}
+	}
+	if n := len(pods); n > 0 && index > n {
+		noun := "containers"
+		if n == 1 {
+			noun = "container"
+		}
+		return nil, fmt.Errorf("--index %d is out of range: service %q has %d %s", index, service, n, noun)
 	}
 	return nil, fmt.Errorf("service %q is not running", service)
 }
