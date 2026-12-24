@@ -277,3 +277,55 @@ secrets:
 		}
 	}
 }
+
+// deploy.mode: global is not honored yet; it must be reported, not dropped
+// (#114), and so must replicas beside it, which compose itself refuses.
+func TestGlobalDeployModeIsReported(t *testing.T) {
+	p := load(t, `
+services:
+  agent:
+    image: busybox
+    deploy:
+      mode: global
+  scaled:
+    image: busybox
+    deploy:
+      mode: global
+      replicas: 3
+  plain:
+    image: busybox
+    deploy:
+      mode: replicated
+      replicas: 2
+  job:
+    image: busybox
+    deploy:
+      mode: replicated-job
+`)
+	out, err := render.Render(p, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(service(t, out, "agent").Pods); n != 1 {
+		t.Errorf("agent renders %d pods, want 1", n)
+	}
+	for _, want := range []string{
+		"service agent: deploy.mode: global (one container per node) is not supported and is ignored; the service runs as 1 pod",
+		"service scaled: deploy.mode: global (one container per node) is not supported and is ignored; the service runs as 3 pods",
+		"service scaled: deploy.replicas cannot be used with deploy.mode: global",
+		"service job: deploy.mode: replicated-job is not supported",
+	} {
+		found := false
+		for _, w := range out.Warnings {
+			found = found || strings.Contains(w, want)
+		}
+		if !found {
+			t.Errorf("no warning %q in %v", want, out.Warnings)
+		}
+	}
+	for _, w := range out.Warnings {
+		if strings.Contains(w, "service plain:") || strings.Contains(w, "service agent: deploy.replicas") {
+			t.Errorf("unexpected warning: %s", w)
+		}
+	}
+}

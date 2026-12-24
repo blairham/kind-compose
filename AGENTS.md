@@ -196,7 +196,9 @@ context.
   reports a refusal the real run would not hit. Commands that cannot honor it refuse the flag.
 - **Scheduling:** `deploy.placement.constraints` become a nodeSelector (`node.labels.<k> == <v>`,
   `node.hostname`, `node.platform.os/arch`); `!=`, preferences and `max_replicas_per_node` are reported
-  and ignored. What compose cannot say at all goes in a service's **`x-kind-compose:`** block
+  and ignored. `deploy.mode: global` is reported and rendered as `replicated` (with `replicas` beside it
+  reported too): a DaemonSet cannot give its pods kind-compose's `<service>-<n>` names, which up, ps, exec and
+  logs depend on (#114). What compose cannot say at all goes in a service's **`x-kind-compose:`** block
   (`serviceAccount`, `tolerations`, and `secretEnv`: environment variables from a Secret's keys, as
   `secretKeyRef`, for values made by the same `up`), which docker compose ignores like any `x-` key. It is decoded
   strictly: an unknown key is an error, so a typo never silently does nothing. Add a field there only

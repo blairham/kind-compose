@@ -1025,11 +1025,45 @@ func (r *renderer) unsupported(s *types.ServiceConfig) {
 	check(s.StopSignal != "", "stop_signal")
 	check(s.MacAddress != "", "mac_address")
 	check(len(s.ExternalLinks) > 0, "external_links")
+	r.deployMode(s)
 	for _, n := range sortedKeys(s.Networks) {
 		if cfg := s.Networks[n]; cfg != nil {
 			check(cfg.Ipv4Address != "" || cfg.Ipv6Address != "", "a fixed ipv4_address/ipv6_address")
 		}
 	}
+}
+
+// deployMode reports a deploy.mode kind-compose does not honor. Every
+// service is rendered as `replicated` (Replicas pods), so `global`, compose's
+// "one per node", would otherwise become a single pod without a word: the
+// same thing on a one-node kind cluster, a different deployment on a
+// multi-node target. compose rejects replicas alongside global, but its
+// loader accepts the pair, so that is reported too: the replicas are what
+// is rendered.
+func (r *renderer) deployMode(s *types.ServiceConfig) {
+	if s.Deploy == nil {
+		return
+	}
+	switch mode := s.Deploy.Mode; mode {
+	case "", "replicated":
+	case "global":
+		n := Replicas(s)
+		r.warnf(s.Name, "deploy.mode: global (one container per node) is not supported and is ignored; "+
+			"the service runs as %d %s", n, plural(n, "pod", "pods"))
+		if s.Deploy.Replicas != nil {
+			r.warnf(s.Name, "deploy.replicas cannot be used with deploy.mode: global; "+
+				"compose refuses the pair, kind-compose renders the replicas")
+		}
+	default:
+		r.warnf(s.Name, "deploy.mode: %s is not supported and is ignored", mode)
+	}
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func sortedKeys[V any](m map[string]V) []string {
