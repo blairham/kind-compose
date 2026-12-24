@@ -79,9 +79,14 @@ would (kind-aws: gp3 storage classes, an NLB-style load balancer controller, an 
   to as named, as before, so without a mapping an ECR name would push to real ECR. Images that are not
   built are still loaded.
 
-Under `isolation: vcluster` a `kind` handle does not honor them yet (the claims and the Service would
-be the vcluster's, synced to the host under other names), so they are refused there, named, before
-`Ensure` creates anything (#100); `publish: {type: forward}` is the port proxy and is accepted.
+Under `isolation: vcluster` a `kind` handle honors them as well (#120). The claims and the
+LoadBalancer Service are created in the vcluster and synced to its host namespace under other names
+(`pkg/vcluster.HostName`), where the host's provisioner binds the claims and its controller gives the
+Service an address; the vcluster copies both back. So `ps` reads the address from the vcluster's own
+Service, and the vcluster's resource quota allows one LoadBalancer Service when `publish` asks for it
+(it allows none otherwise). The pods are synced unchanged, so they pull the content-tagged reference
+from the host node's mirror. `down -v` deletes the claims in the vcluster, then uninstalls it and deletes its host namespace, so
+no synced copy is left.
 `isolation: vcluster` works with a `kind` handle only, because
 kind-compose does not yet support it on a `context:` target. `kind:` or `context:` beside `provider:` is an error: the
 provider decides the cluster.

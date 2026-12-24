@@ -64,12 +64,43 @@ var vclusterQuota = map[string]any{
 // egress to a Prometheus in the host's monitoring namespace, which chaos-lab
 // reads container usage from. kube-dns and the vcluster's control plane are
 // allowed by the chart itself.
-func vclusterValues(ctx context.Context, host *Cluster) (map[string]any, error) {
+func vclusterValues(ctx context.Context, host *Cluster, loadBalanced bool) (map[string]any, error) {
 	subnets, err := kindSubnets(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return vclusterValuesFor(subnets, hasMetricsAPI(host)), nil
+	v := vclusterValuesFor(subnets, hasMetricsAPI(host))
+	if loadBalanced {
+		allowLoadBalancer(v)
+	}
+	return v, nil
+}
+
+// allowLoadBalancer raises the quota's services.loadbalancers from none to
+// one, for a provider's publish: loadBalancer (#120): the one Service syncs
+// to the host namespace the quota covers, and is refused there otherwise.
+// Only then, so a vcluster without it keeps the values it was installed
+// with and is not upgraded.
+func allowLoadBalancer(values map[string]any) {
+	if quota := valuesQuota(values); quota != nil {
+		quota["services.loadbalancers"] = 1
+	}
+}
+
+// valuesQuota is the resource quota in vclusterValuesFor's values, or nil.
+func valuesQuota(values map[string]any) map[string]any {
+	policies, ok := values["policies"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	rq, ok := policies["resourceQuota"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	if quota, ok := rq["quota"].(map[string]any); ok {
+		return quota
+	}
+	return nil
 }
 
 // vclusterValuesFor is vclusterValues for the kind network's subnets, with

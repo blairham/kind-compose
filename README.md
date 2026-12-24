@@ -156,7 +156,8 @@ provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storag
 are published through one LoadBalancer Service the cluster's controller serves, and built images are pushed
 to `registry` (for kind-aws, its ECR stand-in at `localhost:<ecr.port>`) instead of loaded. Without them it
 loads images, keeps volumes on its node and publishes through the port proxy. Under `isolation: vcluster`
-they are refused for now. `down`
+they work the same way: the claims and the Service are the vcluster's, synced to the host, where the
+provider's storage and load balancer controller serve them. `down`
 leaves the provider's cluster and services alone; `down -v` uninstalls the services and deletes the
 cluster if the provider made it for this project, using the exact provider build that set it up. See
 [docs/design-target-providers.md](docs/design-target-providers.md).

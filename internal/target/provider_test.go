@@ -616,9 +616,8 @@ func TestCommonCarriesTheInstallNamespace(t *testing.T) {
 }
 
 // A kind handle honors storageClass, volumeSize, publish: loadBalancer and
-// registry (#109), so a target that sets them is not refused; under
-// isolation: vcluster it cannot yet, and refuses each, named, before Ensure
-// creates anything (#100).
+// registry (#109), under isolation: vcluster too (#120), so a target that
+// sets them is not refused.
 func TestProviderKindHandleRemoteKeys(t *testing.T) {
 	keys := []struct {
 		cfg config.Target
@@ -630,42 +629,55 @@ func TestProviderKindHandleRemoteKeys(t *testing.T) {
 		{key: "registry", cfg: config.Target{Registry: "localhost:5001"}},
 	}
 	for _, c := range keys {
-		t.Run(c.key+" is honored", func(t *testing.T) {
-			f := newProviderFixture(t, c.cfg)
-			t.Setenv("FAKE_HANDLE", "kind")
-			// Up goes on to the kind cluster, which does not exist here.
-			if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil &&
-				strings.Contains(err.Error(), "cannot honor") {
-				t.Fatalf("Up = %v", err)
-			}
-			if calls := f.calls(t); len(calls) < 2 || !strings.HasPrefix(calls[1], "Ensure") {
-				t.Fatalf("calls = %v, want Configure then Ensure", calls)
-			}
-		})
-		t.Run(c.key+" is refused under vcluster", func(t *testing.T) {
-			cfg := c.cfg
-			cfg.Isolation = config.IsolationVCluster
-			f := newProviderFixture(t, cfg)
-			t.Setenv("FAKE_HANDLE", "kind")
-			t.Setenv("FAKE_VCLUSTER", "1")
-			_, err := f.p.Up(t.Context(), discard(), Requirements{})
-			if err == nil || !strings.Contains(err.Error(), "cannot honor "+c.key) {
-				t.Fatalf("Up = %v, want %s refused", err, c.key)
-			}
-			wantCalls(t, f.calls(t), "Configure")
-		})
-	}
-	t.Run("publish: forward is the port proxy, under vcluster too", func(t *testing.T) {
-		f := newProviderFixture(t, config.Target{
-			Isolation: config.IsolationVCluster, Publish: &config.Publish{Type: config.PublishForward},
-		})
-		t.Setenv("FAKE_HANDLE", "kind")
-		t.Setenv("FAKE_VCLUSTER", "1")
-		if _, err := f.p.Up(t.Context(), discard(), Requirements{}); err != nil &&
-			strings.Contains(err.Error(), "cannot honor") {
-			t.Fatalf("Up = %v", err)
+		for _, isolation := range []string{"", config.IsolationVCluster} {
+			t.Run(c.key+" is honored "+isolation, func(t *testing.T) {
+				cfg := c.cfg
+				cfg.Isolation = isolation
+				f := newProviderFixture(t, cfg)
+				t.Setenv("FAKE_HANDLE", "kind")
+				if isolation != "" {
+					t.Setenv("FAKE_VCLUSTER", "1")
+				}
+				// Up goes on to the kind cluster, which does not exist here, so
+				// its error is expected; what matters is that Ensure was asked.
+				_, _ = f.p.Up(t.Context(), discard(), Requirements{})
+				if calls := f.calls(t); len(calls) < 2 || !strings.HasPrefix(calls[1], "Ensure") {
+					t.Fatalf("calls = %v, want Configure then Ensure", calls)
+				}
+			})
 		}
+	}
+}
+
+// Under isolation: vcluster the handle's target is the vcluster, and it
+// carries the same keys as the kind target it wraps (#120).
+func TestProviderVClusterHandleRendersRemoteKeys(t *testing.T) {
+	f := newProviderFixture(t, config.Target{
+		Isolation:    config.IsolationVCluster,
+		VolumeSize:   "2Gi",
+		Registry:     "localhost:5001",
+		Publish:      &config.Publish{Type: config.PublishLoadBalancer, LoadBalancerClass: "service.k8s.aws/nlb"},
+		StorageClass: "gp3",
 	})
+	in, err := f.p.innerFor(&targetv1.Cluster{Handle: &targetv1.Cluster_Kind{Kind: &targetv1.KindHandle{Name: "aws"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := in.(*VCluster)
+	if !ok {
+		t.Fatalf("inner target = %T, want *VCluster", in)
+	}
+	var o render.Options
+	v.RenderOptions(&o)
+	if !o.ClaimVolumes || o.StorageClass != "gp3" || o.ClaimSize != "2Gi" || !v.NamespaceHoldsVolumes() {
+		t.Errorf("claims: ClaimVolumes %v, StorageClass %q, ClaimSize %q", o.ClaimVolumes, o.StorageClass, o.ClaimSize)
+	}
+	if o.LoadBalancer == nil || o.LoadBalancer.Class != "service.k8s.aws/nlb" || !o.NoNodePorts {
+		t.Errorf("LoadBalancer = %+v, NoNodePorts %v", o.LoadBalancer, o.NoNodePorts)
+	}
+	if o.ImageRef == nil || !strings.HasPrefix(o.ImageRef("shop-web", true), "localhost:5001/shop-web:") {
+		t.Error("built images are not pushed under the registry")
+	}
 }
 
 // The kind handle's target carries the keys: claims of the class and size,
