@@ -259,33 +259,44 @@ func (r *Remote) LoadImages(ctx context.Context, w io.Writer, req LoadRequest) e
 			)
 		}
 	}
-	return pushBuilt(ctx, w, r.dir, req)
+	return pushBuilt(ctx, w, r.dir, req, nil)
 }
 
 // pushBuilt tags and pushes the request's built images to their Refs,
 // skipping those dir's record says were pushed already: a Ref is a content
-// tag, so what it names never changes once pushed.
-func pushBuilt(ctx context.Context, w io.Writer, dir string, req LoadRequest) error {
+// tag, so what it names never changes once pushed. to, when set, is where
+// a Ref is pushed from this machine, when that differs from the name the
+// nodes pull (a provider's registry_push); the record keeps what was
+// pushed, so a changed push address pushes again.
+func pushBuilt(ctx context.Context, w io.Writer, dir string, req LoadRequest, to func(string) string) error {
 	pushed := readPushed(dir)
 	for _, im := range req.Images {
 		if !im.Built {
 			continue
 		}
-		if pushed[im.Ref] {
+		ref := im.Ref
+		if to != nil {
+			ref = to(ref)
+		}
+		if pushed[ref] {
 			continue
+		}
+		label := ref
+		if ref != im.Ref {
+			label = ref + " (pulled as " + im.Ref + ")"
 		}
 		if req.DryRun {
-			output.Progress(w, "Pushing image %s", im.Ref)
+			output.Progress(w, "Pushing image %s", label)
 			continue
 		}
-		if err := docker.Tag(ctx, im.Source, im.Ref); err != nil {
+		if err := docker.Tag(ctx, im.Source, ref); err != nil {
 			return err
 		}
-		output.Progress(w, "Pushing image %s", im.Ref)
-		if err := docker.Push(ctx, w, im.Ref); err != nil {
-			return fmt.Errorf("pushing %s: %w%s", im.Ref, err, pushHint(im.Ref))
+		output.Progress(w, "Pushing image %s", label)
+		if err := docker.Push(ctx, w, ref); err != nil {
+			return fmt.Errorf("pushing %s: %w%s", ref, err, pushHint(ref))
 		}
-		pushed[im.Ref] = true
+		pushed[ref] = true
 		if err := writePushed(dir, pushed); err != nil {
 			return err
 		}

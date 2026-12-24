@@ -802,9 +802,17 @@ func (*Cluster_Kind) isCluster_Handle() {}
 func (*Cluster_Remote) isCluster_Handle() {}
 
 type KindHandle struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`     // the kind cluster's name
-	Mounts        []string               `protobuf:"bytes,2,rep,name=mounts,proto3" json:"mounts,omitempty"` // host paths mounted on every node at the same path
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Name   string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`     // the kind cluster's name
+	Mounts []string               `protobuf:"bytes,2,rep,name=mounts,proto3" json:"mounts,omitempty"` // host paths mounted on every node at the same path
+	// registry_push maps a registry host the nodes pull from (an ECR name,
+	// 123456789012.dkr.ecr.us-east-1.amazonaws.com) to the address docker on
+	// this machine pushes it at (127.0.0.1:5000). A built image whose
+	// reference names a key is pushed to the mapped address under the same
+	// repository and tag, and the pods keep the original name: the provider
+	// makes the nodes resolve that name to the same registry. A host with no
+	// entry is pushed to as named.
+	RegistryPush  map[string]string `protobuf:"bytes,3,rep,name=registry_push,json=registryPush,proto3" json:"registry_push,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -849,6 +857,13 @@ func (x *KindHandle) GetName() string {
 func (x *KindHandle) GetMounts() []string {
 	if x != nil {
 		return x.Mounts
+	}
+	return nil
+}
+
+func (x *KindHandle) GetRegistryPush() map[string]string {
+	if x != nil {
+		return x.RegistryPush
 	}
 	return nil
 }
@@ -1667,11 +1682,15 @@ const file_kindcompose_target_v1_target_proto_rawDesc = "" +
 	"\townership\x18\x04 \x01(\x0e2 .kindcompose.target.v1.OwnershipR\townership\x127\n" +
 	"\x04kind\x18\x05 \x01(\v2!.kindcompose.target.v1.KindHandleH\x00R\x04kind\x12=\n" +
 	"\x06remote\x18\x06 \x01(\v2#.kindcompose.target.v1.RemoteHandleH\x00R\x06remoteB\b\n" +
-	"\x06handle\"8\n" +
+	"\x06handle\"\xd3\x01\n" +
 	"\n" +
 	"KindHandle\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06mounts\x18\x02 \x03(\tR\x06mounts\"\x0e\n" +
+	"\x06mounts\x18\x02 \x03(\tR\x06mounts\x12X\n" +
+	"\rregistry_push\x18\x03 \x03(\v23.kindcompose.target.v1.KindHandle.RegistryPushEntryR\fregistryPush\x1a?\n" +
+	"\x11RegistryPushEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x0e\n" +
 	"\fRemoteHandle\"^\n" +
 	"\x04Kube\x12\x1e\n" +
 	"\n" +
@@ -1759,7 +1778,7 @@ func file_kindcompose_target_v1_target_proto_rawDescGZIP() []byte {
 }
 
 var file_kindcompose_target_v1_target_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_kindcompose_target_v1_target_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_kindcompose_target_v1_target_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_kindcompose_target_v1_target_proto_goTypes = []any{
 	(Create)(0),               // 0: kindcompose.target.v1.Create
 	(Ownership)(0),            // 1: kindcompose.target.v1.Ownership
@@ -1791,7 +1810,8 @@ var file_kindcompose_target_v1_target_proto_goTypes = []any{
 	nil,                       // 27: kindcompose.target.v1.ProvidedService.CapabilitiesEntry
 	nil,                       // 28: kindcompose.target.v1.ProvidedService.OutputsEntry
 	nil,                       // 29: kindcompose.target.v1.ProvidedService.SecretsEntry
-	nil,                       // 30: kindcompose.target.v1.DescribeResponse.AttributesEntry
+	nil,                       // 30: kindcompose.target.v1.KindHandle.RegistryPushEntry
+	nil,                       // 31: kindcompose.target.v1.DescribeResponse.AttributesEntry
 }
 var file_kindcompose_target_v1_target_proto_depIdxs = []int32{
 	4,  // 0: kindcompose.target.v1.Event.progress:type_name -> kindcompose.target.v1.Progress
@@ -1808,47 +1828,48 @@ var file_kindcompose_target_v1_target_proto_depIdxs = []int32{
 	1,  // 11: kindcompose.target.v1.Cluster.ownership:type_name -> kindcompose.target.v1.Ownership
 	12, // 12: kindcompose.target.v1.Cluster.kind:type_name -> kindcompose.target.v1.KindHandle
 	13, // 13: kindcompose.target.v1.Cluster.remote:type_name -> kindcompose.target.v1.RemoteHandle
-	2,  // 14: kindcompose.target.v1.InstallRequest.common:type_name -> kindcompose.target.v1.Common
-	11, // 15: kindcompose.target.v1.InstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	14, // 16: kindcompose.target.v1.InstallRequest.into:type_name -> kindcompose.target.v1.Kube
-	16, // 17: kindcompose.target.v1.InstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	14, // 18: kindcompose.target.v1.VCluster.host:type_name -> kindcompose.target.v1.Kube
-	2,  // 19: kindcompose.target.v1.DescribeRequest.common:type_name -> kindcompose.target.v1.Common
-	11, // 20: kindcompose.target.v1.DescribeRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	14, // 21: kindcompose.target.v1.DescribeRequest.into:type_name -> kindcompose.target.v1.Kube
-	16, // 22: kindcompose.target.v1.DescribeRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	19, // 23: kindcompose.target.v1.DescribeResponse.services:type_name -> kindcompose.target.v1.Service
-	21, // 24: kindcompose.target.v1.DescribeResponse.associations:type_name -> kindcompose.target.v1.Association
-	22, // 25: kindcompose.target.v1.DescribeResponse.ca:type_name -> kindcompose.target.v1.SecretRef
-	30, // 26: kindcompose.target.v1.DescribeResponse.attributes:type_name -> kindcompose.target.v1.DescribeResponse.AttributesEntry
-	20, // 27: kindcompose.target.v1.Service.endpoints:type_name -> kindcompose.target.v1.Endpoint
-	22, // 28: kindcompose.target.v1.Service.credentials:type_name -> kindcompose.target.v1.SecretRef
-	2,  // 29: kindcompose.target.v1.UninstallRequest.common:type_name -> kindcompose.target.v1.Common
-	11, // 30: kindcompose.target.v1.UninstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	14, // 31: kindcompose.target.v1.UninstallRequest.into:type_name -> kindcompose.target.v1.Kube
-	16, // 32: kindcompose.target.v1.UninstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
-	2,  // 33: kindcompose.target.v1.DeleteRequest.common:type_name -> kindcompose.target.v1.Common
-	11, // 34: kindcompose.target.v1.DeleteRequest.cluster:type_name -> kindcompose.target.v1.Cluster
-	7,  // 35: kindcompose.target.v1.ConfigureResponse.ProvidedEntry.value:type_name -> kindcompose.target.v1.ProvidedService
-	8,  // 36: kindcompose.target.v1.ProvidedService.CapabilitiesEntry.value:type_name -> kindcompose.target.v1.Capability
-	22, // 37: kindcompose.target.v1.ProvidedService.SecretsEntry.value:type_name -> kindcompose.target.v1.SecretRef
-	5,  // 38: kindcompose.target.v1.TargetProvider.Configure:input_type -> kindcompose.target.v1.ConfigureRequest
-	9,  // 39: kindcompose.target.v1.TargetProvider.Ensure:input_type -> kindcompose.target.v1.EnsureRequest
-	15, // 40: kindcompose.target.v1.TargetProvider.Install:input_type -> kindcompose.target.v1.InstallRequest
-	17, // 41: kindcompose.target.v1.TargetProvider.Describe:input_type -> kindcompose.target.v1.DescribeRequest
-	23, // 42: kindcompose.target.v1.TargetProvider.Uninstall:input_type -> kindcompose.target.v1.UninstallRequest
-	24, // 43: kindcompose.target.v1.TargetProvider.Delete:input_type -> kindcompose.target.v1.DeleteRequest
-	6,  // 44: kindcompose.target.v1.TargetProvider.Configure:output_type -> kindcompose.target.v1.ConfigureResponse
-	3,  // 45: kindcompose.target.v1.TargetProvider.Ensure:output_type -> kindcompose.target.v1.Event
-	3,  // 46: kindcompose.target.v1.TargetProvider.Install:output_type -> kindcompose.target.v1.Event
-	18, // 47: kindcompose.target.v1.TargetProvider.Describe:output_type -> kindcompose.target.v1.DescribeResponse
-	3,  // 48: kindcompose.target.v1.TargetProvider.Uninstall:output_type -> kindcompose.target.v1.Event
-	3,  // 49: kindcompose.target.v1.TargetProvider.Delete:output_type -> kindcompose.target.v1.Event
-	44, // [44:50] is the sub-list for method output_type
-	38, // [38:44] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	30, // 14: kindcompose.target.v1.KindHandle.registry_push:type_name -> kindcompose.target.v1.KindHandle.RegistryPushEntry
+	2,  // 15: kindcompose.target.v1.InstallRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 16: kindcompose.target.v1.InstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 17: kindcompose.target.v1.InstallRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 18: kindcompose.target.v1.InstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	14, // 19: kindcompose.target.v1.VCluster.host:type_name -> kindcompose.target.v1.Kube
+	2,  // 20: kindcompose.target.v1.DescribeRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 21: kindcompose.target.v1.DescribeRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 22: kindcompose.target.v1.DescribeRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 23: kindcompose.target.v1.DescribeRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	19, // 24: kindcompose.target.v1.DescribeResponse.services:type_name -> kindcompose.target.v1.Service
+	21, // 25: kindcompose.target.v1.DescribeResponse.associations:type_name -> kindcompose.target.v1.Association
+	22, // 26: kindcompose.target.v1.DescribeResponse.ca:type_name -> kindcompose.target.v1.SecretRef
+	31, // 27: kindcompose.target.v1.DescribeResponse.attributes:type_name -> kindcompose.target.v1.DescribeResponse.AttributesEntry
+	20, // 28: kindcompose.target.v1.Service.endpoints:type_name -> kindcompose.target.v1.Endpoint
+	22, // 29: kindcompose.target.v1.Service.credentials:type_name -> kindcompose.target.v1.SecretRef
+	2,  // 30: kindcompose.target.v1.UninstallRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 31: kindcompose.target.v1.UninstallRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	14, // 32: kindcompose.target.v1.UninstallRequest.into:type_name -> kindcompose.target.v1.Kube
+	16, // 33: kindcompose.target.v1.UninstallRequest.vcluster:type_name -> kindcompose.target.v1.VCluster
+	2,  // 34: kindcompose.target.v1.DeleteRequest.common:type_name -> kindcompose.target.v1.Common
+	11, // 35: kindcompose.target.v1.DeleteRequest.cluster:type_name -> kindcompose.target.v1.Cluster
+	7,  // 36: kindcompose.target.v1.ConfigureResponse.ProvidedEntry.value:type_name -> kindcompose.target.v1.ProvidedService
+	8,  // 37: kindcompose.target.v1.ProvidedService.CapabilitiesEntry.value:type_name -> kindcompose.target.v1.Capability
+	22, // 38: kindcompose.target.v1.ProvidedService.SecretsEntry.value:type_name -> kindcompose.target.v1.SecretRef
+	5,  // 39: kindcompose.target.v1.TargetProvider.Configure:input_type -> kindcompose.target.v1.ConfigureRequest
+	9,  // 40: kindcompose.target.v1.TargetProvider.Ensure:input_type -> kindcompose.target.v1.EnsureRequest
+	15, // 41: kindcompose.target.v1.TargetProvider.Install:input_type -> kindcompose.target.v1.InstallRequest
+	17, // 42: kindcompose.target.v1.TargetProvider.Describe:input_type -> kindcompose.target.v1.DescribeRequest
+	23, // 43: kindcompose.target.v1.TargetProvider.Uninstall:input_type -> kindcompose.target.v1.UninstallRequest
+	24, // 44: kindcompose.target.v1.TargetProvider.Delete:input_type -> kindcompose.target.v1.DeleteRequest
+	6,  // 45: kindcompose.target.v1.TargetProvider.Configure:output_type -> kindcompose.target.v1.ConfigureResponse
+	3,  // 46: kindcompose.target.v1.TargetProvider.Ensure:output_type -> kindcompose.target.v1.Event
+	3,  // 47: kindcompose.target.v1.TargetProvider.Install:output_type -> kindcompose.target.v1.Event
+	18, // 48: kindcompose.target.v1.TargetProvider.Describe:output_type -> kindcompose.target.v1.DescribeResponse
+	3,  // 49: kindcompose.target.v1.TargetProvider.Uninstall:output_type -> kindcompose.target.v1.Event
+	3,  // 50: kindcompose.target.v1.TargetProvider.Delete:output_type -> kindcompose.target.v1.Event
+	45, // [45:51] is the sub-list for method output_type
+	39, // [39:45] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_kindcompose_target_v1_target_proto_init() }
@@ -1870,7 +1891,7 @@ func file_kindcompose_target_v1_target_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kindcompose_target_v1_target_proto_rawDesc), len(file_kindcompose_target_v1_target_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   29,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

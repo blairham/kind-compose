@@ -68,9 +68,16 @@ would (kind-aws: gp3 storage classes, an NLB-style load balancer controller, an 
   earlier up's proxy is removed), and `ps` shows the address the cluster's controller gives it.
 - `registry` pushes built images there under the content tag (`<registry>/<name>:kc-<image id>`) instead
   of loading them, and the pods pull that reference. Docker pushes from this machine and the nodes pull
-  from inside the cluster, so the name must reach the same registry from both: for kind-aws, its ECR
-  stand-in's own address (`localhost:<ecr.port>`), which its nodes mirror. An ECR name would push to
-  real ECR. Images that are not built are still loaded.
+  from inside the cluster, so the name must reach the same registry from both. The handle's
+  `registry_push` (#121) lets the two differ: it maps a registry host the nodes pull from to the address
+  docker pushes it at from this machine. When the host of a built image's reference is one of its keys
+  (compared without case), docker pushes to the mapped address under the same repository and tag, and
+  the pods keep the original name, which the provider makes the nodes resolve to the same registry. So
+  for kind-aws, `registry:` can keep the project's EKS value (`<account>.dkr.ecr.<region>.amazonaws.com/team`):
+  kind-aws maps each `ecr.registries` name to its stand-in at `127.0.0.1:<ecr.port>`, and its nodes
+  already mirror those names to the stand-in with no fallthrough to AWS. A host with no entry is pushed
+  to as named, as before, so without a mapping an ECR name would push to real ECR. Images that are not
+  built are still loaded.
 
 Under `isolation: vcluster` a `kind` handle does not honor them yet (the claims and the Service would
 be the vcluster's, synced to the host under other names), so they are refused there, named, before
@@ -237,6 +244,7 @@ message Cluster {
 message KindHandle {
   string name = 1;                // the kind cluster's name
   repeated string mounts = 2;     // host paths mounted on every node at the same path
+  map<string, string> registry_push = 3; // registry host the nodes pull → address docker pushes it at (#121)
 }
 
 message RemoteHandle {}
