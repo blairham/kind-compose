@@ -258,9 +258,11 @@ message RemoteHandle {}
 - `Ensure` also installs or upgrades the cluster's **cluster-wide** components. For kind-aws those are
   Pod Identity, the ECR, ALB and ACM stand-ins, and the load balancer controller: what
   `kind-aws create` does today.
-- **Ownership** is the provider's to decide and report. `OWNED` means this project made the cluster
-  and no other project has anything installed in it. For kind-aws: a cluster `Ensure` created for
-  this project, with no other project's instance recorded. Anything else is `SHARED`.
+- **Ownership** is the provider's to decide and report. `OWNED` means the provider made the cluster for
+  projects and wants this project's `down -v` to call `Delete`, where the provider decides whether the
+  cluster goes; `SHARED` means `down -v` never calls `Delete`. For kind-aws: every project on a
+  cluster it made (or took over, kind-aws#127) for projects is `OWNED`, and its `Delete` deletes the
+  cluster only for the last project out (kind-aws#123). A cluster `kind-aws create` made is `SHARED`.
 - An adopted cluster (the provider's file names a context) is always `SHARED` and its handle is
   `remote`.
 
@@ -344,9 +346,11 @@ project's associations. It is idempotent: a namespace with nothing installed is 
 
 ### Delete
 
-Deletes the cluster. Only an `OWNED` cluster: on a `SHARED` one it is `FailedPrecondition`, naming who
-else uses it. The provider re-checks ownership itself rather than trusting the handle kind-compose
-recorded, because another project may have joined since.
+Takes the project off the cluster, and deletes the cluster when the provider decides it should go. On
+a cluster several projects use, the provider may leave it running and succeed (kind-aws does, until
+the last project leaves), or refuse with `FailedPrecondition`, naming who else uses it. The provider
+re-checks ownership itself rather than trusting the handle kind-compose recorded, because another
+project may have joined or left since.
 
 ## Commands
 
@@ -425,7 +429,7 @@ reaches kind-aws the same way, through a target whose `kind-aws.yml` adopts its 
   contradicts fails `up`.
 - **kind-aws's side:** its existing real-cluster checks, run through the plugin instead of the CLI.
   Also two projects on one cluster, where the first project's `down -v` uninstalls its own instance,
-  leaves the other's, and is refused `Delete`.
+  leaves the other's and the cluster, and the second one's `down -v` deletes the cluster.
 - **End to end:** `examples/` gains a kind-aws project, run with `KIND_COMPOSE_STATE_DIR` in scratch
   space and a scratch cluster name, never a shared cluster someone uses. Not done yet: `examples/` has
   only `basic`. Real kind-aws projects have been checked by hand, as each change's PR records.

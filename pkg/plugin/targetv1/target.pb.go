@@ -81,7 +81,7 @@ type Ownership int32
 
 const (
 	Ownership_OWNERSHIP_UNSPECIFIED Ownership = 0 // treated as SHARED
-	Ownership_OWNERSHIP_OWNED       Ownership = 1 // this project made the cluster and no other project uses it
+	Ownership_OWNERSHIP_OWNED       Ownership = 1 // the provider made the cluster for projects: down -v calls Delete, which decides
 	Ownership_OWNERSHIP_SHARED      Ownership = 2
 )
 

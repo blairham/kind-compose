@@ -104,7 +104,7 @@ message EnsureResult {
 
 enum Ownership {
   OWNERSHIP_UNSPECIFIED = 0; // treated as SHARED
-  OWNERSHIP_OWNED = 1;       // this project made the cluster and no other project uses it
+  OWNERSHIP_OWNED = 1;       // the provider made the cluster for projects: down -v calls Delete, which decides
   OWNERSHIP_SHARED = 2;
 }
 
