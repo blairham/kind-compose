@@ -51,6 +51,11 @@ type File struct {
 	Local *Local `json:"-"`
 	// Patches edit the rendered model, in order.
 	Patches []Patch `json:"patches,omitempty"`
+	// Manifests are Kubernetes object files and directories (a directory
+	// with a kustomization is built) the project owns besides what its
+	// compose files render: up applies them into its namespace, down
+	// deletes them. Made absolute against kind-compose.yml's directory.
+	Manifests StringList `json:"manifests,omitempty"`
 	// Trust replaces the default signer policy for plugins.
 	Trust   []Trust    `json:"trust,omitempty"`
 	Name    string     `json:"name,omitempty"`
@@ -251,6 +256,9 @@ func (f *File) normalize() error {
 	if err := f.composeFiles(); err != nil {
 		return err
 	}
+	if err := f.manifestPaths(); err != nil {
+		return err
+	}
 	if len(f.Targets) == 0 {
 		f.Targets = map[string]Target{DefaultTarget: {Kind: &KindTarget{}}}
 	}
@@ -287,6 +295,25 @@ func (f *File) composeFiles() error {
 		if !filepath.IsAbs(c) {
 			f.Compose[i] = filepath.Join(f.Dir, c)
 		}
+	}
+	return nil
+}
+
+// manifestPaths makes every manifests: entry absolute against
+// kind-compose.yml's directory and checks that it exists, so a typo fails
+// on load rather than as an empty apply.
+func (f *File) manifestPaths() error {
+	for i, m := range f.Manifests {
+		if m == "" {
+			return errors.New("manifests: an entry is empty")
+		}
+		if !filepath.IsAbs(m) {
+			m = filepath.Join(f.Dir, m)
+		}
+		if _, err := os.Stat(m); err != nil {
+			return fmt.Errorf("manifests: %w", err)
+		}
+		f.Manifests[i] = m
 	}
 	return nil
 }

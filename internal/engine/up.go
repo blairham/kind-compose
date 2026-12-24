@@ -155,7 +155,8 @@ func (e *Engine) prepare(out *render.Output) error {
 }
 
 // deploy puts everything but the containers in place: images, the
-// namespace, Services, ConfigMaps, Secrets and claims, and orphans.
+// namespace, Services, ConfigMaps, Secrets and claims, then the objects
+// manifests: names, and orphans.
 func (e *Engine) deploy(
 	ctx context.Context,
 	cs *kubernetes.Clientset,
@@ -170,6 +171,9 @@ func (e *Engine) deploy(
 		return err
 	}
 	if err := e.apply(ctx, cs, out.Objects); err != nil {
+		return err
+	}
+	if err := e.applyManifests(ctx, cs, out.Manifests, true); err != nil {
 		return err
 	}
 	return e.orphans(ctx, cs, o.RemoveOrphans)

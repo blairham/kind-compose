@@ -88,6 +88,27 @@ a server-side dry run, so the cluster's validation, admission (Pod Security, pol
 judge exactly what `up` would apply. Problems are collected and reported together, with exit status 1.
 `down --dry-run` lists what `down` would stop and remove.
 
+### Extra Kubernetes objects
+
+Some objects have no compose spelling: a Role and RoleBinding for a service account, an Ingress, a
+NetworkPolicy. List them under `manifests:`, as files or directories relative to kind-compose.yml:
+
+```yaml
+manifests:
+  - k8s/rbac.yaml     # YAML or JSON documents (a `kind: List` is expanded)
+  - k8s/policies/     # every *.yaml, *.yml and *.json directly inside, by name
+  - k8s/ingress/      # a directory with a kustomization.yaml is built, as `kubectl kustomize` does
+```
+
+`up` applies them into the project's namespace, with the project's labels, after the Services,
+ConfigMaps and Secrets the pods rely on and before any pod, so a pod's `x-kind-compose.serviceAccount`
+can name a ServiceAccount from them. An object dropped from the list is deleted by the next `up`, and
+`down` deletes them all. `convert` prints them and `--dry-run` checks them with the API server. They
+must belong in the namespace: a cluster-scoped object (ClusterRole, a CRD, a Namespace, ...), one in
+another namespace, and one compose also renders are refused, and so is an object of that name that
+already exists in the namespace without being this project's: kind-compose never takes over, or
+deletes, what it did not create.
+
 ### Plugins
 
 kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),

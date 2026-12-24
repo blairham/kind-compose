@@ -241,6 +241,29 @@ func TestCommandsWithoutACluster(t *testing.T) {
 		}
 	})
 
+	t.Run("convert includes manifests: after the rendered objects", func(t *testing.T) {
+		mdir := t.TempDir()
+		for name, body := range map[string]string{
+			"compose.yaml":     "name: demo\nservices:\n  web: {image: nginx}\n",
+			"kind-compose.yml": "manifests: [k8s/role.yaml]\n",
+			"k8s/role.yaml":    "{apiVersion: rbac.authorization.k8s.io/v1, kind: Role, metadata: {name: reader}}\n",
+		} {
+			p := filepath.Join(mdir, name)
+			if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := run(t, "--project-directory", mdir, "convert")
+		role, pod := strings.Index(r.out, "kind: Role"), strings.Index(r.out, "kind: Pod")
+		if r.code != 0 || role < 0 || pod < role || !strings.Contains(r.out, "kind-compose/manifest: \"true\"") ||
+			!strings.Contains(r.out, "namespace: demo") {
+			t.Fatalf("convert: %d %q %q", r.code, r.out, r.err)
+		}
+	})
+
 	t.Run("a bad flag points at the help", func(t *testing.T) {
 		r := run(t, "ps", "-nope")
 		if r.code == 0 || !strings.Contains(r.err, "kind-compose ps -help") {

@@ -26,6 +26,11 @@ context.
   plugin registry's `requires:` (`providers:` and `sources:`), `mirrors:` and `trust:` (`requires.go`);
   `fragments:`, `presets:`, `patches:` and `kind-compose.local.yml` (`fragments.go`), checked on load
   but never interpreted: what they mean is the source plugin's (`docs/design-fragments.md`).
+  `manifests:` is made absolute against kind-compose.yml and checked to exist.
+- `internal/manifests/` — reads `manifests:` (files, directories, kustomizations built with
+  kustomize's `krusty`) into objects in the project's namespace with its labels plus
+  `kind-compose/manifest=true`. `engine.Render` fills `render.Output.Manifests` from it;
+  `internal/engine/manifests.go` applies and prunes them.
 - `command/registry.go` — kind-compose as a plugin registry host (github.com/blairham/plugin-registry):
   `registryHost` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
   plugins in `$XDG_DATA_HOME/kind-compose/plugins/registry`), and the registry's shared commands
@@ -184,6 +189,14 @@ context.
   and `down -v` never deletes it. An external secret or config mounts the existing Secret/ConfigMap
   whole, as a directory of its keys (kind-compose's own objects hold one `content` key and are mounted
   as one file).
+- **`manifests:` objects are the project's own, namespaced, and never taken over.** up applies them
+  (server-side, through the discovery RESTMapper, so any namespaced kind the cluster serves works)
+  after the rendered objects and before pods; a kind the server says is cluster-scoped is refused, as
+  is a live object of that name without this project's manifest labels. Pruning finds them by
+  `kind-compose/manifest=true` plus the project label, and lists only the resources recorded in
+  `manifests.json` in the state dir (written before applying, narrowed after a successful prune), so a
+  project without manifests asks nothing extra of the cluster. The pruning of rendered objects
+  excludes that label, so a manifest ConfigMap is never mistaken for a stale rendered one.
 - **`--dry-run` is docker compose's global flag**, every progress line marked `DRY-RUN MODE - `. `up`
   and `down` (and `start`, `stop`, `kill`, built on them) make every decision they normally make and
   report it; nothing is built, pushed, loaded, created, deleted, waited for or published. A running
