@@ -29,6 +29,9 @@ const (
 
 // Requires is kind-compose.yml's requires: block.
 type Requires struct {
+	// KindCompose is a version constraint on kind-compose itself, checked
+	// before the rest of the file is decoded (CheckKindCompose).
+	KindCompose string `json:"kindCompose,omitempty"`
 	// Providers maps a provider's address (kind-compose/provider/<name>, or
 	// with its namespace) to a version constraint.
 	Providers map[string]string `json:"providers,omitempty"`

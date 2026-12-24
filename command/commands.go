@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/cli"
 	goplugin "github.com/hashicorp/go-plugin"
 
+	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/forward"
 	"github.com/blairham/kind-compose/internal/interrupt"
 )
@@ -141,6 +142,8 @@ func Run(args []string) int {
 
 // RunCustom runs the command line with the given streams. Tests use it.
 func RunCustom(args []string, in io.Reader, out, errOut io.Writer) int {
+	// kind-compose.yml's requires.kindCompose is checked against this build.
+	config.BuildVersion = Version
 	meta := Meta{UI: &cli.BasicUi{Reader: in, Writer: out, ErrorWriter: errOut}, Out: out, Err: errOut}
 	args = hoistGlobals(args)
 	c := &cli.CLI{
