@@ -117,6 +117,11 @@ func (e *Engine) planCluster(
 		if err := e.prune(ctx, cs, want); err != nil {
 			return err
 		}
+	}
+	if err := e.applyManifests(ctx, cs, out.Manifests, nsExists); err != nil {
+		problems = append(problems, err)
+	}
+	if nsExists {
 		if err := e.orphans(ctx, cs, o.RemoveOrphans); err != nil {
 			return err
 		}
@@ -346,6 +351,9 @@ func (e *Engine) planOffline(out *render.Output, sel map[string]bool) {
 	for _, obj := range out.Objects {
 		e.progress(" ✔ %s %s  %s", objectKind(resourceFor(obj)), obj.GetName(), actionCreate)
 	}
+	for _, m := range out.Manifests {
+		e.progress(" ✔ %s %s  %s", m.GetKind(), m.GetName(), actionCreate)
+	}
 	for _, s := range out.Services {
 		if !sel[s.Name] {
 			continue
@@ -447,6 +455,9 @@ func (e *Engine) planRemoveAll(ctx context.Context, cs *kubernetes.Clientset, vo
 	// prune honors DryRun too: with nothing wanted, it reports every object.
 	if perr := e.prune(ctx, cs, nil); perr != nil {
 		return perr
+	}
+	if merr := e.applyManifests(ctx, cs, nil, true); merr != nil {
+		return merr
 	}
 	if volumes {
 		pvcs, lerr := cs.CoreV1().PersistentVolumeClaims(ns).List(ctx, list)

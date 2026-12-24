@@ -28,6 +28,7 @@ import (
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/docker"
 	"github.com/blairham/kind-compose/internal/fragments"
+	"github.com/blairham/kind-compose/internal/manifests"
 	"github.com/blairham/kind-compose/internal/output"
 	"github.com/blairham/kind-compose/internal/render"
 	"github.com/blairham/kind-compose/internal/target"
@@ -210,7 +211,14 @@ func (e *Engine) progress(format string, args ...any) {
 
 // Render renders the project for the current target.
 func (e *Engine) Render(ctx context.Context) (*render.Output, error) {
-	return render.Render(e.Project, e.renderOptions(ctx))
+	out, err := render.Render(e.Project, e.renderOptions(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if err := e.loadManifests(out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func dnsName(s string) string { return compose.DNSName(s) }
@@ -409,11 +417,12 @@ func (e *Engine) applyObjects(
 }
 
 // prune deletes the project's Services, ConfigMaps and Secrets that are no
-// longer rendered, as compose removes what the file no longer names.
+// longer rendered, as compose removes what the file no longer names. Objects
+// from manifests: are applyManifests's.
 func (e *Engine) prune(ctx context.Context, cs *kubernetes.Clientset, want map[string]bool) error {
 	ns := e.Namespace()
 	core := cs.CoreV1()
-	list := metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name)}
+	list := metav1.ListOptions{LabelSelector: projectSelector(e.Project.Name) + ",!" + manifests.LabelManifest}
 	svcs, err := core.Services(ns).List(ctx, list)
 	if err != nil {
 		return err

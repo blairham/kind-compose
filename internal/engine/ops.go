@@ -241,6 +241,9 @@ func (e *Engine) removeAll(ctx context.Context, cs *kubernetes.Clientset, timeou
 	if err := e.apply(ctx, cs, nil); err != nil {
 		return err
 	}
+	if err := e.applyManifests(ctx, cs, nil, true); err != nil {
+		return err
+	}
 	if volumes {
 		claims := cs.CoreV1().PersistentVolumeClaims(ns)
 		pvcs, err := claims.List(ctx, list)
@@ -482,6 +485,7 @@ func (e *Engine) Convert(ctx context.Context) error {
 	for _, o := range out.Objects {
 		docs = append(docs, o)
 	}
+	docs = append(docs, manifestDocs(out)...)
 	for _, s := range out.Services {
 		if s.Controller != nil {
 			// the controller makes the pods: its template is what is applied

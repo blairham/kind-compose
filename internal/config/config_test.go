@@ -198,3 +198,24 @@ func TestPublishValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestsAreRelativeToTheFile(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "rbac.yaml", "")
+	write(t, dir, "kind-compose.yml", "manifests: rbac.yaml\n")
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	f, err := config.Load("", sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Manifests) != 1 || f.Manifests[0] != filepath.Join(dir, "rbac.yaml") {
+		t.Fatalf("manifests = %v", f.Manifests)
+	}
+	write(t, dir, "kind-compose.yml", "manifests: [rbac.yaml, missing/]\n")
+	if _, err := config.Load("", dir); err == nil || !strings.Contains(err.Error(), "manifests:") {
+		t.Fatalf("a missing manifest: err = %v", err)
+	}
+}

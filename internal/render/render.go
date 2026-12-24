@@ -40,6 +40,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -154,6 +155,11 @@ type Output struct {
 	// Objects are the Services, ConfigMaps and Secrets the pods rely on.
 	// They are applied before any pod.
 	Objects []Object
+	// Manifests are kind-compose.yml's manifests: objects, in the project's
+	// namespace with its labels. Render leaves them empty (it reads only the
+	// compose project); the engine fills them, and up applies them after
+	// Objects and before any pod.
+	Manifests []*unstructured.Unstructured
 	// Binds are the host paths bind-mounted by any service.
 	Binds []string
 	// NamedVolumes are the resolved names of the named volumes in use.
