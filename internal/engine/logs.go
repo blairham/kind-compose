@@ -119,9 +119,28 @@ func (e *Engine) newLogSession(cs *kubernetes.Clientset, o LogsOptions, cancel c
 	return ls
 }
 
+// prefixWidth widens the log prefix to the longest name among the pods
+// streamed (only number index, if set). The compose replica count sizes it
+// up front, but a global service's pods are numbered by node at runtime
+// (numberGlobal), so on ten or more nodes agent-10 is wider than any name
+// the compose file predicts. It never narrows, so the column stays put.
+func prefixWidth(width int, pods []corev1.Pod, index int) int {
+	for i := range pods {
+		p := &pods[i]
+		if index > 0 && render.Replica(p) != fmt.Sprint(index) {
+			continue
+		}
+		width = max(width, len(containerName(p)))
+	}
+	return width
+}
+
 // poll starts a stream for every new pod and announces exits; it reports
 // whether every pod has exited.
 func (ls *logSession) poll(ctx context.Context, pods []corev1.Pod) bool {
+	ls.mu.Lock()
+	ls.width = prefixWidth(ls.width, pods, ls.o.Index)
+	ls.mu.Unlock()
 	allExited := len(pods) > 0
 	for i := range pods {
 		p := pods[i]

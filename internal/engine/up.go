@@ -227,10 +227,12 @@ func (e *Engine) orphans(ctx context.Context, cs *kubernetes.Clientset, remove b
 	for _, n := range e.Project.ServiceNames() {
 		known[dnsName(n)] = true
 	}
-	var orphans []string
-	for _, p := range pods {
+	var orphans, shown []string
+	for i := range pods {
+		p := &pods[i]
 		if !known[p.Labels[render.LabelService]] {
 			orphans = append(orphans, p.Name)
+			shown = append(shown, containerName(p))
 		}
 	}
 	if len(orphans) == 0 {
@@ -239,11 +241,11 @@ func (e *Engine) orphans(ctx context.Context, cs *kubernetes.Clientset, remove b
 	if !remove {
 		e.progress(
 			"WARN Found orphan containers (%s) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up.",
-			strings.Join(orphans, ", "),
+			strings.Join(shown, ", "),
 		)
 		return nil
 	}
-	for _, n := range orphans {
+	for _, n := range shown {
 		e.progress(" ✔ Container %s  Removed", n)
 	}
 	if e.DryRun {
@@ -357,6 +359,9 @@ func (e *Engine) reconcile(ctx context.Context, cs *kubernetes.Clientset, s *ren
 	if err != nil {
 		return err
 	}
+	if existing, err = e.removeGlobalPods(ctx, cs, existing); err != nil {
+		return err
+	}
 	have := map[string]*corev1.Pod{}
 	for i := range existing {
 		have[existing[i].Name] = &existing[i]
@@ -445,19 +450,56 @@ func (e *Engine) removeExtra(
 	existing []corev1.Pod,
 	want map[string]bool,
 ) error {
-	var extra []string
-	for _, p := range existing {
-		if !want[p.Name] {
-			extra = append(extra, p.Name)
-		}
-	}
+	extra, shown := unwanted(existing, want)
 	if len(extra) == 0 {
 		return nil
 	}
-	for _, n := range extra {
+	for _, n := range shown {
 		e.progress(" ✔ Container %s  Removed", n)
 	}
 	return deletePods(ctx, cs, e.Namespace(), extra, nil)
+}
+
+// unwanted lists the pods not in want: their real names, to delete, and
+// the names to report, which for a DaemonSet's pod is <service>-<n>
+// (containerName), never the controller's name the user never sees.
+func unwanted(existing []corev1.Pod, want map[string]bool) (names, shown []string) {
+	for i := range existing {
+		p := &existing[i]
+		if !want[p.Name] {
+			names = append(names, p.Name)
+			shown = append(shown, containerName(p))
+		}
+	}
+	return names, shown
+}
+
+// removeGlobalPods deletes the pods a service's DaemonSet ran, now that it
+// runs as replicas again, before its new pods are made: removed afterwards,
+// agent-1's "Removed" would follow the new agent-1's "Started". It returns
+// the rest of existing.
+func (e *Engine) removeGlobalPods(
+	ctx context.Context,
+	cs *kubernetes.Clientset,
+	existing []corev1.Pod,
+) ([]corev1.Pod, error) {
+	global, rest := splitGlobal(existing)
+	if err := e.removeExtra(ctx, cs, global, nil); err != nil {
+		return nil, err
+	}
+	return rest, nil
+}
+
+// splitGlobal separates a DaemonSet's pods from the rest.
+func splitGlobal(pods []corev1.Pod) (global, rest []corev1.Pod) {
+	for i := range pods {
+		if render.Global(&pods[i]) {
+			global = append(global, pods[i])
+		} else {
+			rest = append(rest, pods[i])
+		}
+	}
+	return global, rest
 }
 
 // waitCondition blocks until a dependency satisfies a depends_on condition.

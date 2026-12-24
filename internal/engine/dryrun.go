@@ -301,6 +301,13 @@ func (e *Engine) planService(
 	if s.DaemonSet != nil {
 		return e.planGlobal(ctx, cs, s, o, existing, nsExists)
 	}
+	// A former DaemonSet's pods go first, as reconcile removes them
+	// (removeGlobalPods).
+	global, existing := splitGlobal(existing)
+	_, shown := unwanted(global, nil)
+	for _, n := range shown {
+		e.progress(" ✔ Container %s  Removed", n)
+	}
 	var problems []error
 	if s.Controller != nil && nsExists {
 		// The controller makes the pods: the server judges its template.
@@ -324,10 +331,9 @@ func (e *Engine) planService(
 		}
 		e.progress(" ✔ Container %s  Started", pod.Name)
 	}
-	for _, p := range existing {
-		if !want[p.Name] {
-			e.progress(" ✔ Container %s  Removed", p.Name)
-		}
+	_, shown = unwanted(existing, want)
+	for _, n := range shown {
+		e.progress(" ✔ Container %s  Removed", n)
 	}
 	return problems
 }
