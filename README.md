@@ -33,6 +33,19 @@ targets:
 
 Without it, kind-compose reads `compose.yaml` / `docker-compose.yml` and uses a local kind cluster.
 
+When the machines and CI runners that deploy a project may have different kind-compose releases, the
+file can name the releases it needs, as a version range:
+
+```yaml
+requires:
+  kindCompose: ">= 0.15"
+```
+
+It is checked before anything else in the file, so an older release refuses with the installed and the
+required versions rather than stumbling on a key it does not know. A development build (`dev`, or a
+`make build` that is not exactly a tag) skips the check. Releases from before `requires.kindCompose`
+existed cannot honor it: to them it is just an unknown key.
+
 To run on a cluster you share with other projects and tools, such as `kind-k8s`, name it and mark it
 shared. The first `up` creates it if it does not exist, adds its context to your kubeconfig (without
 switching your current context), and mounts your home directory for bind mounts; every later `up`, from

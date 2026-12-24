@@ -234,11 +234,15 @@ func Load(path, workDir string) (*File, error) {
 	return f, nil
 }
 
-// readFile parses kind-compose.yml at path, rejecting unknown keys.
+// readFile parses kind-compose.yml at path, rejecting unknown keys once
+// requires.kindCompose, read first, admits this kind-compose.
 func (f *File) readFile(path string) error {
 	b, err := os.ReadFile(path) //nolint:gosec // the kind-compose.yml the user names or we found
 	if err != nil {
 		return err
+	}
+	if verr := checkRequiredVersion(b); verr != nil {
+		return fmt.Errorf("%s: %w", path, verr)
 	}
 	if uerr := yaml.UnmarshalStrict(b, f); uerr != nil {
 		return fmt.Errorf("%s: %w", path, uerr)
