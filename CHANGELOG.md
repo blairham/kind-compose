@@ -7,6 +7,21 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.15.0](https://github.com/blairham/kind-compose/compare/v0.14.3...v0.15.0) (2026-12-24)
+
+
+### Added
+
+* **config:** let a project own extra Kubernetes objects with manifests: ([#118](https://github.com/blairham/kind-compose/issues/118)) ([d9904d7](https://github.com/blairham/kind-compose/commit/d9904d753c02a2d4180bc3cd17296fa1cfe0846e)), closes [#102](https://github.com/blairham/kind-compose/issues/102)
+* **config:** let kind-compose.yml require a kind-compose version ([#119](https://github.com/blairham/kind-compose/issues/119)) ([ac2148c](https://github.com/blairham/kind-compose/commit/ac2148c5a0689feb129fe180aead099d43fa008c))
+* **render:** run deploy.mode global as a DaemonSet on remote targets ([#122](https://github.com/blairham/kind-compose/issues/122)) ([2a0ac4b](https://github.com/blairham/kind-compose/commit/2a0ac4be9421cbf238663c56b05751fa8a648d97)), closes [#114](https://github.com/blairham/kind-compose/issues/114)
+* **target:** honor registry, volumeSize, storageClass and publish on a provider's kind handle ([#117](https://github.com/blairham/kind-compose/issues/117)) ([dbc168e](https://github.com/blairham/kind-compose/commit/dbc168ec43b998f3d9a873e733d1f0de4fe4b874)), closes [#109](https://github.com/blairham/kind-compose/issues/109)
+
+
+### Fixed
+
+* **render:** report deploy.mode global instead of dropping it ([#115](https://github.com/blairham/kind-compose/issues/115)) ([07d5109](https://github.com/blairham/kind-compose/commit/07d5109ce292d23faa59716249f32e8eadd45ddd)), closes [#114](https://github.com/blairham/kind-compose/issues/114)
+
 ## [0.14.3](https://github.com/blairham/kind-compose/compare/v0.14.2...v0.14.3) (2026-12-23)
 
 
