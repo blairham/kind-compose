@@ -7,6 +7,20 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.16.0](https://github.com/blairham/kind-compose/compare/v0.15.0...v0.16.0) (2026-12-25)
+
+
+### Added
+
+* **target:** a kind handle maps a registry name to its push address ([#123](https://github.com/blairham/kind-compose/issues/123)) ([1e52552](https://github.com/blairham/kind-compose/commit/1e52552ca027d4d0264646159c6648d2d66a67d0)), closes [#121](https://github.com/blairham/kind-compose/issues/121)
+* **target:** honor the remote keys on a kind handle under isolation: vcluster ([#125](https://github.com/blairham/kind-compose/issues/125)) ([2fd3b0f](https://github.com/blairham/kind-compose/commit/2fd3b0f8c4c46d183adb35354c04c9a3dde66b02))
+
+
+### Fixed
+
+* **engine:** show a global service's runtime numbers everywhere ([#127](https://github.com/blairham/kind-compose/issues/127)) ([56da7e7](https://github.com/blairham/kind-compose/commit/56da7e7b95b82599d818a8631928d0bf3cf89e5d)), closes [#126](https://github.com/blairham/kind-compose/issues/126)
+* **target:** keep a provider target's record until down -v's Delete succeeds ([#130](https://github.com/blairham/kind-compose/issues/130)) ([dae1fb4](https://github.com/blairham/kind-compose/commit/dae1fb4a430fd9158bbf6849c470af05d2aba321)), closes [#129](https://github.com/blairham/kind-compose/issues/129)
+
 ## [0.15.0](https://github.com/blairham/kind-compose/compare/v0.14.3...v0.15.0) (2026-12-24)
 
 
