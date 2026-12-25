@@ -24,5 +24,11 @@
       matchPackageNames: ["/^charm\\.land/.*$/", "/^github\\.com/charmbracelet/.*$/", "github.com/blairham/tuikit"],
       groupName: "charm",
     },
+    // Generated gRPC code is tied to both modules.
+    {
+      matchManagers: ["gomod"],
+      matchPackageNames: ["google.golang.org/grpc", "google.golang.org/protobuf"],
+      groupName: "grpc",
+    },
   ],
 }
