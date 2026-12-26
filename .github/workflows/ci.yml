@@ -61,10 +61,11 @@ jobs:
     name: Backend (kind)
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      KIND_COMPOSE_STATE_DIR: ${{ runner.temp }}/state
-      XDG_CONFIG_HOME: ${{ runner.temp }}/config
     steps:
+      - name: Keep kind-compose's state and config in scratch directories
+        run: |
+          echo "KIND_COMPOSE_STATE_DIR=$RUNNER_TEMP/state" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/config" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
