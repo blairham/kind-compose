@@ -1,0 +1,46 @@
+exit: 0
+--- stdout
+name: layered
+services:
+  base:
+    restart: "no"
+    environment:
+      OVERRIDDEN: "yes"
+      SHARED: "1"
+    image: example.dev/base:4.1
+    networks:
+      default: null
+    stop_signal: SIGINT
+    ports:
+      - mode: ingress
+        target: 80
+        published: "8081"
+        protocol: tcp
+  child:
+    restart: "no"
+    environment:
+      SHARED: "1"
+    image: example.dev/child:4.1
+    networks:
+      default: null
+    stop_grace_period: 3s
+    ports:
+      - mode: ingress
+        target: 80
+        published: "8081"
+        protocol: tcp
+  cron:
+    command:
+      - run
+      - fallback
+    image: example.dev/cron:1
+    networks:
+      default: null
+networks:
+  default:
+    name: layered_default
+x-common:
+  environment:
+    SHARED: "1"
+  restart: "no"
+--- stderr

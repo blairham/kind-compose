@@ -1,0 +1,66 @@
+exit: 0
+--- stdout
+name: basic
+services:
+  db:
+    image: redis:7.0
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: data
+        target: /data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 2s
+      retries: 10
+  migrate:
+    command:
+      - sh
+      - -c
+      - echo migrated; nc -z db 6379 && echo db-reachable-by-name
+    image: busybox:1.36
+    networks:
+      default: null
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+  web:
+    environment:
+      GREETING: hello
+    networks:
+      default: null
+    volumes:
+      - type: bind
+        source: <repo>/examples/basic/site
+        target: /usr/share/nginx/html
+        read_only: true
+        bind: {}
+    build:
+      context: <repo>/examples/basic/web
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+      migrate:
+        condition: service_completed_successfully
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 80
+        published: "18473"
+        protocol: tcp
+networks:
+  default:
+    name: basic_default
+volumes:
+  data:
+    name: basic_data
+--- stderr

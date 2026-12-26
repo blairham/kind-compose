@@ -1,0 +1,46 @@
+name: stateful
+services:
+  queue:
+    image: example.dev/queue:5
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [qdata:/var/lib/queue]
+    restart: always
+    healthcheck:
+      test: ["CMD", "queue-ctl", "status"]
+  consumer:
+    image: example.dev/consumer:2
+    volumes: [qdata:/var/lib/queue:ro]
+    restart: unless-stopped
+    depends_on:
+      queue: {condition: service_healthy}
+    deploy:
+      replicas: 3
+  agent:
+    image: example.dev/agent:1
+    deploy:
+      mode: global
+  app:
+    build: ./app
+    ports: ["8080:8080"]
+    secrets: [apikey]
+    configs: [settings]
+    x-kind-compose:
+      secretEnv:
+        API_KEY: {secret: apikey-secret, key: value}
+  claim:
+    image: example.dev/tool:1
+    volumes:
+      - type: volume
+        source: existing
+        target: /data
+volumes:
+  qdata: {}
+  existing:
+    external: true
+secrets:
+  apikey:
+    environment: PIN_API_KEY
+configs:
+  settings:
+    content: |
+      mode=pin

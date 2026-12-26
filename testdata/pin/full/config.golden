@@ -1,0 +1,184 @@
+exit: 0
+--- stdout
+name: full
+services:
+  api:
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "268435456"
+        reservations:
+          cpus: 0.25
+          memory: "134217728"
+    restart: on-failure
+    links:
+      - db:database
+    cap_add:
+      - NET_ADMIN
+    command:
+      - serve
+      - --port
+      - "8000"
+    configs:
+      - source: app
+        target: /etc/app/app.conf
+    entrypoint:
+      - /bin/api
+    environment:
+      EMPTY: null
+      FROM_FILE: "yes"
+      LOG_LEVEL: debug
+    env_file:
+      - path: <repo>/testdata/pin/full/api.env
+    hostname: api-host
+    image: example.dev/api:3
+    networks:
+      default: null
+    secrets:
+      - source: token
+        target: /run/secrets/token
+      - source: token
+        target: /run/custom/token
+    user: 1000:1000
+    working_dir: /srv
+    depends_on:
+      db:
+        condition: service_started
+        restart: true
+        required: true
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O-
+        - http://localhost:8000/health
+      timeout: 2s
+      interval: 5s
+      retries: 3
+      start_period: 10s
+    x-kind-compose:
+      serviceAccount: api
+      tolerations:
+        - effect: NoSchedule
+          key: dedicated
+          operator: Equal
+          value: api
+  db:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.disk == ssd
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: example
+    image: example.dev/postgres:17
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: pgdata
+        target: /var/lib/postgresql/data
+        volume: {}
+      - type: volume
+        source: shared
+        target: /shared
+        volume: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready
+      interval: 2s
+  oneshot:
+    command:
+      - migrate
+      - up
+    image: example.dev/migrate:1
+    networks:
+      default: null
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+  proxy:
+    image: example.dev/proxy:1.2
+    labels:
+      tier: edge
+    networks:
+      default:
+        aliases:
+          - edge
+          - gateway
+    stop_grace_period: 30s
+    volumes:
+      - type: bind
+        source: <repo>/testdata/pin/full/site
+        target: /usr/share/nginx/html
+        read_only: true
+        bind: {}
+      - type: tmpfs
+        target: /var/cache/proxy
+    depends_on:
+      api:
+        condition: service_healthy
+        required: true
+    ports:
+      - mode: ingress
+        target: 80
+        published: "8080"
+        protocol: tcp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 443
+        published: "8443"
+        protocol: tcp
+      - mode: ingress
+        target: 9000
+        published: "19000"
+        protocol: udp
+  worker:
+    restart: always
+    gpus:
+      - driver: nvidia
+        count: 1
+    image: example.dev/worker:dev
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: shared
+        target: /shared
+        volume: {}
+    build:
+      context: <repo>/testdata/pin/full/worker
+      dockerfile: Dockerfile
+      args:
+        VERSION: "1"
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+networks:
+  default:
+    name: full_default
+volumes:
+  outside:
+    name: outside
+    external: true
+  pgdata:
+    name: full_pgdata
+  shared:
+    name: full-shared-data
+secrets:
+  token:
+    name: full_token
+    file: <repo>/testdata/pin/full/conf/token.txt
+configs:
+  app:
+    name: full_app
+    file: <repo>/testdata/pin/full/conf/app.conf
+--- stderr

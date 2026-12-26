@@ -1,0 +1,5 @@
+services:
+  base:
+    environment:
+      OVERRIDDEN: "yes"
+    stop_signal: SIGINT

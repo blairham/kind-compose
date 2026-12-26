@@ -1,0 +1,487 @@
+exit: 0
+--- stdout
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: agent
+  name: agent
+  namespace: stateful
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: stateful
+    kind-compose/service: agent
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+binaryData:
+  content: bW9kZT1waW4K
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+  name: config-stateful-settings
+  namespace: stateful
+---
+apiVersion: v1
+data:
+  content: cGlubmVk
+kind: Secret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+  name: secret-stateful-apikey
+  namespace: stateful
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: app
+  name: app
+  namespace: stateful
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-8080
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: stateful
+    kind-compose/service: app
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: claim
+  name: claim
+  namespace: stateful
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: stateful
+    kind-compose/service: claim
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/volume: stateful-qdata
+  name: stateful-qdata
+  namespace: stateful
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: gp3
+status: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: queue
+  name: queue
+  namespace: stateful
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-5672
+    port: 5672
+    protocol: TCP
+    targetPort: 5672
+  - name: tcp-15672
+    port: 15672
+    protocol: TCP
+    targetPort: 15672
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: stateful
+    kind-compose/service: queue
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: consumer
+  name: consumer
+  namespace: stateful
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: stateful
+    kind-compose/service: consumer
+status:
+  loadBalancer: {}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: agent
+  name: agent
+  namespace: stateful
+spec:
+  selector:
+    matchExpressions:
+    - key: kind-compose/oneoff
+      operator: DoesNotExist
+    matchLabels:
+      kind-compose/global: "true"
+      kind-compose/project: stateful
+      kind-compose/service: agent
+  template:
+    metadata:
+      annotations:
+        kind-compose/config-hash: 40571991166a22b1
+      labels:
+        app.kubernetes.io/managed-by: kind-compose
+        kind-compose/global: "true"
+        kind-compose/project: stateful
+        kind-compose/service: agent
+    spec:
+      containers:
+      - image: example.dev/agent:1
+        imagePullPolicy: IfNotPresent
+        name: agent
+        resources: {}
+      enableServiceLinks: false
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 10
+  updateStrategy:
+    type: OnDelete
+status:
+  currentNumberScheduled: 0
+  desiredNumberScheduled: 0
+  numberMisscheduled: 0
+  numberReady: 0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: 4b23624a604192b3
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/replica: "1"
+    kind-compose/service: app
+  name: app-1
+  namespace: stateful
+spec:
+  containers:
+  - env:
+    - name: API_KEY
+      valueFrom:
+        secretKeyRef:
+          key: value
+          name: apikey-secret
+    image: registry.example.dev/pin/stateful-app:latest
+    imagePullPolicy: IfNotPresent
+    name: app
+    ports:
+    - containerPort: 8080
+      protocol: TCP
+    resources: {}
+    volumeMounts:
+    - mountPath: /settings
+      name: v0
+      readOnly: true
+      subPath: content
+    - mountPath: /run/secrets/apikey
+      name: v1
+      readOnly: true
+      subPath: content
+  enableServiceLinks: false
+  hostname: app-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - configMap:
+      name: config-stateful-settings
+    name: v0
+  - name: v1
+    secret:
+      secretName: secret-stateful-apikey
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: bbaaf8cbe1b2c360
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/replica: "1"
+    kind-compose/service: claim
+  name: claim-1
+  namespace: stateful
+spec:
+  containers:
+  - image: example.dev/tool:1
+    imagePullPolicy: IfNotPresent
+    name: claim
+    resources: {}
+    volumeMounts:
+    - mountPath: /data
+      name: v0
+  enableServiceLinks: false
+  hostname: claim-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - name: v0
+    persistentVolumeClaim:
+      claimName: existing
+status: {}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: queue
+  name: queue
+  namespace: stateful
+spec:
+  ordinals:
+    start: 1
+  podManagementPolicy: Parallel
+  replicas: 1
+  selector:
+    matchExpressions:
+    - key: kind-compose/oneoff
+      operator: DoesNotExist
+    matchLabels:
+      kind-compose/project: stateful
+      kind-compose/service: queue
+  serviceName: queue
+  template:
+    metadata:
+      annotations:
+        kind-compose/config-hash: aca81e3242e05de2
+      labels:
+        app.kubernetes.io/managed-by: kind-compose
+        kind-compose/project: stateful
+        kind-compose/service: queue
+    spec:
+      containers:
+      - image: example.dev/queue:5
+        imagePullPolicy: IfNotPresent
+        name: queue
+        ports:
+        - containerPort: 5672
+          protocol: TCP
+        - containerPort: 15672
+          protocol: TCP
+        readinessProbe:
+          exec:
+            command:
+            - queue-ctl
+            - status
+          failureThreshold: 3
+          periodSeconds: 30
+          successThreshold: 1
+          timeoutSeconds: 30
+        resources: {}
+        volumeMounts:
+        - mountPath: /var/lib/queue
+          name: v0
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - cp
+        - /bin/busybox
+        - /kc-fill-tools/busybox
+        image: busybox:1.37.0-musl
+        imagePullPolicy: IfNotPresent
+        name: kc-fill-tools
+        resources: {}
+        volumeMounts:
+        - mountPath: /kc-fill-tools
+          name: kc-fill-tools
+      - command:
+        - /kc-fill-tools/busybox
+        - sh
+        - -c
+        - |
+          set -eu
+          bb=/kc-fill-tools/busybox
+          while [ $# -gt 0 ]; do
+            src="$1" dst="$2"; shift 2
+            if [ -n "$("$bb" ls -A "$dst")" ] || [ ! -d "$src" ]; then continue; fi
+            "$bb" cp -a "$src/." "$dst/"
+            "$bb" chown "$("$bb" stat -c %u:%g "$src")" "$dst"
+            "$bb" chmod "$("$bb" stat -c %a "$src")" "$dst"
+          done
+        - sh
+        - /var/lib/queue
+        - /kc-fill/0
+        image: example.dev/queue:5
+        imagePullPolicy: IfNotPresent
+        name: kc-fill
+        resources: {}
+        securityContext:
+          runAsGroup: 0
+          runAsNonRoot: false
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /kc-fill-tools
+          name: kc-fill-tools
+          readOnly: true
+        - mountPath: /kc-fill/0
+          name: v0
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 10
+      volumes:
+      - name: v0
+        persistentVolumeClaim:
+          claimName: stateful-qdata
+      - emptyDir: {}
+        name: kc-fill-tools
+  updateStrategy:
+    type: OnDelete
+status:
+  availableReplicas: 0
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: stateful
+    kind-compose/service: consumer
+  name: consumer
+  namespace: stateful
+spec:
+  ordinals:
+    start: 1
+  podManagementPolicy: Parallel
+  replicas: 3
+  selector:
+    matchExpressions:
+    - key: kind-compose/oneoff
+      operator: DoesNotExist
+    matchLabels:
+      kind-compose/project: stateful
+      kind-compose/service: consumer
+  serviceName: consumer
+  template:
+    metadata:
+      annotations:
+        kind-compose/config-hash: 7c56c9ee01d15050
+      labels:
+        app.kubernetes.io/managed-by: kind-compose
+        kind-compose/project: stateful
+        kind-compose/service: consumer
+    spec:
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                kind-compose/project: stateful
+                kind-compose/service: queue
+            topologyKey: kubernetes.io/hostname
+      containers:
+      - image: example.dev/consumer:2
+        imagePullPolicy: IfNotPresent
+        name: consumer
+        resources: {}
+        volumeMounts:
+        - mountPath: /var/lib/queue
+          name: v0
+          readOnly: true
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - cp
+        - /bin/busybox
+        - /kc-fill-tools/busybox
+        image: busybox:1.37.0-musl
+        imagePullPolicy: IfNotPresent
+        name: kc-fill-tools
+        resources: {}
+        volumeMounts:
+        - mountPath: /kc-fill-tools
+          name: kc-fill-tools
+      - command:
+        - /kc-fill-tools/busybox
+        - sh
+        - -c
+        - |
+          set -eu
+          bb=/kc-fill-tools/busybox
+          while [ $# -gt 0 ]; do
+            src="$1" dst="$2"; shift 2
+            if [ -n "$("$bb" ls -A "$dst")" ] || [ ! -d "$src" ]; then continue; fi
+            "$bb" cp -a "$src/." "$dst/"
+            "$bb" chown "$("$bb" stat -c %u:%g "$src")" "$dst"
+            "$bb" chmod "$("$bb" stat -c %a "$src")" "$dst"
+          done
+        - sh
+        - /var/lib/queue
+        - /kc-fill/0
+        image: example.dev/consumer:2
+        imagePullPolicy: IfNotPresent
+        name: kc-fill
+        resources: {}
+        securityContext:
+          runAsGroup: 0
+          runAsNonRoot: false
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /kc-fill-tools
+          name: kc-fill-tools
+          readOnly: true
+        - mountPath: /kc-fill/0
+          name: v0
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 10
+      volumes:
+      - name: v0
+        persistentVolumeClaim:
+          claimName: stateful-qdata
+      - emptyDir: {}
+        name: kc-fill-tools
+  updateStrategy:
+    type: OnDelete
+status:
+  availableReplicas: 0
+  replicas: 0
+--- stderr

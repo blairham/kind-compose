@@ -1,0 +1,99 @@
+exit: 0
+--- stdout
+name: stateful
+services:
+  agent:
+    deploy:
+      mode: global
+    image: example.dev/agent:1
+    networks:
+      default: null
+  app:
+    configs:
+      - source: settings
+    networks:
+      default: null
+    secrets:
+      - source: apikey
+        target: /run/secrets/apikey
+    build:
+      context: <repo>/testdata/pin/stateful/app
+      dockerfile: Dockerfile
+    ports:
+      - mode: ingress
+        target: 8080
+        published: "8080"
+        protocol: tcp
+    x-kind-compose:
+      secretEnv:
+        API_KEY:
+          key: value
+          secret: apikey-secret
+  claim:
+    image: example.dev/tool:1
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: existing
+        target: /data
+  consumer:
+    deploy:
+      replicas: 3
+    restart: unless-stopped
+    image: example.dev/consumer:2
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: qdata
+        target: /var/lib/queue
+        read_only: true
+        volume: {}
+    depends_on:
+      queue:
+        condition: service_healthy
+        required: true
+  queue:
+    restart: always
+    image: example.dev/queue:5
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: qdata
+        target: /var/lib/queue
+        volume: {}
+    healthcheck:
+      test:
+        - CMD
+        - queue-ctl
+        - status
+    ports:
+      - mode: ingress
+        target: 5672
+        published: "5672"
+        protocol: tcp
+      - mode: ingress
+        target: 15672
+        published: "15672"
+        protocol: tcp
+networks:
+  default:
+    name: stateful_default
+volumes:
+  existing:
+    name: existing
+    external: true
+  qdata:
+    name: stateful_qdata
+secrets:
+  apikey:
+    name: stateful_apikey
+    environment: PIN_API_KEY
+configs:
+  settings:
+    name: stateful_settings
+    content: |
+      mode=pin
+--- stderr
