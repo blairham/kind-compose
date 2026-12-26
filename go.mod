@@ -5,10 +5,10 @@ go 1.27.5
 require (
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
-	github.com/blairham/cluster-providers v0.2.0
+	github.com/blairham/cluster-providers v0.3.0
 	github.com/blairham/cluster-providers/eks v0.0.1
 	github.com/blairham/cluster-providers/k3s v0.0.0
-	github.com/blairham/cluster-providers/vcluster v0.0.0
+	github.com/blairham/cluster-providers/vcluster v0.1.0
 	github.com/blairham/kind-aws v0.21.1
 	github.com/blairham/kind-aws/addons v0.0.0
 	github.com/blairham/plugin-registry v0.4.1
@@ -204,5 +204,3 @@ require (
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v7 v7.0.1 // indirect
 )
-
-replace github.com/blairham/cluster-providers/vcluster => ../cluster-providers-vcluster-values/vcluster
