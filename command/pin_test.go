@@ -50,7 +50,8 @@ var pinCases = []pinCase{
 
 // TestComposeFilesArePinned runs each pinned command line in-process, the
 // way a user's shell would, and compares its exit code, output and warnings
-// with the golden file. Absolute paths are written as <repo>.
+// with the golden file. Absolute paths are written as <repo>, and a config
+// hash that covers one is masked (pathFreeHashes).
 func TestComposeFilesArePinned(t *testing.T) {
 	repo, err := filepath.Abs("..")
 	if err != nil {
@@ -67,7 +68,7 @@ func TestComposeFilesArePinned(t *testing.T) {
 			}
 			r := run(t, args...)
 			got := strings.ReplaceAll(
-				fmt.Sprintf("exit: %d\n--- stdout\n%s--- stderr\n%s", r.code, r.out, r.err),
+				fmt.Sprintf("exit: %d\n--- stdout\n%s--- stderr\n%s", r.code, pathFreeHashes(r.out, repo), r.err),
 				repo, "<repo>",
 			)
 			golden := filepath.Join(repo, "testdata", "pin", filepath.Base(dir), c.name+".golden")
@@ -129,4 +130,26 @@ func firstDifference(want, got string) string {
 		}
 	}
 	return "(no line differs; a trailing newline does)"
+}
+
+// pathFreeHashes masks the config hash of every document that holds an
+// absolute path under repo, such as a bind mount's hostPath: that hash
+// covers the path, so it differs with where the repository is checked out.
+// Every other document keeps its hash, so a change to how the hash is made,
+// which recreates every pod on the next up, still fails the pin.
+func pathFreeHashes(out, repo string) string {
+	docs := strings.Split(out, "\n---\n")
+	for i, d := range docs {
+		if !strings.Contains(d, repo) {
+			continue
+		}
+		lines := strings.Split(d, "\n")
+		for j, l := range lines {
+			if k, _, ok := strings.Cut(l, "kind-compose/config-hash: "); ok {
+				lines[j] = k + "kind-compose/config-hash: <covers the checkout path>"
+			}
+		}
+		docs[i] = strings.Join(lines, "\n")
+	}
+	return strings.Join(docs, "\n---\n")
 }

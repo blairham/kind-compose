@@ -506,7 +506,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   annotations:
-    kind-compose/config-hash: a3042b3da093294e
+    kind-compose/config-hash: <covers the checkout path>
     tier: edge
   labels:
     app.kubernetes.io/managed-by: kind-compose
