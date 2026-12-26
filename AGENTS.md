@@ -24,6 +24,17 @@ context.
   It wraps `internal/`, adding nothing a command does not need. **The CLI uses only this API** (and `pkg/`):
   `architecture_test.go` fails on a `command/` or `cmd/` file that imports `internal/`. A command that
   needs something the API lacks adds it to the API.
+- `stackengine.go`: kind-compose as a stack-spec engine (`Driver`, `Entry`, `StackEngine`, registered
+  as `kind-compose`). `internal/stackmap` maps a stack onto a compose document (the one place that knows
+  what the neutral model means in compose), loaded by `compose.LoadModel` through the same compose-go
+  loader as a file, and run on `target.Session`, a context-like target built from the session's
+  kubeconfig bytes that runs no docker and keeps no state here (`engine.Engine.Hermetic`). Each
+  environment's record is the `kind-compose-stack` ConfigMap in its namespace: the compose document,
+  the endpoints, scale overrides, and the cluster ID it was made on, so `Status`, `Scale` and the rest
+  work without the stack. A `kubernetes:` block, a build, a host port, a bind mount and a secret as a
+  file are refused by `Check` before anything runs. `TestConformance` runs stack-spec's engine suite
+  when `KIND_COMPOSE_CONFORMANCE_KUBECONFIG` names a scratch cluster's kubeconfig; CI's `Engine
+  conformance (kind)` job does.
 - `cmd/kind-compose/` — `main`, one line: `os.Exit(command.Run(os.Args[1:]))`.
 - `command/` — the CLI, laid out as HashiCorp Nomad's: one type and one file per command, each embedding
   `Meta` (the UI, the raw streams, docker compose's global options). `commands.go` is the `hashicorp/cli`

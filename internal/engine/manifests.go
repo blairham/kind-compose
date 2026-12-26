@@ -330,6 +330,9 @@ func (e *Engine) manifestRecordPath() (string, error) {
 // readManifestRecord returns the recorded resources, none when there is no
 // record.
 func (e *Engine) readManifestRecord() ([]string, error) {
+	if e.Hermetic {
+		return nil, nil
+	}
 	p, err := e.manifestRecordPath()
 	if err != nil {
 		return nil, err
@@ -349,7 +352,7 @@ func (e *Engine) readManifestRecord() ([]string, error) {
 // writeManifestRecord replaces the record; with no resources it removes it.
 // A dry run writes nothing.
 func (e *Engine) writeManifestRecord(resources []string) error {
-	if e.DryRun {
+	if e.DryRun || e.Hermetic {
 		return nil
 	}
 	p, err := e.manifestRecordPath()

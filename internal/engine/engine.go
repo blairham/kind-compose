@@ -88,6 +88,12 @@ type Engine struct {
 	mu         sync.Mutex
 	// DryRun: see Options.DryRun.
 	DryRun bool
+	// Hermetic is an engine embedded with a project it did not load from
+	// files (a stack-spec stack): it keeps no state on this machine and runs
+	// no docker, so it never reads the image's healthcheck, records
+	// manifests or removes images. Such a project has no manifests or
+	// builds for any of that to matter.
+	Hermetic bool
 }
 
 // project is what New reads before it loads anything: kind-compose.yml,
@@ -230,6 +236,9 @@ func (e *Engine) renderOptions(ctx context.Context) render.Options {
 		ImageHealthcheck: func(image string) *types.HealthCheckConfig {
 			return docker.Healthcheck(ctx, image)
 		},
+	}
+	if e.Hermetic {
+		o.ImageHealthcheck = nil
 	}
 	e.Target.RenderOptions(&o)
 	return o

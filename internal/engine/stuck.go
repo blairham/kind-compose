@@ -56,7 +56,7 @@ func (e *Engine) stuckReasons(ctx context.Context, cs kubernetes.Interface, serv
 // stuckReason is why one pod is not ready, or "".
 func stuckReason(p *corev1.Pod, events []corev1.Event) string {
 	for _, c := range p.Status.ContainerStatuses {
-		if w := c.State.Waiting; w != nil && w.Reason != "" && w.Reason != "ContainerCreating" {
+		if w := c.State.Waiting; w != nil && w.Reason != "" && w.Reason != reasonCreating {
 			if w.Message != "" {
 				return clip(w.Reason + ": " + w.Message)
 			}

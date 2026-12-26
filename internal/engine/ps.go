@@ -261,7 +261,7 @@ func waitingStatus(cst *corev1.ContainerStatus) (state, status, health string, e
 			when = " " + duration(time.Since(t.FinishedAt.Time)) + " ago"
 		}
 		return stateRestarting, fmt.Sprintf("Restarting (%d)%s", code, when), "", code
-	case "ContainerCreating", "PodInitializing":
+	case reasonCreating, "PodInitializing":
 		return stateCreated, statusCreated, "", 0
 	default:
 		return stateCreated, w.Reason, "", 0

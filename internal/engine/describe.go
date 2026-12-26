@@ -113,9 +113,15 @@ func (e *Engine) Describe(ctx context.Context) (*Description, error) {
 const (
 	targetTypeKind    = "kind"
 	targetTypeContext = "context"
+	// targetTypeCluster is a session's cluster, which no kind-compose.yml
+	// names.
+	targetTypeCluster = "cluster"
 )
 
 func (e *Engine) targetType() string {
+	if e.File == nil {
+		return targetTypeCluster
+	}
 	if t, ok := e.File.Targets[e.TargetName]; ok && t.Kind == nil {
 		return targetTypeContext
 	}
