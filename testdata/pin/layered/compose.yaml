@@ -1,0 +1,20 @@
+name: layered
+x-common: &common
+  restart: "no"
+  environment:
+    SHARED: "1"
+services:
+  base:
+    <<: *common
+    image: example.dev/base:${TAG}
+    ports: ["${WEB_PORT}:80"]
+  child:
+    extends: {service: base}
+    image: example.dev/child:${TAG:-latest}
+    stop_grace_period: 3s
+  debug:
+    image: example.dev/debug:1
+    profiles: [debug]
+  cron:
+    image: example.dev/cron:1
+    command: ["run", "${UNSET_VAR:-fallback}"]

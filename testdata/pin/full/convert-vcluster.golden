@@ -1,0 +1,584 @@
+exit: 0
+--- stdout
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: db
+  name: db
+  namespace: full
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: db
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+binaryData:
+  content: c2V0dGluZz0xCg==
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+  name: config-full-app
+  namespace: full
+---
+apiVersion: v1
+data:
+  content: czNjcjN0LWZvci10ZXN0cwo=
+kind: Secret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+  name: secret-full-token
+  namespace: full
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: api
+  name: api
+  namespace: full
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-8000
+    port: 8000
+    protocol: TCP
+    targetPort: 8000
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: api
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: oneshot
+  name: oneshot
+  namespace: full
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: oneshot
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: proxy
+  name: proxy
+  namespace: full
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: tcp-443
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  - name: udp-9000
+    port: 9000
+    protocol: UDP
+    targetPort: 9000
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: proxy
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: proxy
+  name: proxy-published
+  namespace: full
+spec:
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: tcp-443
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  - name: udp-9000
+    port: 9000
+    protocol: UDP
+    targetPort: 9000
+  selector:
+    kind-compose/project: full
+    kind-compose/service: proxy
+  type: NodePort
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: worker
+  name: worker
+  namespace: full
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: worker
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: db
+  name: database
+  namespace: full
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: db
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: proxy
+  name: edge
+  namespace: full
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: tcp-443
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  - name: udp-9000
+    port: 9000
+    protocol: UDP
+    targetPort: 9000
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: proxy
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/service: proxy
+  name: gateway
+  namespace: full
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: tcp-443
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  - name: udp-9000
+    port: 9000
+    protocol: UDP
+    targetPort: 9000
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: full
+    kind-compose/service: proxy
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: f5cba6e355f732e3
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "1"
+    kind-compose/service: db
+  name: db-1
+  namespace: full
+spec:
+  containers:
+  - env:
+    - name: POSTGRES_PASSWORD
+      value: example
+    image: example.dev/postgres:17
+    imagePullPolicy: IfNotPresent
+    name: db
+    readinessProbe:
+      exec:
+        command:
+        - /bin/sh
+        - -c
+        - pg_isready
+      failureThreshold: 3
+      periodSeconds: 2
+      successThreshold: 1
+      timeoutSeconds: 30
+    resources: {}
+    volumeMounts:
+    - mountPath: /var/lib/postgresql/data
+      name: v0
+    - mountPath: /shared
+      name: v1
+  enableServiceLinks: false
+  hostname: db-1
+  nodeSelector:
+    disk: ssd
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - hostPath:
+      path: /var/lib/kind-compose/volumes/full_pgdata
+      type: DirectoryOrCreate
+    name: v0
+  - hostPath:
+      path: /var/lib/kind-compose/volumes/full-shared-data
+      type: DirectoryOrCreate
+    name: v1
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: ef1fcf57a31c6cc9
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "1"
+    kind-compose/service: api
+  name: api-1
+  namespace: full
+spec:
+  containers:
+  - args:
+    - serve
+    - --port
+    - "8000"
+    command:
+    - /bin/api
+    env:
+    - name: FROM_FILE
+      value: "yes"
+    - name: LOG_LEVEL
+      value: debug
+    image: example.dev/api:3
+    imagePullPolicy: IfNotPresent
+    name: api
+    ports:
+    - containerPort: 8000
+      protocol: TCP
+    readinessProbe:
+      exec:
+        command:
+        - wget
+        - -q
+        - -O-
+        - http://localhost:8000/health
+      failureThreshold: 3
+      periodSeconds: 5
+      successThreshold: 1
+      timeoutSeconds: 2
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 250m
+        memory: 128Mi
+    securityContext:
+      capabilities:
+        add:
+        - NET_ADMIN
+      runAsGroup: 1000
+      runAsUser: 1000
+    volumeMounts:
+    - mountPath: /etc/app/app.conf
+      name: v0
+      readOnly: true
+      subPath: content
+    - mountPath: /run/secrets/token
+      name: v1
+      readOnly: true
+      subPath: content
+    - mountPath: /run/custom/token
+      name: v2
+      readOnly: true
+      subPath: content
+    workingDir: /srv
+  enableServiceLinks: false
+  hostname: api-host
+  restartPolicy: OnFailure
+  serviceAccountName: api
+  terminationGracePeriodSeconds: 10
+  tolerations:
+  - effect: NoSchedule
+    key: dedicated
+    operator: Equal
+    value: api
+  volumes:
+  - configMap:
+      name: config-full-app
+    name: v0
+  - name: v1
+    secret:
+      secretName: secret-full-token
+  - name: v2
+    secret:
+      secretName: secret-full-token
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: ef1fcf57a31c6cc9
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "2"
+    kind-compose/service: api
+  name: api-2
+  namespace: full
+spec:
+  containers:
+  - args:
+    - serve
+    - --port
+    - "8000"
+    command:
+    - /bin/api
+    env:
+    - name: FROM_FILE
+      value: "yes"
+    - name: LOG_LEVEL
+      value: debug
+    image: example.dev/api:3
+    imagePullPolicy: IfNotPresent
+    name: api
+    ports:
+    - containerPort: 8000
+      protocol: TCP
+    readinessProbe:
+      exec:
+        command:
+        - wget
+        - -q
+        - -O-
+        - http://localhost:8000/health
+      failureThreshold: 3
+      periodSeconds: 5
+      successThreshold: 1
+      timeoutSeconds: 2
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 250m
+        memory: 128Mi
+    securityContext:
+      capabilities:
+        add:
+        - NET_ADMIN
+      runAsGroup: 1000
+      runAsUser: 1000
+    volumeMounts:
+    - mountPath: /etc/app/app.conf
+      name: v0
+      readOnly: true
+      subPath: content
+    - mountPath: /run/secrets/token
+      name: v1
+      readOnly: true
+      subPath: content
+    - mountPath: /run/custom/token
+      name: v2
+      readOnly: true
+      subPath: content
+    workingDir: /srv
+  enableServiceLinks: false
+  hostname: api-host
+  restartPolicy: OnFailure
+  serviceAccountName: api
+  terminationGracePeriodSeconds: 10
+  tolerations:
+  - effect: NoSchedule
+    key: dedicated
+    operator: Equal
+    value: api
+  volumes:
+  - configMap:
+      name: config-full-app
+    name: v0
+  - name: v1
+    secret:
+      secretName: secret-full-token
+  - name: v2
+    secret:
+      secretName: secret-full-token
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: 636122ae08ba36ca
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "1"
+    kind-compose/service: oneshot
+  name: oneshot-1
+  namespace: full
+spec:
+  containers:
+  - args:
+    - migrate
+    - up
+    image: example.dev/migrate:1
+    imagePullPolicy: IfNotPresent
+    name: oneshot
+    resources: {}
+  enableServiceLinks: false
+  hostname: oneshot-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: <covers the checkout path>
+    tier: edge
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "1"
+    kind-compose/service: proxy
+  name: proxy-1
+  namespace: full
+spec:
+  containers:
+  - image: example.dev/proxy:1.2
+    imagePullPolicy: IfNotPresent
+    name: proxy
+    ports:
+    - containerPort: 80
+      protocol: TCP
+    - containerPort: 443
+      protocol: TCP
+    - containerPort: 9000
+      protocol: UDP
+    resources: {}
+    volumeMounts:
+    - mountPath: /usr/share/nginx/html
+      name: v0
+      readOnly: true
+    - mountPath: /var/cache/proxy
+      name: v1
+  enableServiceLinks: false
+  hostname: proxy-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 30
+  volumes:
+  - hostPath:
+      path: <repo>/testdata/pin/full/site
+      type: Directory
+    name: v0
+  - emptyDir:
+      medium: Memory
+    name: v1
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: 91dbb68f8d9688b1
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: full
+    kind-compose/replica: "1"
+    kind-compose/service: worker
+  name: worker-1
+  namespace: full
+spec:
+  containers:
+  - image: example.dev/worker:dev
+    imagePullPolicy: IfNotPresent
+    name: worker
+    resources:
+      limits:
+        nvidia.com/gpu: "1"
+    volumeMounts:
+    - mountPath: /shared
+      name: v0
+  enableServiceLinks: false
+  hostname: worker-1
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - hostPath:
+      path: /var/lib/kind-compose/volumes/full-shared-data
+      type: DirectoryOrCreate
+    name: v0
+status: {}
+--- stderr

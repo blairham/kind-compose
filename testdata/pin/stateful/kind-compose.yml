@@ -1,0 +1,24 @@
+compose: compose.yaml
+default: kind
+targets:
+  kind:
+    kind: {}
+  shared:
+    kind: {name: pin, shared: true}
+  vcluster:
+    kind: {name: pin, shared: true, isolation: vcluster}
+  remote:
+    context: pin
+    kubeconfig: ../kubeconfig
+    registry: registry.example.dev/pin
+    volumeSize: 5Gi
+    storageClass: gp3
+  remote-lb:
+    context: pin
+    kubeconfig: ../kubeconfig
+    namespace: stateful-lb
+    registry: registry.example.dev/pin
+    publish:
+      type: loadBalancer
+      loadBalancerClass: service.k8s.aws/nlb
+      annotations: {example.dev/scheme: internet-facing}

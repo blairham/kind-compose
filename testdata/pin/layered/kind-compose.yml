@@ -1,0 +1,5 @@
+compose: [compose.yaml, compose.override.yaml]
+manifests: [k8s]
+targets:
+  kind:
+    kind: {}

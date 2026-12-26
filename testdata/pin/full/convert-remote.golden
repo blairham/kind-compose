@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+Error: service proxy: bind mount <repo>/testdata/pin/full/site:/usr/share/nginx/html cannot work on a remote cluster, whose nodes do not share this machine's files; use a named volume or a config

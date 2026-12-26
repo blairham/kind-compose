@@ -1,0 +1,191 @@
+exit: 0
+--- stdout
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/service: db
+  name: db
+  namespace: basic
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: basic
+    kind-compose/service: db
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/service: migrate
+  name: migrate
+  namespace: basic
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: basic
+    kind-compose/service: migrate
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/service: web
+  name: web
+  namespace: basic
+spec:
+  clusterIP: None
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  publishNotReadyAddresses: true
+  selector:
+    kind-compose/project: basic
+    kind-compose/service: web
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/service: web
+  name: web-published
+  namespace: basic
+spec:
+  ports:
+  - name: tcp-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  selector:
+    kind-compose/project: basic
+    kind-compose/service: web
+  type: NodePort
+status:
+  loadBalancer: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: 07bb0abee5a08b34
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/replica: "1"
+    kind-compose/service: db
+  name: db-1
+  namespace: basic
+spec:
+  containers:
+  - image: redis:7.0
+    imagePullPolicy: IfNotPresent
+    name: db
+    readinessProbe:
+      exec:
+        command:
+        - redis-cli
+        - ping
+      failureThreshold: 10
+      periodSeconds: 2
+      successThreshold: 1
+      timeoutSeconds: 30
+    resources: {}
+    volumeMounts:
+    - mountPath: /data
+      name: v0
+  enableServiceLinks: false
+  hostname: db-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - hostPath:
+      path: /var/lib/kind-compose/volumes/basic_data
+      type: DirectoryOrCreate
+    name: v0
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: 7ec4b44ea36771d8
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/replica: "1"
+    kind-compose/service: migrate
+  name: migrate-1
+  namespace: basic
+spec:
+  containers:
+  - args:
+    - sh
+    - -c
+    - echo migrated; nc -z db 6379 && echo db-reachable-by-name
+    image: busybox:1.36
+    imagePullPolicy: IfNotPresent
+    name: migrate
+    resources: {}
+  enableServiceLinks: false
+  hostname: migrate-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+status: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kind-compose/config-hash: <covers the checkout path>
+  labels:
+    app.kubernetes.io/managed-by: kind-compose
+    kind-compose/project: basic
+    kind-compose/replica: "1"
+    kind-compose/service: web
+  name: web-1
+  namespace: basic
+spec:
+  containers:
+  - env:
+    - name: GREETING
+      value: hello
+    image: basic-web
+    imagePullPolicy: IfNotPresent
+    name: web
+    ports:
+    - containerPort: 80
+      protocol: TCP
+    resources: {}
+    volumeMounts:
+    - mountPath: /usr/share/nginx/html
+      name: v0
+      readOnly: true
+  enableServiceLinks: false
+  hostname: web-1
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 10
+  volumes:
+  - hostPath:
+      path: <repo>/examples/basic/site
+      type: Directory
+    name: v0
+status: {}
+--- stderr
