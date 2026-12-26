@@ -12,6 +12,8 @@ import (
 	"syscall"
 
 	"github.com/hashicorp/cli"
+
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // PluginExecCommand runs a plugin's own command line at the version the lock
@@ -72,7 +74,7 @@ func (c *PluginExecCommand) Run(args []string) int {
 		c.UI.Error(appName + " " + cmdPluginExec + ": " + err.Error())
 		return 1
 	}
-	path, err := h.Plugin(ctx, providerAddress(name))
+	path, err := h.Plugin(ctx, kindcompose.ProviderAddress(name))
 	if err != nil {
 		c.UI.Error(appName + " " + cmdPluginExec + ": " + err.Error())
 		return 1

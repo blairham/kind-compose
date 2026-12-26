@@ -21,9 +21,7 @@ import (
 	"github.com/hashicorp/cli"
 	goplugin "github.com/hashicorp/go-plugin"
 
-	"github.com/blairham/kind-compose/internal/config"
-	"github.com/blairham/kind-compose/internal/forward"
-	"github.com/blairham/kind-compose/internal/interrupt"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // Version is stamped via -ldflags at build time.
@@ -115,7 +113,7 @@ func Commands(meta Meta) map[string]cli.CommandFactory {
 
 		cmdPluginExec: func() (cli.Command, error) { return &PluginExecCommand{Meta: m()}, nil },
 
-		forward.DaemonCommand: func() (cli.Command, error) { return &ForwardDaemonCommand{Meta: m()}, nil },
+		kindcompose.ForwarderCommand: func() (cli.Command, error) { return &ForwardDaemonCommand{Meta: m()}, nil },
 	}
 	// The plugin registry's shared commands: init, update, providers ...,
 	// cache prune, dev ... None shares a name with a compose command.
@@ -135,15 +133,13 @@ func Run(args []string) int {
 	// closes, here on the way out, or by Ctrl-C or SIGTERM before either
 	// (#104). CleanupClients must run only once.
 	cleanup := sync.OnceFunc(goplugin.CleanupClients)
-	interrupt.Install(cleanup)
+	kindcompose.HandleInterrupts(cleanup)
 	defer cleanup()
 	return RunCustom(args, os.Stdin, os.Stdout, os.Stderr)
 }
 
 // RunCustom runs the command line with the given streams. Tests use it.
 func RunCustom(args []string, in io.Reader, out, errOut io.Writer) int {
-	// kind-compose.yml's requires.kindCompose is checked against this build.
-	config.BuildVersion = Version
 	meta := Meta{UI: &cli.BasicUi{Reader: in, Writer: out, ErrorWriter: errOut}, Out: out, Err: errOut}
 	args = hoistGlobals(args)
 	c := &cli.CLI{
@@ -198,7 +194,7 @@ func hoistGlobals(args []string) []string {
 
 // hiddenCommands run but are never listed: they are kind-compose's own
 // plumbing, not commands for people.
-var hiddenCommands = []string{forward.DaemonCommand}
+var hiddenCommands = []string{kindcompose.ForwarderCommand}
 
 func hidden(name string) bool {
 	for _, h := range hiddenCommands {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blair Hamilton
 // SPDX-License-Identifier: Apache-2.0
 
-package command
+package plugins
 
 import (
 	"context"
@@ -26,12 +26,12 @@ import (
 // if the source plugin's answer has changed: a check that it is deterministic.
 const renderVerifyEnv = "KIND_COMPOSE_RENDER_VERIFY"
 
-// registrySources renders a project's fragments through the source plugin
+// Sources renders a project's fragments through the source plugin
 // kind-compose.yml requires, with the fragments kind-compose.lock pins. It
 // never pins a fragment: init and update do that.
-type registrySources struct {
-	host   func() (*host.Host, error)
-	stderr io.Writer
+type Sources struct {
+	Host   func() (*host.Host, error)
+	Stderr io.Writer
 }
 
 // sourcePlugin is the source plugin a project renders through.
@@ -41,7 +41,7 @@ type sourcePlugin struct {
 }
 
 // plugin resolves the one source plugin f requires.
-func (r *registrySources) plugin(ctx context.Context, h *host.Host, f *config.File) (sourcePlugin, error) {
+func (r *Sources) plugin(ctx context.Context, h *host.Host, f *config.File) (sourcePlugin, error) {
 	if len(f.Requires.Sources) != 1 {
 		return sourcePlugin{}, fmt.Errorf("fragments render through one source plugin; requires.sources names %d",
 			len(f.Requires.Sources))
@@ -58,8 +58,8 @@ func (r *registrySources) plugin(ctx context.Context, h *host.Host, f *config.Fi
 	return sourcePlugin{path: bin, digest: d, env: h.PluginEnv()}, nil
 }
 
-func (r *registrySources) open(ctx context.Context, p sourcePlugin) (*kcplugin.Source, error) {
-	return kcplugin.OpenSource(ctx, p.path, p.env, r.stderr)
+func (r *Sources) open(ctx context.Context, p sourcePlugin) (*kcplugin.Source, error) {
+	return kcplugin.OpenSource(ctx, p.path, p.env, r.Stderr)
 }
 
 // pins are every fragment kind-compose.lock pins, with their layers fetched
@@ -82,13 +82,13 @@ func pins(ctx context.Context, h *host.Host) ([]fragments.Pin, error) {
 }
 
 // RenderFragments implements engine.FragmentRenderer.
-func (r *registrySources) RenderFragments(
+func (r *Sources) RenderFragments(
 	ctx context.Context,
 	f *config.File,
 	cli fragments.CLI,
 	svc fragments.Services,
 ) (fragments.Result, error) {
-	h, err := r.host()
+	h, err := r.Host()
 	if err != nil {
 		return fragments.Result{}, err
 	}
@@ -123,8 +123,8 @@ func (r *registrySources) RenderFragments(
 }
 
 // Inspect asks the source plugin about the pinned fragment at addr.
-func (r *registrySources) Inspect(ctx context.Context, f *config.File, addr string) (*sourcev1.InspectResponse, error) {
-	h, err := r.host()
+func (r *Sources) Inspect(ctx context.Context, f *config.File, addr string) (*sourcev1.InspectResponse, error) {
+	h, err := r.Host()
 	if err != nil {
 		return nil, err
 	}

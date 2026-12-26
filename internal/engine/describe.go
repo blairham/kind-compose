@@ -83,33 +83,30 @@ type PortDescription struct {
 	Port     int32  `json:"port"`
 }
 
-// Describe is `kind-compose describe`: the running project as one JSON
-// object.
-func (e *Engine) Describe(ctx context.Context) error {
+// Describe is `kind-compose describe`: the running project.
+func (e *Engine) Describe(ctx context.Context) (*Description, error) {
 	c, err := e.Target.Connect(ctx)
 	if err != nil {
-		return e.noCluster(err)
+		return nil, e.noCluster(err)
 	}
 	o := e.renderOptions(ctx)
 	// Neither callback changes what describe reports, and both ask docker.
 	o.ImageHealthcheck, o.ImageRef = nil, nil
 	out, err := render.Render(e.Project, o)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	bindings, err := e.Target.Bindings(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	d := describe(e.Project.Name, e.TargetName, e.targetType(), e.Target.Describe(), c, out, bindings)
 	if pd, ok := e.Target.(target.ProviderDescriber); ok {
 		if d.Provider, err = pd.ProviderDescription(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	enc := json.NewEncoder(e.Out)
-	enc.SetIndent("", "  ")
-	return enc.Encode(d)
+	return &d, nil
 }
 
 // Target types in a Description.

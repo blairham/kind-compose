@@ -246,6 +246,26 @@ make install                             # from a checkout, into $(go env GOPATH
 
 Needs docker (colima, Docker Desktop, ...) and nothing else: kind is used as a library.
 
+## Use it from Go
+
+The engine behind the command line is the `github.com/blairham/kind-compose` package, and the
+command line uses nothing else, so a program can run a project in process:
+
+```go
+p, err := kindcompose.Open(ctx, kindcompose.Options{ProjectDir: dir, Stderr: os.Stderr})
+if err != nil {
+	return err
+}
+if err := p.Up(ctx, kindcompose.UpOptions{Detach: true, Wait: true}); err != nil {
+	return err
+}
+d, err := p.Describe(ctx) // the cluster, namespace and each service's pod selector
+```
+
+A program that runs projects on `context:` targets calls `kindcompose.ServeForwarder(os.Args[1:], os.Stderr)`
+first in `main`: `up` starts the background port-forwarder by running the program again. The API is
+pre-1.0 and may change between minor releases.
+
 See [docs/cli.md](docs/cli.md) for every command and option, [CONTRIBUTING.md](CONTRIBUTING.md)
 before opening a pull request, and [SECURITY.md](SECURITY.md) for what kind-compose can touch and
 how to verify a release.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blairham/kind-compose/internal/engine"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // UpCommand creates and starts the project.
@@ -114,7 +114,7 @@ func (c *UpCommand) Run(args []string) int {
 	if err := applyScale(e, opts.Scale); err != nil {
 		return c.usage(c.Name(), err.Error())
 	}
-	return c.result(e.Up(ctx(), engine.UpOptions{
+	return c.result(e.Up(ctx(), kindcompose.UpOptions{
 		Services:      services,
 		Detach:        opts.Detach || opts.Wait,
 		Build:         opts.Build,
@@ -131,22 +131,16 @@ func (c *UpCommand) Run(args []string) int {
 	}))
 }
 
-func applyScale(e *engine.Engine, scale []string) error {
+func applyScale(p *kindcompose.Project, scale []string) error {
 	for _, s := range scale {
 		name, num, ok := strings.Cut(s, "=")
 		n, err := strconv.Atoi(num)
 		if !ok || err != nil || n < 0 {
 			return fmt.Errorf("invalid -scale %q: want SERVICE=NUM", s)
 		}
-		svc, exists := e.Project.Services[name]
-		if !exists {
-			return fmt.Errorf("no such service: %s", name)
+		if err := p.SetScale(name, n); err != nil {
+			return err
 		}
-		svc.Scale = &n
-		if svc.Deploy != nil {
-			svc.Deploy.Replicas = &n
-		}
-		e.Project.Services[name] = svc
 	}
 	return nil
 }

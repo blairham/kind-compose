@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/blairham/kind-compose/internal/engine"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // RunCommand runs a one-off container for a service.
@@ -98,7 +98,7 @@ func (c *RunCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Run(ctx(), engine.RunOptions{
+	return c.result(e.Run(ctx(), kindcompose.RunOptions{
 		Service: rest[0], Command: rest[1:], Env: env, Remove: opts.Rm, NoTTY: opts.NoTTY,
 		NoDeps: opts.NoDeps, Detach: opts.Detach, Interactive: !opts.NoInteractive,
 		Name: opts.ContainerName, Build: opts.Build,

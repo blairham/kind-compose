@@ -11,12 +11,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/blairham/plugin-registry/host"
 	"github.com/hashicorp/cli"
 	flags "github.com/jessevdk/go-flags"
 
-	"github.com/blairham/kind-compose/internal/engine"
-	"github.com/blairham/kind-compose/internal/fragments"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // Meta is embedded in every command: the UI, the streams, and the general
@@ -49,8 +47,8 @@ type GeneralOptions struct {
 }
 
 // fragmentFlags are the general options' fragment flags.
-func (g GeneralOptions) fragmentFlags() fragments.CLI {
-	return fragments.CLI{Preset: g.Preset, Set: g.Sets, Feature: g.Features}
+func (g GeneralOptions) fragmentFlags() kindcompose.FragmentFlags {
+	return kindcompose.FragmentFlags{Preset: g.Preset, Set: g.Sets, Feature: g.Features}
 }
 
 // dryRunCommands are the commands that honor -dry-run: up, down and the
@@ -199,40 +197,27 @@ func isFlagValue(out []string) bool {
 }
 
 // Engine loads the project for the general options.
-func (m *Meta) Engine(ctx context.Context) (*engine.Engine, error) {
-	return engine.New(ctx, m.engineOptions(), m.Out, m.Err)
+func (m *Meta) Engine(ctx context.Context) (*kindcompose.Project, error) {
+	return kindcompose.Open(ctx, m.options())
 }
 
-// targetServices are the services the selected target provides the
-// project's fragments, for a command that renders them without an engine.
-func (m *Meta) targetServices(ctx context.Context) (fragments.Services, error) {
-	return engine.TargetServices(ctx, m.engineOptions())
-}
-
-// engineOptions are the engine's options from the general options.
-func (m *Meta) engineOptions() engine.Options {
+// options are the engine options the general flags set.
+func (m *Meta) options() kindcompose.Options {
 	g := m.general
-	return engine.Options{
-		ConfigFile:    g.Config,
-		ComposeFiles:  g.Files,
-		ProjectDir:    g.ProjectDir,
-		ProjectName:   g.ProjectName,
-		Target:        g.Target,
-		Profiles:      g.Profiles,
-		EnvFiles:      g.EnvFiles,
-		DryRun:        g.DryRun,
-		Providers:     &registryProviders{host: func() (*host.Host, error) { return m.registryHost(g.Config) }},
-		Fragments:     m.sources(),
-		FragmentFlags: g.fragmentFlags(),
-	}
-}
-
-// sources renders and inspects the project's fragments through the registry.
-func (m *Meta) sources() *registrySources {
-	g := m.general
-	return &registrySources{
-		host:   func() (*host.Host, error) { return m.registryHost(g.Config) },
-		stderr: m.Err,
+	out, errw := m.streams()
+	return kindcompose.Options{
+		Stdout:       out,
+		Stderr:       errw,
+		ConfigFile:   g.Config,
+		ComposeFiles: g.Files,
+		ProjectDir:   g.ProjectDir,
+		ProjectName:  g.ProjectName,
+		Target:       g.Target,
+		Profiles:     g.Profiles,
+		EnvFiles:     g.EnvFiles,
+		DryRun:       g.DryRun,
+		Fragments:    g.fragmentFlags(),
+		Version:      Version,
 	}
 }
 
@@ -242,7 +227,7 @@ func (m *Meta) result(err error) int {
 	if err == nil {
 		return 0
 	}
-	var exit *engine.ExitError
+	var exit *kindcompose.ExitError
 	if errors.As(err, &exit) {
 		return exit.Code
 	}
