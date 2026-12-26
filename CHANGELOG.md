@@ -7,6 +7,14 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.17.0](https://github.com/blairham/kind-compose/compare/v0.16.0...v0.17.0) (2026-12-26)
+
+
+### Added
+
+* **engine:** a public engine API the CLI is built on ([#134](https://github.com/blairham/kind-compose/issues/134)) ([fdb68ce](https://github.com/blairham/kind-compose/commit/fdb68ce7131fb5d9f6d277ee0a8844177d16c77c))
+* **engine:** kind-compose as a stack-spec engine ([#136](https://github.com/blairham/kind-compose/issues/136)) ([99b41b3](https://github.com/blairham/kind-compose/commit/99b41b3e55922ad782c3485ea00a0cd44984a075))
+
 ## [0.16.0](https://github.com/blairham/kind-compose/compare/v0.15.0...v0.16.0) (2026-12-25)
 
 
