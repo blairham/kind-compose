@@ -27,6 +27,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/compose"
 	kcengine "github.com/blairham/kind-compose/internal/engine"
 	"github.com/blairham/kind-compose/internal/render"
@@ -40,13 +41,7 @@ const EngineName = stackmap.Engine
 
 // EngineOptions are the engine's options in backends.yaml (a backend's
 // engine options) and on the command line.
-type EngineOptions struct {
-	// VolumeSize is the size of each named volume's claim; empty means 1Gi.
-	VolumeSize string `yaml:"volumeSize" long:"volume-size" value-name:"SIZE" description:"size of each named volume's claim"`
-	// StorageClass is the claims' StorageClass; empty means the cluster's
-	// default.
-	StorageClass string `yaml:"storageClass" long:"storage-class" value-name:"NAME" description:"StorageClass of the volumes' claims"`
-}
+type EngineOptions = clusters.EngineOptions
 
 // Driver registers kind-compose in a stack-spec engine registry.
 func Driver() engine.Driver { return stackDriver{} }
@@ -72,7 +67,7 @@ func (stackDriver) Open(options any) (engine.Engine, error) {
 
 // Entry describes the engine to stack-spec's backends package.
 func Entry() backends.Entry {
-	return backends.Entry{Name: EngineName, Options: func() any { return &EngineOptions{} }}
+	return clusters.EngineEntry()
 }
 
 // StackEngine is kind-compose as a stack-spec engine: it maps a stack onto

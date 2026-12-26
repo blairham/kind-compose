@@ -112,7 +112,7 @@ func installedIn(c *Cluster) installedInto {
 	if c.Host != nil {
 		in.VCluster = &installedVCluster{
 			Kubeconfig: c.Host.Kubeconfig, Context: c.Host.Context, Namespace: c.Host.Namespace,
-			Name: vclusterRelease,
+			Name: c.VCluster,
 		}
 	}
 	return in

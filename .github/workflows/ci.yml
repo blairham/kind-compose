@@ -56,3 +56,47 @@ jobs:
       - name: Delete the kind cluster
         if: always()
         run: go run sigs.k8s.io/kind delete cluster --name conformance
+
+  backend:
+    name: Backend (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KIND_COMPOSE_STATE_DIR: ${{ runner.temp }}/state
+      XDG_CONFIG_HOME: ${{ runner.temp }}/config
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Build
+        run: go build -o "$RUNNER_TEMP/kind-compose" ./cmd/kind-compose
+      - name: A project on a kind cluster from cluster-providers
+        run: |
+          set -eux
+          cp -R examples/basic "$RUNNER_TEMP/basic"
+          cd "$RUNNER_TEMP/basic"
+          printf 'backends:\n  local:\n    cluster: {provider: kind}\n' > backends.yaml
+          kc="$RUNNER_TEMP/kind-compose"
+          "$kc" up --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          "$kc" ps
+          "$kc" down --volumes --rmi local
+          # down never deletes a provider's cluster.
+          docker inspect kind-compose-basic-control-plane >/dev/null
+      - name: The same project in a vcluster on that cluster
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP/basic"
+          kc="$RUNNER_TEMP/kind-compose"
+          "$kc" --vcluster up --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          "$kc" --vcluster ps
+          "$kc" --vcluster down --volumes --rmi local
+      - name: Delete the kind cluster
+        if: always()
+        run: go run sigs.k8s.io/kind delete cluster --name kind-compose-basic

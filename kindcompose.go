@@ -32,6 +32,7 @@ import (
 
 	"github.com/blairham/plugin-registry/host"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/engine"
 	"github.com/blairham/kind-compose/internal/fragments"
@@ -58,6 +59,15 @@ type Options struct {
 	ProjectName string
 	// Target is the target from kind-compose.yml to run on (--target).
 	Target string
+	// Backend chooses a backend from backends.yaml (--backend), Cluster a
+	// cluster provider (--cluster), and VCluster and NoVCluster whether a
+	// vcluster is layered on it (--vcluster, --no-vcluster). With any of
+	// them, or a backends.yaml beside kind-compose.yml and no Target, the
+	// project runs on a cluster from cluster-providers.
+	Backend    string
+	Cluster    string
+	VCluster   bool
+	NoVCluster bool
 	// Version is the kind-compose version kind-compose.yml's
 	// requires.kindCompose is checked against, and the one the plugin
 	// registry reports. Empty means the version of this module the program
@@ -144,6 +154,7 @@ func (o Options) engine() engine.Options {
 		ProjectDir:    o.ProjectDir,
 		ProjectName:   o.ProjectName,
 		Target:        o.Target,
+		Backend:       clusters.Flags{Backend: o.Backend, Cluster: o.Cluster, VCluster: o.VCluster, NoVCluster: o.NoVCluster},
 		Profiles:      o.Profiles,
 		EnvFiles:      o.EnvFiles,
 		DryRun:        o.DryRun,

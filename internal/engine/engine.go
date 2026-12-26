@@ -24,6 +24,7 @@ import (
 	ktypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/docker"
@@ -57,6 +58,9 @@ type Options struct {
 	Fragments FragmentRenderer
 	// FragmentFlags are --preset, --set and --feature.
 	FragmentFlags fragments.CLI
+	// Backend are the backend flags: with one, or a backends.yaml beside
+	// kind-compose.yml and no Target, the project runs on a backend.
+	Backend clusters.Flags
 }
 
 // FragmentRenderer renders a project's fragments into a compose file
@@ -141,7 +145,13 @@ func project(o Options) (*config.File, compose.Options, error) {
 // projectTarget is the selected target for the loaded project: the one
 // built before rendering, if there was one, which must have been built for
 // the same project name, else a new one.
-func projectTarget(o Options, f *config.File, project string, early *early) (string, target.Target, error) {
+func projectTarget(
+	ctx context.Context,
+	o Options,
+	f *config.File,
+	project string,
+	early *early,
+) (string, target.Target, error) {
 	if early != nil {
 		if early.project != project {
 			return "", nil, fmt.Errorf("the project's name read early, %s, is not the name it loaded with, %s",
@@ -149,12 +159,7 @@ func projectTarget(o Options, f *config.File, project string, early *early) (str
 		}
 		return early.name, early.target, nil
 	}
-	tname, tcfg, err := f.Select(o.Target)
-	if err != nil {
-		return "", nil, err
-	}
-	t, err := target.New(project, tname, tcfg, o.Providers)
-	return tname, t, err
+	return selectTarget(ctx, o, f, project)
 }
 
 // New loads kind-compose.yml and the compose project, and picks the target.
@@ -181,7 +186,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	tname, t, err := projectTarget(o, f, p.Name, early)
+	tname, t, err := projectTarget(ctx, o, f, p.Name, early)
 	if err != nil {
 		return nil, err
 	}
