@@ -206,6 +206,9 @@ func (e *Engine) currentImages(mode string) []string {
 
 // removeImages is down's --rmi: it removes each of images that exists.
 func (e *Engine) removeImages(ctx context.Context, images []string) error {
+	if e.Hermetic {
+		return nil
+	}
 	for _, img := range images {
 		if docker.ImageID(ctx, img) == "" {
 			continue

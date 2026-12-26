@@ -210,7 +210,7 @@ it), each at a path that names it, such as `blairham/provider/kind-aws/0.18.0/ki
 | `external: true` volumes, configs, secrets | the existing claim / ConfigMap / Secret of that name, never created or deleted |
 | `deploy.placement.constraints` | a nodeSelector (`node.labels.<k> == <v>`, hostname, os/arch) |
 | `gpus:` / GPU device reservations | the device plugin's resource (`nvidia.com/gpu`, `amd.com/gpu`) |
-| `x-kind-compose: {serviceAccount, tolerations, secretEnv, readinessHTTP}` | the pod's service account and tolerations; environment variables from a Secret's keys in the project's namespace (`secretEnv: {NAME: {secret: <name>, key: <key>}}`, or `{composeSecret: <key>}` for one of the project's own compose secrets, which kind-compose renders and puts in the pod's hash; a name also in `environment:` is an error); and an httpGet readiness probe (`readinessHTTP: {path: /ready, port: 8080, scheme: HTTP}`, scheme HTTP or HTTPS), for an image with no shell or HTTP client for a `healthcheck:` to run, which replaces the probe a healthcheck would give. docker compose ignores it |
+| `x-kind-compose: {serviceAccount, tolerations, secretEnv, readinessHTTP, readinessTCP}` | the pod's service account and tolerations; environment variables from a Secret's keys in the project's namespace (`secretEnv: {NAME: {secret: <name>, key: <key>}}`, or `{composeSecret: <key>}` for one of the project's own compose secrets, which kind-compose renders and puts in the pod's hash; a name also in `environment:` is an error); and an httpGet readiness probe (`readinessHTTP: {path: /ready, port: 8080, scheme: HTTP}`, scheme HTTP or HTTPS), for an image with no shell or HTTP client for a `healthcheck:` to run, which replaces the probe a healthcheck would give; or a tcpSocket one (`readinessTCP: {port: 5432}`), ready while the port accepts a connection (give one of the two). docker compose ignores it |
 | `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
 | `depends_on:` conditions | `up` starts each service once its dependencies meet them |
 
@@ -265,6 +265,27 @@ d, err := p.Describe(ctx) // the cluster, namespace and each service's pod selec
 A program that runs projects on `context:` targets calls `kindcompose.ServeForwarder(os.Args[1:], os.Stderr)`
 first in `main`: `up` starts the background port-forwarder by running the program again. The API is
 pre-1.0 and may change between minor releases.
+
+### As a stack-spec engine
+
+kind-compose is also an engine for [stack-spec](https://github.com/blairham/stack-spec) stacks,
+registered as `kind-compose`. It maps a stack's services onto compose (ports become `expose`,
+readiness a healthcheck or a native probe, secrets a key of a Secret in the environment's namespace)
+and runs them on the cluster a session opens, keeping nothing on this machine:
+
+```go
+reg := engine.NewRegistry()
+if err := reg.Register(kindcompose.Driver()); err != nil {
+	return err
+}
+eng, err := reg.Open(kindcompose.EngineName, &kindcompose.EngineOptions{VolumeSize: "2Gi"})
+```
+
+A stack's `compose:` block carries what the neutral model has no spelling for (`project`, and per
+service `restart`, `user`, `workingDir`, `hostname`, `stopGracePeriod`, `labels`, `serviceAccount`).
+A `kubernetes:` block is refused before anything runs, as are a build, a host port, a bind mount and a
+secret mounted as a file: the engine's capabilities say it offers none of them. Services are reached
+by name inside the cluster; `Endpoints` gives each port's `tcp://<service>.<namespace>.svc:<port>`.
 
 See [docs/cli.md](docs/cli.md) for every command and option, [CONTRIBUTING.md](CONTRIBUTING.md)
 before opening a pull request, and [SECURITY.md](SECURITY.md) for what kind-compose can touch and

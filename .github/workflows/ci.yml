@@ -30,3 +30,29 @@ jobs:
       os: '["ubuntu-latest", "macos-latest"]'
       # The kind-compose binary with its release ldflags, then everything else.
       build-command: make build && go build ./... && go vet ./...
+
+  # stack-spec's engine conformance suite on a real cluster: pull requests run
+  # on kind only. The cluster is made with the kind library kind-compose
+  # already pins, and the suite reads only its scratch kubeconfig.
+  conformance:
+    name: Engine conformance (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Create a kind cluster
+        run: go run sigs.k8s.io/kind create cluster --name conformance --kubeconfig "$RUNNER_TEMP/kubeconfig" --wait 3m
+      - name: Run the engine conformance suite
+        env:
+          KIND_COMPOSE_CONFORMANCE_KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: go test -race -count=1 -run '^TestConformance$' -v .
+      - name: Delete the kind cluster
+        if: always()
+        run: go run sigs.k8s.io/kind delete cluster --name conformance

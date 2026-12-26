@@ -330,3 +330,30 @@ services:
 		}
 	}
 }
+
+// readinessTCP is a tcpSocket readiness probe, counted as a healthcheck; a
+// bad port, or both probes at once, is an error.
+func TestExtensionReadinessTCP(t *testing.T) {
+	p := load(t, "services:\n  db:\n    image: example/db\n    x-kind-compose: {readinessTCP: {port: 5432}}\n")
+	out, err := render.Render(p, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := service(t, out, "db")
+	got := db.Pods[0].Spec.Containers[0].ReadinessProbe
+	if got == nil || got.TCPSocket == nil || got.TCPSocket.Port.IntValue() != 5432 || got.Exec != nil {
+		t.Fatalf("probe = %+v", got)
+	}
+	if !db.Healthcheck {
+		t.Error("a service with readinessTCP is not counted as health-checked")
+	}
+	for want, ext := range map[string]string{
+		"port must be 1 to 65535": "{readinessTCP: {port: 0}}",
+		"two probes":              "{readinessTCP: {port: 1}, readinessHTTP: {path: /, port: 1}}",
+	} {
+		p := load(t, "services:\n  db:\n    image: busybox\n    x-kind-compose: "+ext+"\n")
+		if _, err := render.Render(p, opts()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v", ext, err)
+		}
+	}
+}

@@ -193,3 +193,19 @@ func editDistance(a, b string) int {
 	}
 	return prev[len(b)]
 }
+
+// LoadModel loads a compose document that kind-compose wrote itself (from a
+// stack-spec stack), as the project name: no shell, no .env and no
+// interpolation, since every value in it is already literal. It is
+// normalized as Load normalizes a file, so both reach render the same way.
+func LoadModel(ctx context.Context, name, workingDir string, doc []byte) (*types.Project, error) {
+	return loader.LoadWithContext(ctx, types.ConfigDetails{
+		WorkingDir:  workingDir,
+		ConfigFiles: []types.ConfigFile{{Filename: "stack.compose.yaml", Content: doc}},
+		Environment: types.Mapping{},
+	}, func(lo *loader.Options) {
+		lo.SetProjectName(name, true)
+		lo.SkipInterpolation = true
+		lo.ResolvePaths = true
+	})
+}

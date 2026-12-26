@@ -42,6 +42,10 @@ type extension struct {
 	// shell or HTTP client for a healthcheck to run. It replaces the probe a
 	// healthcheck would give; docker keeps the healthcheck.
 	ReadinessHTTP *httpProbe `json:"readinessHTTP,omitempty"`
+	// ReadinessTCP is a tcpSocket readiness probe: ready while the container
+	// accepts a connection on port. Like readinessHTTP, it replaces a
+	// healthcheck's probe.
+	ReadinessTCP *tcpProbe `json:"readinessTCP,omitempty"`
 }
 
 // httpProbe is a readiness probe by HTTP GET: ready while path answers 2xx or
@@ -50,6 +54,23 @@ type httpProbe struct {
 	Path   string `json:"path"`
 	Scheme string `json:"scheme,omitempty"` // HTTP (the default) or HTTPS
 	Port   int32  `json:"port"`
+}
+
+// tcpProbe is a readiness probe by TCP connect.
+type tcpProbe struct {
+	Port int32 `json:"port"`
+}
+
+// readinessTCP is the extension's tcpSocket probe for service s, or why it
+// is not one.
+func readinessTCP(s *types.ServiceConfig, p *tcpProbe) (*corev1.Probe, error) {
+	if p.Port < 1 || p.Port > 65535 {
+		return nil, fmt.Errorf("service %s: %s: readinessTCP port must be 1 to 65535", s.Name, ExtensionKey)
+	}
+	return &corev1.Probe{
+		ProbeHandler:  corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(p.Port)}},
+		PeriodSeconds: 5, TimeoutSeconds: 2, FailureThreshold: 3,
+	}, nil
 }
 
 // readinessHTTP is the extension's httpGet probe for service s, or why it is
@@ -161,6 +182,16 @@ func (r *renderer) schedule(s *types.ServiceConfig, spec *corev1.PodSpec, hashPa
 	spec.Tolerations = ext.Tolerations
 	if ext.ReadinessHTTP != nil {
 		p, err := readinessHTTP(s, ext.ReadinessHTTP)
+		if err != nil {
+			return err
+		}
+		spec.Containers[0].ReadinessProbe = p
+	}
+	if ext.ReadinessTCP != nil {
+		if ext.ReadinessHTTP != nil {
+			return fmt.Errorf("service %s: %s: readinessHTTP and readinessTCP are two probes; give one", s.Name, ExtensionKey)
+		}
+		p, err := readinessTCP(s, ext.ReadinessTCP)
 		if err != nil {
 			return err
 		}
