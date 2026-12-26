@@ -3,7 +3,7 @@
 
 package command
 
-import "github.com/blairham/kind-compose/internal/engine"
+import kindcompose "github.com/blairham/kind-compose"
 
 // DownCommand stops and removes the project.
 type DownCommand struct{ Meta }
@@ -67,7 +67,7 @@ func (c *DownCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Down(ctx(), engine.DownOptions{
+	return c.result(e.Down(ctx(), kindcompose.DownOptions{
 		Volumes: opts.Volumes, RemoveImages: opts.Rmi, RemoveOrphans: opts.RemoveOrphans, Timeout: timeout(opts.Timeout),
 	}))
 }

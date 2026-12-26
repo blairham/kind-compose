@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/blairham/kind-compose/internal/engine"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // LogsCommand prints the containers' output.
@@ -86,7 +86,7 @@ func (c *LogsCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Logs(ctx(), engine.LogsOptions{
+	return c.result(e.Logs(ctx(), kindcompose.LogsOptions{
 		Services: services, Follow: opts.Follow, Tail: tail, Timestamps: opts.Timestamps,
 		NoPrefix: opts.NoLogPrefix, NoColor: opts.NoColor, Since: opts.Since, Index: opts.Index,
 	}))

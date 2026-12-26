@@ -3,11 +3,7 @@
 
 package command
 
-import (
-	"text/tabwriter"
-
-	"github.com/blairham/kind-compose/internal/engine"
-)
+import kindcompose "github.com/blairham/kind-compose"
 
 // LsCommand lists projects.
 type LsCommand struct{ Meta }
@@ -47,5 +43,5 @@ func (c *LsCommand) Run(args []string) int {
 		return 1
 	}
 	out, _ := c.streams()
-	return c.result(engine.Ls(ctx(), tabwriter.NewWriter(out, 0, 0, 3, ' ', 0), opts.All))
+	return c.result(kindcompose.Ls(ctx(), out, opts.All))
 }

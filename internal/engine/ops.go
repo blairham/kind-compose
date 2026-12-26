@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -524,8 +525,9 @@ func (e *Engine) Kubeconfig(ctx context.Context) error {
 	return err
 }
 
-// Ls lists the projects kind-compose has state for.
-func Ls(ctx context.Context, w *tabwriter.Writer, all bool) error {
+// Ls lists the projects kind-compose has state for, as an aligned table.
+func Ls(ctx context.Context, out io.Writer, all bool) error {
+	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	base, err := target.StateDir()
 	if err != nil {
 		return err

@@ -16,6 +16,14 @@ context.
 
 ## Structure
 
+- The module root, package `kindcompose` (`kindcompose.go`, `fragments.go`, `host.go`): the public engine
+  API: `Open` a project with `Options` (docker compose's global options), then call the operation a command
+  would (`Up`, `Down`, `Describe`, ...); fragments (`Fragments`, `InspectFragment`, `RenderFragments`), the
+  plugin registry host (`PluginHost`, `FragmentUses`), and `ServeForwarder`, which a program embedding the
+  engine calls first in `main`, since `up` re-runs the executable as the context targets' port-forwarder.
+  It wraps `internal/`, adding nothing a command does not need. **The CLI uses only this API** (and `pkg/`):
+  `architecture_test.go` fails on a `command/` or `cmd/` file that imports `internal/`. A command that
+  needs something the API lacks adds it to the API.
 - `cmd/kind-compose/` — `main`, one line: `os.Exit(command.Run(os.Args[1:]))`.
 - `command/` — the CLI, laid out as HashiCorp Nomad's: one type and one file per command, each embedding
   `Meta` (the UI, the raw streams, docker compose's global options). `commands.go` is the `hashicorp/cli`
@@ -32,13 +40,13 @@ context.
   kustomize's `krusty`) into objects in the project's namespace with its labels plus
   `kind-compose/manifest=true`. `engine.Render` fills `render.Output.Manifests` from it;
   `internal/engine/manifests.go` applies and prunes them.
-- `command/registry.go` — kind-compose as a plugin registry host (github.com/blairham/plugin-registry):
-  `registryHost` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
+- `internal/plugins/`: kind-compose as a plugin registry host (github.com/blairham/plugin-registry):
+  `Host` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
   plugins in `$XDG_DATA_HOME/kind-compose/plugins/registry`), and the registry's shared commands
-  (`init`, `update`, `providers ...`, `cache prune`, `dev ...`) come from its `hostcmd` package.
-  `command/plugin.go` adds `plugin exec` and the group parents. `init` and `update` also pin the
-  project's fragments (`fragmentUses`, the registry's `hostcmd.Options.Fragments`) after its
-  plugins, and fail naming any plugin a fragment needs that the project does not require. `registryProviders` resolves a
+  (`init`, `update`, `providers ...`, `cache prune`, `dev ...`, wired in `command/registry.go`) come from
+  its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. `init` and `update` also pin the
+  project's fragments (`FragmentUses`, the registry's `hostcmd.Options.Fragments`) after its
+  plugins, and fail naming any plugin a fragment needs that the project does not require. `Providers` resolves a
   `provider:` target's plugin for the engine.
 - `pkg/plugin/` — public: what a target provider imports. The handshake, `Serve`/`Launched` for the
   provider's side, `Open`/`Stream` for kind-compose's, and the gRPC stubs in `targetv1`, generated
@@ -56,7 +64,7 @@ context.
   `Variables` (`outputs.go`) turns a render's outputs into `FRAGMENT_<INSTANCE>_<OUTPUT>`, which
   `engine.New` interpolates as one `compose.OutputSet` beside a provider's.
   `command/fragments.go` is `fragments list/show/why/diff`. An `up` of a fragment project records
-  the volume and image names `down` needs (`internal/engine/record.go`). `command/sources.go`
+  the volume and image names `down` needs (`internal/engine/record.go`). `internal/plugins/sources.go`
   feeds it from the registry host, and `engine.New` (`internal/engine/fragments.go`) loads the
   rendered model ahead of the project's files, refusing a service both define. An instance with
   `target:`/`service:` is one the target provides (#84): `engine.New` builds the selected target
@@ -275,7 +283,7 @@ context.
   has one node). Note when testing on kind: local-path volumes pin to a node by themselves, so co-location
   there proves nothing about the affinity.
 - **`requires.kindCompose` is read before the rest of kind-compose.yml** (#103): a lenient decode of
-  that one key, checked against `config.BuildVersion` (copied from `command.Version` by `RunCustom`),
+  that one key, checked against `config.BuildVersion` (set from `kindcompose.Options.Version`, which the CLI fills from `command.Version`),
   runs ahead of the strict decode, so a file written for a newer release, with keys this one does not
   know, is refused for its version, naming both, rather than for its first unknown key. Keep it first.
   The range uses the plugin registry's `version.ParseConstraint`, as `providers:` do; `latest` is

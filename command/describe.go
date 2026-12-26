@@ -3,6 +3,8 @@
 
 package command
 
+import "encoding/json"
+
 // DescribeCommand prints the running project as JSON.
 type DescribeCommand struct{ Meta }
 
@@ -49,5 +51,12 @@ func (c *DescribeCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Describe(ctx()))
+	d, err := e.Describe(ctx())
+	if err != nil {
+		return c.result(err)
+	}
+	out, _ := c.streams()
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return c.result(enc.Encode(d))
 }

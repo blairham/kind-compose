@@ -4,11 +4,7 @@
 package command
 
 import (
-	"context"
-	"os/signal"
-	"syscall"
-
-	"github.com/blairham/kind-compose/internal/forward"
+	kindcompose "github.com/blairham/kind-compose"
 )
 
 // ForwardDaemonCommand is the hidden background process that publishes a
@@ -21,7 +17,7 @@ type ForwardDaemonOptions struct {
 }
 
 // Name is the command's name.
-func (c *ForwardDaemonCommand) Name() string { return forward.DaemonCommand }
+func (c *ForwardDaemonCommand) Name() string { return kindcompose.ForwarderCommand }
 
 // Synopsis implements cli.Command.
 func (c *ForwardDaemonCommand) Synopsis() string {
@@ -49,11 +45,6 @@ func (c *ForwardDaemonCommand) Run(args []string) int {
 	if _, ok := c.Parse(c.Name(), &opts, args); !ok {
 		return 1
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-	if err := forward.Run(ctx, opts.State); err != nil {
-		c.UI.Error("Error: " + err.Error())
-		return 1
-	}
-	return 0
+	_, errw := c.streams()
+	return kindcompose.RunForwarder([]string{"-state", opts.State}, errw)
 }

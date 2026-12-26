@@ -3,7 +3,7 @@
 
 package command
 
-import "github.com/blairham/kind-compose/internal/engine"
+import kindcompose "github.com/blairham/kind-compose"
 
 // PsCommand lists the project's containers.
 type PsCommand struct{ Meta }
@@ -65,7 +65,7 @@ func (c *PsCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Ps(ctx(), engine.PsOptions{
+	return c.result(e.Ps(ctx(), kindcompose.PsOptions{
 		Services: services, All: opts.All, Quiet: opts.Quiet, Format: opts.Format,
 		ListOnly: opts.Services, Status: opts.Status,
 	}))

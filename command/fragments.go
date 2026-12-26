@@ -4,19 +4,14 @@
 package command
 
 import (
-	"errors"
 	"fmt"
-	"maps"
-	"os"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/hashicorp/cli"
 	"github.com/pmezard/go-difflib/difflib"
 
-	"github.com/blairham/kind-compose/internal/config"
-	"github.com/blairham/kind-compose/internal/fragments"
+	kindcompose "github.com/blairham/kind-compose"
 	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
 
@@ -36,22 +31,6 @@ func fragmentCommands(m func() Meta) map[string]cli.CommandFactory {
 		cmdFragmentWhy:  func() (cli.Command, error) { return &FragmentsWhyCommand{Meta: m()}, nil },
 		cmdFragmentDiff: func() (cli.Command, error) { return &FragmentsDiffCommand{Meta: m()}, nil },
 	}
-}
-
-// fragmentsFile is kind-compose.yml, refused when it uses no fragments.
-func (m *Meta) fragmentsFile() (*config.File, error) {
-	wd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	f, err := config.Load(m.general.Config, wd)
-	if err != nil {
-		return nil, err
-	}
-	if len(f.Fragments) == 0 {
-		return nil, errors.New("kind-compose.yml uses no fragments")
-	}
-	return f, nil
 }
 
 // fail prints err under the command's name and returns the exit code.
@@ -89,41 +68,25 @@ func (c *FragmentsListCommand) Run(args []string) int {
 	if _, ok := c.Parse(c.Name(), nil, args); !ok {
 		return 1
 	}
-	f, err := c.fragmentsFile()
+	list, err := kindcompose.Fragments(c.options())
 	if err != nil {
 		return c.fail(c.Name(), err)
-	}
-	h, err := c.registryHost(c.general.Config)
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
-	l, err := h.Lock()
-	if err != nil {
-		return c.fail(c.Name(), fmt.Errorf("fragments need kind-compose.lock; run kind-compose init: %w", err))
 	}
 	out, _ := c.streams()
 	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	fmt.Fprintln(w, "INSTANCE\tFRAGMENT\tVERSION\tFEATURES") //nolint:errcheck // flushed below
-	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
-		fr := f.Fragments[name]
+	for _, fr := range list {
 		if fr.Provided() {
 			//nolint:errcheck // flushed below
-			fmt.Fprintf(w, "%s\ttarget %s: %s\t-\t\n", name, fr.Target, fr.Service)
+			fmt.Fprintf(w, "%s\ttarget %s: %s\t-\t\n", fr.Name, fr.Target, fr.Service)
 			continue
 		}
-		addr, aerr := fragments.Address(fr)
-		if aerr != nil {
-			return c.fail(c.Name(), fmt.Errorf("fragments.%s: %w", name, aerr))
+		v := fr.Version
+		if v == "" {
+			v = "(not locked)"
 		}
-		v := "(not locked)"
-		if e, ok := l.Fragments[addr]; ok {
-			v = e.Version
-		}
-		feats := slices.Clone(fr.Features)
-		if f.Local != nil {
-			feats = append(feats, f.Local.Fragments[name].Features...)
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", name, addr, v, strings.Join(feats, " ")) //nolint:errcheck // flushed below
+		//nolint:errcheck // flushed below
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", fr.Name, fr.Fragment, v, strings.Join(fr.Features, " "))
 	}
 	if err = w.Flush(); err != nil {
 		return c.fail(c.Name(), err)
@@ -166,21 +129,7 @@ func (c *FragmentsShowCommand) Run(args []string) int {
 		c.UI.Error(c.Help())
 		return 1
 	}
-	f, err := c.fragmentsFile()
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
-	addr := rest[0]
-	if fr, isInstance := f.Fragments[addr]; isInstance {
-		if fr.Provided() {
-			return c.fail(c.Name(), fmt.Errorf("%s is target %s's service %s, not a fragment: kind-compose describe shows it",
-				addr, fr.Target, fr.Service))
-		}
-		if addr, err = fragments.Address(fr); err != nil {
-			return c.fail(c.Name(), err)
-		}
-	}
-	res, err := c.sources().Inspect(ctx(), f, addr)
+	res, err := kindcompose.InspectFragment(ctx(), c.options(), rest[0])
 	if err != nil {
 		return c.fail(c.Name(), err)
 	}
@@ -262,15 +211,7 @@ func (c *FragmentsWhyCommand) Run(args []string) int {
 		c.UI.Error(c.Help())
 		return 1
 	}
-	f, err := c.fragmentsFile()
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
-	svc, err := c.targetServices(ctx())
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
-	res, err := c.sources().RenderFragments(ctx(), f, c.general.fragmentFlags(), svc)
+	res, err := kindcompose.RenderFragments(ctx(), c.options(), false)
 	if err != nil {
 		return c.fail(c.Name(), err)
 	}
@@ -341,32 +282,17 @@ func (c *FragmentsDiffCommand) Run(args []string) int {
 		c.UI.Error(c.Help())
 		return 1
 	}
-	f, err := c.fragmentsFile()
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
-	svc, err := c.targetServices(ctx())
-	if err != nil {
-		return c.fail(c.Name(), err)
-	}
 	models := make([]string, 2)
 	for i, preset := range rest {
-		flags := c.general.fragmentFlags()
+		o := c.options()
 		if preset != "none" {
-			flags.Preset = preset
-		} else if f.Local != nil && f.Local.Preset != "" {
-			return c.fail(c.Name(), fmt.Errorf("none means no preset, and %s selects %s",
-				config.LocalFileName, f.Local.Preset))
+			o.Fragments.Preset = preset
 		}
-		res, rerr := c.sources().RenderFragments(ctx(), f, flags, svc)
+		res, rerr := kindcompose.RenderFragments(ctx(), o, preset == "none")
 		if rerr != nil {
 			return c.fail(c.Name(), rerr)
 		}
-		b, rerr := os.ReadFile(res.Path)
-		if rerr != nil {
-			return c.fail(c.Name(), rerr)
-		}
-		models[i] = string(b)
+		models[i] = string(res.Model)
 	}
 	d, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
 		A: difflib.SplitLines(models[0]), B: difflib.SplitLines(models[1]),

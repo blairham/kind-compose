@@ -3,7 +3,7 @@
 
 package command
 
-import "github.com/blairham/kind-compose/internal/engine"
+import kindcompose "github.com/blairham/kind-compose"
 
 // ExecCommand runs a command in a running container.
 type ExecCommand struct{ Meta }
@@ -77,7 +77,7 @@ func (c *ExecCommand) Run(args []string) int {
 	if err != nil {
 		return c.result(err)
 	}
-	return c.result(e.Exec(ctx(), engine.ExecOptions{
+	return c.result(e.Exec(ctx(), kindcompose.ExecOptions{
 		Service: rest[0], Command: rest[1:], Index: opts.Index, NoTTY: opts.NoTTY, Detach: opts.Detach,
 		Env: opts.Env, User: opts.User, Workdir: opts.Workdir,
 	}))
