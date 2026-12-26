@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -185,10 +186,33 @@ func (e *Engine) ExecStreams(
 	if err != nil {
 		return 0, err
 	}
-	err = exec.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr})
+	// The two streams are copied concurrently, and a caller may pass one
+	// writer for both (a buffer collecting the output): writes are
+	// serialized so neither stream races the other.
+	var mu sync.Mutex
+	opts := remotecommand.StreamOptions{Stdin: stdin}
+	if stdout != nil {
+		opts.Stdout = &lockedWriter{mu: &mu, w: stdout}
+	}
+	if stderr != nil {
+		opts.Stderr = &lockedWriter{mu: &mu, w: stderr}
+	}
+	err = exec.StreamWithContext(ctx, opts)
 	var exitErr utilexec.ExitError
 	if errors.As(err, &exitErr) {
 		return exitErr.ExitStatus(), nil
 	}
 	return 0, err
+}
+
+// lockedWriter is a writer that shares a lock with another.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
