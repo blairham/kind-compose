@@ -94,6 +94,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -198,6 +212,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -275,6 +303,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -351,6 +393,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -434,6 +490,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -519,6 +589,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -608,6 +692,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -701,6 +799,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -776,6 +888,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -847,6 +973,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -995,6 +1135,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1053,6 +1207,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1113,6 +1281,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1178,6 +1360,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1235,6 +1431,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1316,6 +1526,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1377,6 +1601,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1434,6 +1672,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1530,6 +1782,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1674,6 +1940,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1737,6 +2017,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1793,6 +2087,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1855,6 +2163,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -1927,6 +2249,20 @@ General Options:
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
 
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
+
   -profile=<name>
     A compose profile to enable. Repeatable.
 
@@ -1985,6 +2321,20 @@ General Options:
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.

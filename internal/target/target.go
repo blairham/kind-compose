@@ -33,7 +33,9 @@ type Cluster struct {
 	Config *rest.Config
 	// Host is the cluster a virtual cluster runs in, with the namespace
 	// that holds it; nil when this is not a virtual cluster.
-	Host       *Cluster
+	Host *Cluster
+	// VCluster names the virtual cluster when this is one.
+	VCluster   string
 	Namespace  string
 	Kubeconfig string
 	Context    string

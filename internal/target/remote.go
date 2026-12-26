@@ -41,6 +41,8 @@ const archLabel = "kubernetes.io/arch"
 // mounts cannot work; published ports are forwarded by a background
 // process (package forward).
 type Remote struct {
+	// describe replaces "context <name>" in messages.
+	describe     string
 	project      string
 	kubeContext  string
 	kubeconfig   string
@@ -93,7 +95,12 @@ func NewRemote(project string, t config.Target) (*Remote, error) {
 }
 
 // Describe implements Target.
-func (r *Remote) Describe() string { return "context " + r.kubeContext }
+func (r *Remote) Describe() string {
+	if r.describe != "" {
+		return r.describe
+	}
+	return "context " + r.kubeContext
+}
 
 // Namespace implements Target.
 func (r *Remote) Namespace() string { return r.namespace }

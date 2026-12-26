@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blairham/cluster-providers/cluster"
+	"github.com/blairham/cluster-providers/existing"
+	"github.com/blairham/cluster-providers/vcluster"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,22 +24,26 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/docker"
 	"github.com/blairham/kind-compose/internal/output"
 	"github.com/blairham/kind-compose/internal/render"
 )
 
-// The vcluster a project runs in: OSS, pinned, one Helm release per project
-// in the project's namespace on the host.
+// The vcluster a project runs in: cluster-providers' vcluster provider, the
+// open source chart it vendors, one virtual cluster per project named for
+// it, in the host namespace vcluster-<project>.
 const (
-	VClusterVersion = "0.38.1"
-	vclusterRepo    = "https://charts.loft.sh"
-	vclusterChart   = "vcluster"
-	vclusterRelease = "vc"
 	vclusterAPIPort = "8443"
 	labelVCNodePort = "kind-compose/vcluster-nodeport"
+	// legacyRelease is the Helm release kind-compose 0.16 and earlier
+	// installed each project's vcluster as, in the project's namespace.
+	legacyRelease = "vc"
 )
+
+// VClusterVersion is the vcluster chart the provider vendors.
+var VClusterVersion = vcluster.ChartVersion()
 
 // VCluster runs a project in its own virtual cluster on a shared kind
 // cluster: its CRDs, cluster-scoped objects and operators are its own, and
@@ -44,7 +51,7 @@ const (
 // the node (images, named volumes, binds, the published-port proxy) is the
 // kind target's, because the vcluster's pods run there; only the API the
 // engine talks to is the vcluster's, reached through a proxy container like
-// the port proxy, since a port-forward to it drops.
+// the port proxy (nodeProxy), since a port-forward to it drops.
 type VCluster struct {
 	*Kind
 }
@@ -59,18 +66,37 @@ func NewVCluster(k *Kind) (*VCluster, error) {
 
 // Describe implements Target.
 func (v *VCluster) Describe() string {
-	return "vcluster " + v.hostNamespace() + " on kind cluster " + v.name
+	return "vcluster " + v.vcName() + " on kind cluster " + v.name
 }
 
-// hostNamespace holds the vcluster on the host: the project's name, as a
-// project without isolation would use.
-func (v *VCluster) hostNamespace() string { return compose.DNSName(v.project) }
+// vcName names the virtual cluster: the project's DNS name.
+func (v *VCluster) vcName() string { return compose.DNSName(v.project) }
+
+func (v *VCluster) ref() cluster.Ref { return cluster.Ref{Name: v.vcName()} }
+
+// hostNamespace holds the vcluster on the host: the provider's
+// vcluster-<name>.
+func (v *VCluster) hostNamespace() string { return "vcluster-" + v.vcName() }
 
 func (v *VCluster) apiProxy() string { return v.name + "-" + compose.DNSName(v.project) + "-vc" }
 
 func (v *VCluster) vcKubeconfig() string { return filepath.Join(v.dir, "vcluster.kubeconfig") }
 
 func (v *VCluster) vcContext() string { return "vcluster-" + compose.DNSName(v.project) }
+
+// vcProvider is the vcluster provider on host, the kind cluster reached
+// through the kubeconfig the kind target keeps. values are the chart
+// values Ensure installs with; Open and Delete need none.
+func (v *VCluster) vcProvider(host *Cluster, values map[string]any) (cluster.Provider, error) {
+	hp, err := existing.New(existing.Options{Kubeconfig: host.Kubeconfig, Context: host.Context})
+	if err != nil {
+		return nil, err
+	}
+	return vcluster.New(hp, cluster.Ref{}, vcluster.Options{
+		Exposure: nodeProxy{v: v},
+		Values:   values,
+	}, cluster.Settings{Owner: clusters.Owner})
+}
 
 // Up implements Target: the kind cluster, then the vcluster in it.
 func (v *VCluster) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error) {
@@ -81,35 +107,45 @@ func (v *VCluster) Up(ctx context.Context, w io.Writer, req Requirements) (*Clus
 	if req.DryRun {
 		return v.planUp(ctx, w, host)
 	}
-	if nsErr := v.ensureNamespace(ctx, host); nsErr != nil {
-		return nil, nsErr
+	if rerr := v.retireLegacy(ctx, w, host); rerr != nil {
+		return nil, rerr
 	}
 	values, err := vclusterValues(ctx, host, v.keys.lb != nil)
 	if err != nil {
 		return nil, err
 	}
-	res, err := ensureVCluster(ctx, host, v.hostNamespace(), values, filepath.Join(v.dir, "helm"))
+	p, err := v.vcProvider(host, values)
 	if err != nil {
 		return nil, err
 	}
-	if res != vclusterPresent {
-		output.Progress(w, " ✔ VCluster %s  %s", v.hostNamespace(), res)
+	info, err := p.Ensure(ctx, cluster.Request{Ref: v.ref()})
+	if errors.Is(err, cluster.ErrNotOwned) {
+		return nil, fmt.Errorf("vcluster %s: namespace %s exists and was not made by kind-compose; leaving it alone",
+			v.vcName(), v.hostNamespace())
 	}
-	return v.connectVCluster(ctx, host, true)
+	if err != nil {
+		return nil, err
+	}
+	if info.Created {
+		output.Progress(w, " ✔ VCluster %s  Created", v.vcName())
+	}
+	return v.connectVCluster(ctx, p, host, true)
 }
 
 // planUp is Up's dry run: a running vcluster is connected to, so the server
 // judges the plan; a missing one is reported, and nothing more can be.
 func (v *VCluster) planUp(ctx context.Context, w io.Writer, host *Cluster) (*Cluster, error) {
-	installed, err := vclusterInstalled(host, v.hostNamespace())
+	p, err := v.vcProvider(host, nil)
 	if err != nil {
 		return nil, err
 	}
-	if !installed {
-		output.Progress(w, "Creating vcluster %s", v.hostNamespace())
+	if _, err = p.Lookup(ctx, v.ref()); errors.Is(err, cluster.ErrNotFound) {
+		output.Progress(w, "Creating vcluster %s", v.vcName())
 		return nil, ErrNotRunning
+	} else if err != nil {
+		return nil, err
 	}
-	return v.connectVCluster(ctx, host, false)
+	return v.connectVCluster(ctx, p, host, false)
 }
 
 // Connect implements Target.
@@ -118,10 +154,11 @@ func (v *VCluster) Connect(ctx context.Context) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(v.vcKubeconfig()); errors.Is(err, os.ErrNotExist) {
-		return nil, ErrNotRunning
+	p, err := v.vcProvider(host, nil)
+	if err != nil {
+		return nil, err
 	}
-	return v.connectVCluster(ctx, host, false)
+	return v.connectVCluster(ctx, p, host, false)
 }
 
 // Bindings implements Target. Under a provider's publish: loadBalancer the
@@ -143,64 +180,35 @@ func (v *VCluster) Bindings(ctx context.Context) ([]Binding, error) {
 	return lbBindings(ctx, c.Config, c.Namespace, v.keys.lb.Name)
 }
 
-// ensureNamespace creates the host namespace labeled as kind-compose's, so
-// down -v may delete it; one that exists without the label is used as it
-// is and never deleted.
-func (v *VCluster) ensureNamespace(ctx context.Context, host *Cluster) error {
-	cs, err := kubernetes.NewForConfig(host.Config)
-	if err != nil {
-		return err
-	}
-	_, err = cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
-		Name: v.hostNamespace(), Labels: map[string]string{render.LabelManaged: render.ManagedBy},
-	}}, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		return nil
-	}
-	return err
-}
-
-// connectVCluster makes sure the API proxy runs, writes the vcluster's
-// kubeconfig pointed at it, and connects. With wait, it waits until the
-// vcluster serves its default namespace's service account, which is when a
-// pod can first be created.
-func (v *VCluster) connectVCluster(ctx context.Context, host *Cluster, waitReady bool) (*Cluster, error) {
-	hostCS, err := kubernetes.NewForConfig(host.Config)
-	if err != nil {
-		return nil, err
-	}
-	svc, err := hostCS.CoreV1().Services(v.hostNamespace()).Get(ctx, vclusterRelease, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+// connectVCluster opens the vcluster through the provider (which starts the
+// API proxy), writes its kubeconfig with the context renamed, and connects.
+// With waitReady, it waits until the vcluster serves its default
+// namespace's service account, which is when a pod can first be created.
+func (v *VCluster) connectVCluster(
+	ctx context.Context,
+	p cluster.Provider,
+	host *Cluster,
+	waitReady bool,
+) (*Cluster, error) {
+	s, err := p.Open(ctx, v.ref())
+	if errors.Is(err, cluster.ErrNotFound) {
 		return nil, ErrNotRunning
 	}
 	if err != nil {
 		return nil, err
 	}
-	nodePort := apiNodePort(svc)
-	if nodePort == 0 {
-		return nil, fmt.Errorf("vcluster %s: its Service has no https node port", v.hostNamespace())
-	}
-	hostPort, err := v.ensureAPIProxy(ctx, nodePort)
+	defer s.Close() //nolint:errcheck // a session holds nothing to flush
+	kc, err := s.Kubeconfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	secret, err := hostCS.CoreV1().Secrets(v.hostNamespace()).Get(ctx, "vc-"+vclusterRelease, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		if !waitReady {
-			return nil, ErrNotRunning
-		}
-		secret, err = waitForSecret(ctx, hostCS, v.hostNamespace(), "vc-"+vclusterRelease)
-	}
+	server, err := kubeconfigServer(kc)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("vcluster %s: %w", v.vcName(), err)
 	}
-	raw, err := vclusterKubeconfig(
-		secret.Data["config"],
-		"https://"+net.JoinHostPort("127.0.0.1", hostPort),
-		v.vcContext(),
-	)
+	raw, err := vclusterKubeconfig(kc, server, v.vcContext())
 	if err != nil {
-		return nil, fmt.Errorf("vcluster %s: %w", v.hostNamespace(), err)
+		return nil, fmt.Errorf("vcluster %s: %w", v.vcName(), err)
 	}
 	if werr := writeFileAtomic(v.vcKubeconfig(), raw); werr != nil {
 		return nil, werr
@@ -213,71 +221,156 @@ func (v *VCluster) connectVCluster(ctx context.Context, host *Cluster, waitReady
 	hostRef.Namespace = v.hostNamespace()
 	c := &Cluster{
 		Config: cfg, Namespace: compose.DNSName(v.project),
-		Kubeconfig: v.vcKubeconfig(), Context: v.vcContext(), Host: &hostRef,
+		Kubeconfig: v.vcKubeconfig(), Context: v.vcContext(), Host: &hostRef, VCluster: v.vcName(),
 	}
 	if waitReady {
 		if err = waitVClusterReady(ctx, c); err != nil {
-			return nil, fmt.Errorf("vcluster %s: %w", v.hostNamespace(), err)
+			return nil, fmt.Errorf("vcluster %s: %w", v.vcName(), err)
 		}
 	}
 	return c, nil
 }
 
-// apiNodePort is the vcluster Service's https node port.
-func apiNodePort(svc *corev1.Service) int32 {
-	for _, p := range svc.Spec.Ports {
-		if p.Name == "https" {
-			return p.NodePort
-		}
-	}
-	return 0
-}
-
-// ensureAPIProxy runs the container that forwards a loopback port on this
-// machine to the vcluster's node port, and returns that host port. One that
-// runs for the same node port is kept, so the kubeconfig stays valid.
-func (v *VCluster) ensureAPIProxy(ctx context.Context, nodePort int32) (string, error) {
-	np := fmt.Sprint(nodePort)
-	existing, err := docker.Inspect(ctx, v.apiProxy())
-	if err != nil && !errors.Is(err, docker.ErrNotFound) {
-		return "", err
-	}
-	if existing != nil && existing.Labels[labelVCNodePort] == np {
-		if existing.State != docker.StateRunning {
-			if _, err := docker.Output(ctx, "start", v.apiProxy()); err != nil {
-				return "", err
-			}
-		}
-		return v.apiProxyPort(ctx)
-	}
-	if existing != nil {
-		if _, err := docker.Output(ctx, "rm", "--force", v.apiProxy()); err != nil {
-			return "", err
-		}
-	}
-	if _, err := docker.Output(ctx,
-		"run", "--detach", "--name", v.apiProxy(),
-		"--network", kindNetwork, "--restart", "unless-stopped",
-		flagLabel, labelCluster+"="+v.name, flagLabel, labelVCNodePort+"="+np,
-		"--publish", "127.0.0.1::"+vclusterAPIPort,
-		ProxyImage, "TCP-LISTEN:"+vclusterAPIPort+",fork,reuseaddr", "TCP:"+v.node()+":"+np,
-	); err != nil {
-		return "", fmt.Errorf("vcluster API proxy: %w", err)
-	}
-	return v.apiProxyPort(ctx)
-}
-
-func (v *VCluster) apiProxyPort(ctx context.Context) (string, error) {
-	ports, err := docker.Ports(ctx, v.apiProxy())
+// kubeconfigServer is the server the kubeconfig's one cluster dials.
+func kubeconfigServer(raw []byte) (string, error) {
+	cfg, err := clientcmd.Load(raw)
 	if err != nil {
 		return "", err
 	}
-	for _, p := range ports {
-		if p.ContainerPort == vclusterAPIPort+"/tcp" && p.HostPort != "" {
-			return p.HostPort, nil
+	for _, c := range cfg.Clusters {
+		return c.Server, nil
+	}
+	return "", errors.New("its kubeconfig names no cluster")
+}
+
+// retireLegacy removes the vcluster kind-compose 0.16 and earlier installed
+// for this project (Helm release vc in the project's namespace), which the
+// provider's vcluster replaces: left running, its synced pods would hold
+// the project's node ports. Its namespace is deleted only when kind-compose
+// made it; otherwise the user is told what to remove. Named volumes live on
+// the node, so they survive.
+func (v *VCluster) retireLegacy(ctx context.Context, w io.Writer, host *Cluster) error {
+	cs, err := kubernetes.NewForConfig(host.Config)
+	if err != nil {
+		return err
+	}
+	ns := compose.DNSName(v.project)
+	rel, err := cs.CoreV1().Secrets(ns).List(ctx, metav1.ListOptions{LabelSelector: "owner=helm,name=" + legacyRelease})
+	if err != nil || len(rel.Items) == 0 {
+		return nil //nolint:nilerr // no namespace, or nothing to list: no legacy release
+	}
+	n, err := cs.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	if n.Labels[render.LabelManaged] != render.ManagedBy {
+		return fmt.Errorf(
+			"namespace %s holds the vcluster an earlier kind-compose installed (Helm release %s), and kind-compose did not create the namespace: remove the release (helm uninstall %s -n %s) and run up again",
+			ns,
+			legacyRelease,
+			legacyRelease,
+			ns,
+		)
+	}
+	output.Progress(w, "Replacing vcluster %s with %s (named volumes are kept)", ns, v.hostNamespace())
+	if err := removeContainer(ctx, v.apiProxy()); err != nil {
+		return err
+	}
+	if err := cs.CoreV1().Namespaces().Delete(ctx, ns, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return wait.PollUntilContextTimeout(ctx, time.Second, 3*time.Minute, true, func(ctx context.Context) (bool, error) {
+		_, gerr := cs.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+		return apierrors.IsNotFound(gerr), nil
+	})
+}
+
+// removeContainer removes a container, if there is one.
+func removeContainer(ctx context.Context, name string) error {
+	if _, err := docker.Output(ctx, "rm", "--force", name); err != nil && !strings.Contains(err.Error(), "No such") {
+		return err
+	}
+	return nil
+}
+
+// nodeProxy is the vcluster provider's exposure for a vcluster on a kind
+// cluster: the API server's Service is a NodePort, and a proxy container
+// on the kind network forwards a loopback port on this machine to it, so
+// the kubeconfig stays valid between commands. A port-forward drops.
+type nodeProxy struct{ v *VCluster }
+
+func (nodeProxy) Name() string { return "node proxy" }
+
+func (nodeProxy) Prepare(context.Context, cluster.Session, vcluster.Instance) (*vcluster.Plan, error) {
+	return &vcluster.Plan{ServiceType: "NodePort", SANs: []string{"127.0.0.1"}}, nil
+}
+
+func (e nodeProxy) Connect(
+	ctx context.Context,
+	host cluster.Session,
+	vc vcluster.Instance,
+) (*vcluster.Connection, error) {
+	cfg, err := cluster.RESTConfig(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	svc, err := cs.CoreV1().Services(vc.Namespace).Get(ctx, vc.Service, metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	np := apiNodePort(svc)
+	if np == 0 {
+		return nil, fmt.Errorf("its Service %s has no https node port", vc.Service)
+	}
+	port, err := e.v.ensureAPIProxy(ctx, np)
+	if err != nil {
+		return nil, err
+	}
+	return &vcluster.Connection{Server: "https://" + net.JoinHostPort("127.0.0.1", port), ServerName: "127.0.0.1"}, nil
+}
+
+func (e nodeProxy) Release(ctx context.Context, _ cluster.Session, _ vcluster.Instance) error {
+	return removeContainer(ctx, e.v.apiProxy())
+}
+
+// Down implements Target. The vcluster is kept like the namespace of a
+// project without isolation; down -v deletes it, with its host namespace.
+func (v *VCluster) Down(ctx context.Context, w io.Writer, req DownRequest) error {
+	if req.Volumes {
+		if req.DryRun {
+			output.Progress(w, " ✔ VCluster %s  Removed", v.vcName())
+		} else if err := v.remove(ctx, w); err != nil {
+			return err
 		}
 	}
-	return "", fmt.Errorf("vcluster API proxy %s publishes no port", v.apiProxy())
+	return v.Kind.Down(ctx, w, req)
+}
+
+// remove deletes the vcluster, which releases the API proxy.
+func (v *VCluster) remove(ctx context.Context, w io.Writer) error {
+	host, err := v.Kind.Connect(ctx)
+	if errors.Is(err, ErrNotRunning) {
+		return nil // Kind.Down says what a stopped cluster cannot do
+	}
+	if err != nil {
+		return err
+	}
+	p, err := v.vcProvider(host, nil)
+	if err != nil {
+		return err
+	}
+	switch err = p.Delete(ctx, v.ref()); {
+	case errors.Is(err, cluster.ErrNotFound):
+		return removeContainer(ctx, v.apiProxy())
+	case err != nil:
+		return err
+	}
+	output.Progress(w, " ✔ VCluster %s  Removed", v.vcName())
+	return os.Remove(v.vcKubeconfig())
 }
 
 // vclusterKubeconfig is the kubeconfig vcluster wrote, pointed at server and
@@ -304,19 +397,6 @@ func vclusterKubeconfig(raw []byte, server, contextName string) ([]byte, error) 
 	}
 	cfg.CurrentContext = contextName
 	return clientcmd.Write(*cfg)
-}
-
-func waitForSecret(ctx context.Context, cs kubernetes.Interface, ns, name string) (*corev1.Secret, error) {
-	var s *corev1.Secret
-	err := wait.PollUntilContextTimeout(ctx, time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
-		var err error
-		s, err = cs.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
-		return err == nil, nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("vcluster kubeconfig secret %s/%s: %w", ns, name, err)
-	}
-	return s, nil
 }
 
 // waitVClusterReady waits until the vcluster's API answers and its default
@@ -349,66 +429,59 @@ func writeFileAtomic(path string, b []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// Down implements Target. The vcluster is kept like the namespace of a
-// project without isolation; down -v uninstalls it and deletes its host
-// namespace, if kind-compose created it.
-func (v *VCluster) Down(ctx context.Context, w io.Writer, req DownRequest) error {
-	if req.Volumes {
-		if req.DryRun {
-			output.Progress(w, " ✔ VCluster %s  Removed", v.hostNamespace())
-		} else if err := v.remove(ctx, w); err != nil {
-			return err
+// apiNodePort is the vcluster Service's https node port.
+func apiNodePort(svc *corev1.Service) int32 {
+	for _, p := range svc.Spec.Ports {
+		if p.Name == "https" {
+			return p.NodePort
 		}
 	}
-	return v.Kind.Down(ctx, w, req)
+	return 0
 }
 
-// remove uninstalls the vcluster, deletes the host namespace if it is
-// kind-compose's, and removes the API proxy.
-func (v *VCluster) remove(ctx context.Context, w io.Writer) error {
-	if _, err := docker.Output(
-		ctx,
-		"rm",
-		"--force",
-		v.apiProxy(),
-	); err != nil &&
-		!strings.Contains(err.Error(), "No such") {
-		return err
+// ensureAPIProxy runs the container that forwards a loopback port on this
+// machine to the vcluster's node port, and returns that host port. One that
+// runs for the same node port is kept, so the kubeconfig stays valid.
+func (v *VCluster) ensureAPIProxy(ctx context.Context, nodePort int32) (string, error) {
+	np := fmt.Sprint(nodePort)
+	running, err := docker.Inspect(ctx, v.apiProxy())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return "", err
 	}
-	host, err := v.Kind.Connect(ctx)
-	if errors.Is(err, ErrNotRunning) {
-		return nil // Kind.Down says what a stopped cluster cannot do
+	if running != nil && running.Labels[labelVCNodePort] == np {
+		if running.State != docker.StateRunning {
+			if _, err := docker.Output(ctx, "start", v.apiProxy()); err != nil {
+				return "", err
+			}
+		}
+		return v.apiProxyPort(ctx)
 	}
+	if running != nil {
+		if _, err := docker.Output(ctx, "rm", "--force", v.apiProxy()); err != nil {
+			return "", err
+		}
+	}
+	if _, err := docker.Output(ctx,
+		"run", "--detach", "--name", v.apiProxy(),
+		"--network", kindNetwork, "--restart", "unless-stopped",
+		flagLabel, labelCluster+"="+v.name, flagLabel, labelVCNodePort+"="+np,
+		"--publish", "127.0.0.1::"+vclusterAPIPort,
+		ProxyImage, "TCP-LISTEN:"+vclusterAPIPort+",fork,reuseaddr", "TCP:"+v.node()+":"+np,
+	); err != nil {
+		return "", fmt.Errorf("vcluster API proxy: %w", err)
+	}
+	return v.apiProxyPort(ctx)
+}
+
+func (v *VCluster) apiProxyPort(ctx context.Context) (string, error) {
+	ports, err := docker.Ports(ctx, v.apiProxy())
 	if err != nil {
-		return err
+		return "", err
 	}
-	removed, err := uninstallVCluster(host, v.hostNamespace())
-	if err != nil {
-		return err
+	for _, p := range ports {
+		if p.ContainerPort == vclusterAPIPort+"/tcp" && p.HostPort != "" {
+			return p.HostPort, nil
+		}
 	}
-	if removed {
-		output.Progress(w, " ✔ VCluster %s  Removed", v.hostNamespace())
-	}
-	cs, err := kubernetes.NewForConfig(host.Config)
-	if err != nil {
-		return err
-	}
-	ns, err := cs.CoreV1().Namespaces().Get(ctx, v.hostNamespace(), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if ns.Labels[render.LabelManaged] != render.ManagedBy {
-		return nil
-	}
-	if err := cs.CoreV1().
-		Namespaces().
-		Delete(ctx, ns.Name, metav1.DeleteOptions{}); err != nil &&
-		!apierrors.IsNotFound(err) {
-		return err
-	}
-	output.Progress(w, " ✔ Namespace %s  Removed", ns.Name)
-	return nil
+	return "", fmt.Errorf("vcluster API proxy %s publishes no port", v.apiProxy())
 }
