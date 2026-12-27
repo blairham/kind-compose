@@ -86,7 +86,8 @@ func generalOptionsUsage() string {
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -238,10 +239,17 @@ func (m *Meta) Engine(ctx context.Context) (*kindcompose.Project, error) {
 	return kindcompose.Open(ctx, m.options())
 }
 
+// targetDeprecated is the notice -target prints: it keeps working, and a
+// kind-compose.yml target already runs as the backend it translates to.
+const targetDeprecated = "WARN -target is deprecated and will be removed: name the backend in backends.yaml beside kind-compose.yml and use -backend instead"
+
 // options are the engine options the general flags set.
 func (m *Meta) options() kindcompose.Options {
 	g := m.general
 	out, errw := m.streams()
+	if g.Target != "" {
+		fmt.Fprintln(errw, targetDeprecated) //nolint:errcheck // a notice on stderr
+	}
 	return kindcompose.Options{
 		Stdout:       out,
 		Stderr:       errw,

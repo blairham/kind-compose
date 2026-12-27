@@ -582,3 +582,4 @@ spec:
     name: v0
 status: {}
 --- stderr
+WARN -target is deprecated and will be removed: name the backend in backends.yaml beside kind-compose.yml and use -backend instead

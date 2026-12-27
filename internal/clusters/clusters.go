@@ -57,6 +57,12 @@ type Block struct {
 	Create    string   `yaml:"create"`
 	Namespace string   `yaml:"namespace"`
 	Registry  string   `yaml:"registry"`
+	// Own says the cluster is the project's own, as a kind-compose.yml kind
+	// target that is not shared: up recreates it to mount a bind outside
+	// what it mounts (named volumes carried across), adopts one an earlier
+	// release made for this project, and down -v deletes it. Only a cluster
+	// kind-compose made is ever deleted.
+	Own bool `yaml:"own"`
 }
 
 // Publish is a backend's publish block, as kind-compose.yml's.

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
@@ -31,6 +32,10 @@ type fakeDriver struct {
 	calls      *[]string
 	kubeconfig []byte
 	exists     bool
+	// owner is the cluster's owner mark.
+	owner string
+	// refuse is how many Lookups are refused before one answers.
+	refuse int
 }
 
 func (*fakeDriver) Name() string { return "fake" }
@@ -54,15 +59,23 @@ func (p *fakeClusters) call(c string) { *p.d.calls = append(*p.d.calls, c) }
 
 func (p *fakeClusters) Lookup(_ context.Context, ref cluster.Ref) (*cluster.Info, error) {
 	p.call("lookup " + ref.Name)
+	if p.d.refuse > 0 {
+		p.d.refuse--
+		return nil, errors.New("forbidden")
+	}
 	if !p.d.exists {
 		return nil, &cluster.NotFoundError{Provider: "fake", Ref: ref}
 	}
-	return &cluster.Info{Ref: ref, Provider: "fake", Owner: clusters.Owner}, nil
+	return &cluster.Info{Ref: ref, Provider: "fake", Owner: p.d.owner}, nil
 }
 
 func (p *fakeClusters) Ensure(_ context.Context, req cluster.Request) (*cluster.Info, error) {
-	p.call("ensure " + req.Ref.Name)
-	p.d.exists = true
+	if req.Adopt {
+		p.call("adopt " + req.Ref.Name)
+	} else {
+		p.call("ensure " + req.Ref.Name)
+	}
+	p.d.exists, p.d.owner = true, clusters.Owner
 	return &cluster.Info{Ref: req.Ref, Provider: "fake", Owner: clusters.Owner, Created: true}, nil
 }
 
@@ -101,7 +114,7 @@ func backendFixture(t *testing.T, block clusters.Block) (*Backend, *fakeDriver) 
 	t.Cleanup(api.Close)
 	kc := "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: " + api.URL + "}\n" +
 		"contexts:\n- name: their-context\n  context: {cluster: c, user: u}\nusers:\n- name: u\n  user: {token: x}\ncurrent-context: their-context\n"
-	d := &fakeDriver{calls: &[]string{}, kubeconfig: []byte(kc)}
+	d := &fakeDriver{calls: &[]string{}, kubeconfig: []byte(kc), owner: clusters.Owner}
 	reg := cluster.NewRegistry()
 	if err := reg.Register(d); err != nil {
 		t.Fatal(err)
@@ -314,5 +327,82 @@ func TestProviderOptionsAddMountsAndClusterOnly(t *testing.T) {
 	e := &existing.Options{Context: "x"}
 	if providerOptions(e, []string{"/work"}) != any(e) {
 		t.Error("another provider's options were changed")
+	}
+}
+
+// A cluster the project owns is deleted by down -v when kind-compose made
+// it; one an earlier release made for the project (its state file says
+// so) is adopted first; any other is refused by up and left by down -v.
+func TestBackendOwnsItsCluster(t *testing.T) {
+	b, d := backendFixture(t, clusters.Block{Cluster: "c", Own: true})
+	if _, err := b.Up(t.Context(), io.Discard, Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Down(t.Context(), io.Discard, DownRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(*d.calls, "delete c") {
+		t.Error("plain down deleted the project's cluster")
+	}
+	if err := b.Down(t.Context(), io.Discard, DownRequest{Volumes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(*d.calls, "delete c") {
+		t.Errorf("down -v left the project's own cluster: %v", *d.calls)
+	}
+
+	b, d = backendFixture(t, clusters.Block{Cluster: "c", Own: true})
+	d.exists, d.owner = true, ""
+	if _, err := b.Up(
+		t.Context(),
+		io.Discard,
+		Requirements{},
+	); err == nil ||
+		!strings.Contains(err.Error(), "not created by kind-compose") {
+		t.Errorf("up on somebody's cluster: %v", err)
+	}
+	var out strings.Builder
+	if err := b.Down(t.Context(), &out, DownRequest{Volumes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(*d.calls, "delete c") || !strings.Contains(out.String(), "is left") {
+		t.Errorf("down -v on somebody's cluster: calls %v, said %q", *d.calls, out.String())
+	}
+
+	b, d = backendFixture(t, clusters.Block{Cluster: "c", Own: true})
+	d.exists, d.owner = true, ""
+	if err := os.MkdirAll(b.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.dir, "state.json"), []byte(`{"cluster":"c"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Up(t.Context(), io.Discard, Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(*d.calls, "adopt c") {
+		t.Errorf("a cluster an earlier release made for the project was not adopted: %v", *d.calls)
+	}
+}
+
+// A node just started answers before its RBAC is ready: lookup asks again
+// then, and only then.
+func TestLookupWaitsForANodeJustStarted(t *testing.T) {
+	b, d := backendFixture(t, clusters.Block{Cluster: "c"})
+	d.exists = true
+	every := lookupEvery
+	lookupEvery = time.Millisecond
+	t.Cleanup(func() { lookupEvery = every })
+	p, err := b.open(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.refuse = 3
+	if _, err := b.lookup(t.Context(), p, true); err != nil {
+		t.Errorf("a node just started: %v", err)
+	}
+	d.refuse = 1
+	if _, err := b.lookup(t.Context(), p, false); err == nil {
+		t.Error("a refusal from a node that was already running was retried")
 	}
 }

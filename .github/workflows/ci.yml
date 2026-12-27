@@ -98,6 +98,32 @@ jobs:
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
           "$kc" --vcluster ps
           "$kc" --vcluster down --volumes --rmi local
+      - name: A kind-compose.yml target runs as the backend it translates to
+        run: |
+          set -eux
+          cp -R examples/basic "$RUNNER_TEMP/plain"
+          cd "$RUNNER_TEMP/plain"
+          kc="$RUNNER_TEMP/kind-compose"
+          "$kc" up --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          "$kc" down
+          # down keeps the project's own cluster running; down -v deletes it.
+          test "$(docker inspect --format '{{.State.Status}}' kind-compose-basic-control-plane)" = running
+          "$kc" up --detach --wait
+          "$kc" down --volumes --rmi local
+          ! docker inspect kind-compose-basic-control-plane >/dev/null 2>&1
+      - name: A cluster the last release made is adopted, then deleted by down -v
+        run: |
+          set -eux
+          GOBIN="$RUNNER_TEMP/old" go install github.com/blairham/kind-compose/cmd/kind-compose@v0.16.0
+          cd "$RUNNER_TEMP/plain"
+          "$RUNNER_TEMP/old/kind-compose" up --detach --wait
+          "$RUNNER_TEMP/old/kind-compose" down
+          kc="$RUNNER_TEMP/kind-compose"
+          "$kc" up --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          "$kc" down --volumes --rmi local
+          ! docker inspect kind-compose-basic-control-plane >/dev/null 2>&1
       - name: Delete the kind cluster
         if: always()
         run: go run sigs.k8s.io/kind delete cluster --name kind-compose-basic

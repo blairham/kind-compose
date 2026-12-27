@@ -92,7 +92,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -210,7 +211,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -301,7 +303,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -392,7 +395,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -489,7 +493,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -588,7 +593,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -691,7 +697,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -797,7 +804,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -886,7 +894,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -972,7 +981,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1133,7 +1143,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1206,7 +1217,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1280,7 +1292,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1358,7 +1371,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1430,7 +1444,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1524,7 +1539,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1599,7 +1615,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1671,7 +1688,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1781,7 +1799,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -1938,7 +1957,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -2015,7 +2035,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -2086,7 +2107,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -2162,7 +2184,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -2247,7 +2270,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or
@@ -2320,7 +2344,8 @@ General Options:
 
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
-    else the target named local, else the only target.
+    else the target named local, else the only target. Deprecated: use
+    -backend with backends.yaml.
 
   -backend=<name>
     The backend to run on, from backends.yaml beside kind-compose.yml or

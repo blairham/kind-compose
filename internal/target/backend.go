@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/blairham/cluster-providers/addon"
 	"github.com/blairham/cluster-providers/cluster"
@@ -28,6 +30,7 @@ import (
 	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/docker"
 	"github.com/blairham/kind-compose/internal/output"
 	"github.com/blairham/kind-compose/internal/render"
 	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
@@ -134,7 +137,7 @@ func (b *Backend) innerTarget(t config.Target) (Target, error) {
 				b.provider,
 			)
 		}
-		t.Context, t.Kubeconfig = backendContext, b.kubeconfig()
+		t.Context, t.Kubeconfig = b.contextName(), b.kubeconfig()
 		r, err := NewRemote(b.project, t)
 		if err != nil {
 			return nil, err
@@ -261,7 +264,11 @@ func providerOptions(opts any, roots []string) any {
 			c = *o
 		}
 		c.Mounts = slices.Clone(c.Mounts)
-		for _, r := range roots {
+		have := make([]string, 0, len(c.Mounts))
+		for _, m := range c.Mounts {
+			have = append(have, m.HostPath)
+		}
+		for _, r := range uncovered(have, roots) {
 			c.Mounts = append(c.Mounts, kind.Mount{HostPath: r})
 		}
 		return &c
@@ -271,12 +278,24 @@ func providerOptions(opts any, roots []string) any {
 			c = *o
 		}
 		c.ClusterOnly = true
-		c.Mounts = append(slices.Clone(c.Mounts), roots...)
+		c.Mounts = append(slices.Clone(c.Mounts), uncovered(c.Mounts, roots)...)
 		return &c
 	case nil:
 		return nil
 	}
 	return opts
+}
+
+// uncovered are the roots no path in have covers: mounting one twice would
+// fail the node's creation.
+func uncovered(have, roots []string) []string {
+	var out []string
+	for _, r := range roots {
+		if !Covers(have, []string{r}) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // Describe implements Target.
@@ -314,7 +333,8 @@ func (b *Backend) Connect(ctx context.Context) (*Cluster, error) { return b.inne
 // (unless create is never), then the project runs on it, then a kind-aws
 // cluster's data services are installed into the project's namespace.
 func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Cluster, error) {
-	p, err := b.open(ctx, MountRoots(req.Binds))
+	roots := MountRoots(req.Binds)
+	p, err := b.open(ctx, roots)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +342,13 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 	if req.Create != "" {
 		create = req.Create
 	}
-	switch _, err = p.Lookup(ctx, b.ref); {
+	started, err := b.startNode(ctx, w, req.DryRun)
+	if err != nil {
+		return nil, err
+	}
+	info, err := b.lookup(ctx, p, started)
+	created := false
+	switch {
 	case errors.Is(err, cluster.ErrNotFound) && create == config.CreateNever:
 		return nil, fmt.Errorf("%s cluster %s does not exist, and create is %s", b.provider, b.ref.Name, config.CreateNever)
 	case errors.Is(err, cluster.ErrNotFound) && req.DryRun:
@@ -333,8 +359,19 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 		if _, err = p.Ensure(ctx, cluster.Request{Ref: b.ref}); err != nil {
 			return nil, err
 		}
+		created = true
 	case err != nil:
 		return nil, err
+	}
+	if b.block.Own && !created {
+		if cerr := b.claim(ctx, w, p, info, roots, req.DryRun); cerr != nil {
+			return nil, cerr
+		}
+	}
+	if created && !b.block.Own && b.provider == kind.Name() {
+		if xerr := b.exportContext(ctx, w, p); xerr != nil {
+			return nil, xerr
+		}
 	}
 	if !b.nodes {
 		if kerr := b.writeKubeconfig(ctx, p); kerr != nil {
@@ -349,6 +386,16 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 		return nil, err
 	}
 	return c, b.writeRecord()
+}
+
+// contextName is the one context in the backend's kubeconfig file: the
+// existing cluster's own context, so a context target that now runs as a
+// backend keeps its port-forwarder, or kind-compose.
+func (b *Backend) contextName() string {
+	if o, ok := b.res.ProviderOptions.Value.(*existing.Options); ok && o != nil && o.Context != "" {
+		return o.Context
+	}
+	return backendContext
 }
 
 // writeKubeconfig writes the session's kubeconfig for the inner context
@@ -377,8 +424,8 @@ func (b *Backend) writeKubeconfig(ctx context.Context, p cluster.Provider) error
 	if cur == nil {
 		return fmt.Errorf("%s cluster %s: its kubeconfig has no context", b.provider, b.ref.Name)
 	}
-	cfg.Contexts = map[string]*clientcmdapi.Context{backendContext: cur}
-	cfg.CurrentContext = backendContext
+	cfg.Contexts = map[string]*clientcmdapi.Context{b.contextName(): cur}
+	cfg.CurrentContext = b.contextName()
 	out, err := clientcmd.Write(*cfg)
 	if err != nil {
 		return err
@@ -441,8 +488,15 @@ func (b *Backend) Down(ctx context.Context, w io.Writer, req DownRequest) error 
 			return err
 		}
 	}
+	// Read before the inner down -v removes the project's state.
+	legacy := b.block.Own && b.madeByEarlierRelease()
 	if err := b.inner.Down(ctx, w, req); err != nil {
 		return err
+	}
+	if req.Volumes && b.block.Own {
+		if err := b.deleteOwn(ctx, w, req.DryRun, legacy); err != nil {
+			return err
+		}
 	}
 	if req.Volumes && !req.DryRun {
 		if err := os.Remove(filepath.Join(b.dir, backendRecord)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -515,4 +569,200 @@ func (b *Backend) addonOutputs(ctx context.Context) (*addon.Outputs, error) {
 		return nil, nil //nolint:nilnil // none is not an error
 	}
 	return out.Outputs(ctx)
+}
+
+// kindTarget is the kind target the project runs on, under a vcluster or
+// not; nil for a cluster kind-compose does not reach the node of.
+func (b *Backend) kindTarget() *Kind {
+	switch t := b.inner.(type) {
+	case *Kind:
+		return t
+	case *VCluster:
+		return t.Kind
+	}
+	return nil
+}
+
+// startNode starts a kind or kind-aws cluster's stopped node, as an earlier
+// release's down left the project's own cluster.
+func (b *Backend) startNode(ctx context.Context, w io.Writer, dryRun bool) (bool, error) {
+	k := b.kindTarget()
+	if k == nil {
+		return false, nil
+	}
+	node, err := docker.Inspect(ctx, k.node())
+	if errors.Is(err, docker.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil || node.State == docker.StateRunning {
+		return false, err
+	}
+	output.Progress(w, "Starting %s", k.Describe())
+	if dryRun {
+		return false, ErrNotRunning
+	}
+	_, err = docker.Output(ctx, "start", k.node())
+	return err == nil, err
+}
+
+// startedWait is how long lookup keeps asking about a node it just started,
+// every lookupEvery.
+var (
+	startedWait = 3 * time.Minute
+	lookupEvery = 2 * time.Second
+)
+
+// lookup asks the provider about the cluster. On a node just started the
+// API server answers before its RBAC has finished bootstrapping, so the
+// provider's first questions can be refused: those are asked again until
+// startedWait has passed.
+func (b *Backend) lookup(ctx context.Context, p cluster.Provider, started bool) (*cluster.Info, error) {
+	info, err := p.Lookup(ctx, b.ref)
+	if !started {
+		return info, err
+	}
+	deadline := time.Now().Add(startedWait)
+	for err != nil && !errors.Is(err, cluster.ErrNotFound) && time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(lookupEvery):
+		}
+		info, err = p.Lookup(ctx, b.ref)
+	}
+	return info, err
+}
+
+// errNotOurs refuses a cluster the project should own that kind-compose did
+// not make for it.
+func (b *Backend) errNotOurs() error {
+	return fmt.Errorf(
+		"%s cluster %s already exists and was not created by kind-compose for this project; name another cluster, or use it as a shared one",
+		b.provider,
+		b.ref.Name,
+	)
+}
+
+// claim makes an existing cluster the project's own: it adopts one an
+// earlier release made for this project (its state file says so), refuses
+// any other kind-compose did not make, and recreates a kind or kind-aws
+// cluster whose nodes do not mount the project's bind mounts, carrying the
+// named volumes across.
+func (b *Backend) claim(
+	ctx context.Context,
+	w io.Writer,
+	p cluster.Provider,
+	info *cluster.Info,
+	roots []string,
+	dryRun bool,
+) error {
+	if info.Owner != clusters.Owner {
+		if !b.madeByEarlierRelease() {
+			return b.errNotOurs()
+		}
+		if !dryRun {
+			if _, err := p.Ensure(ctx, cluster.Request{Ref: b.ref, Adopt: true}); err != nil {
+				return err
+			}
+		}
+	}
+	k := b.kindTarget()
+	if k == nil {
+		return nil
+	}
+	mounted, err := docker.BindSources(ctx, k.node())
+	if err != nil {
+		return err
+	}
+	if Covers(mounted, roots) {
+		return nil
+	}
+	mounts := MountRoots(append(slices.DeleteFunc(mounted, kindsOwnMount), roots...))
+	output.Progress(w, "Recreating %s to mount %s (named volumes are kept)", k.Describe(), strings.Join(mounts, ", "))
+	if dryRun {
+		return ErrNotRunning
+	}
+	backup, err := k.saveVolumes(ctx)
+	if err != nil {
+		return err
+	}
+	if derr := p.Delete(ctx, b.ref); derr != nil {
+		return derr
+	}
+	np, err := b.open(ctx, mounts)
+	if err != nil {
+		return err
+	}
+	if _, err = np.Ensure(ctx, cluster.Request{Ref: b.ref}); err != nil {
+		return fmt.Errorf("%w (named volumes are saved in %s)", err, backup)
+	}
+	// A new cluster holds none of the images loaded into the old one.
+	if err = os.Remove(k.loadedPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return k.restoreVolumes(ctx, backup)
+}
+
+// kindsOwnMount is a bind mount kind gives every node itself.
+func kindsOwnMount(path string) bool { return path == "/lib/modules" }
+
+// madeByEarlierRelease reports a cluster an earlier kind-compose made as
+// this project's own kind cluster, before clusters came from providers.
+func (b *Backend) madeByEarlierRelease() bool {
+	s, err := (&Kind{dir: b.dir}).readState()
+	return err == nil && s.Cluster == b.ref.Name && !s.Shared
+}
+
+// exportContext adds a kind cluster's context to the user's kubeconfig
+// when kind-compose made it to share, where kubectl and k9s look for it,
+// as kind-compose has always done for a shared cluster it made. The current
+// context is never changed.
+func (b *Backend) exportContext(ctx context.Context, w io.Writer, p cluster.Provider) error {
+	s, err := p.Open(ctx, b.ref)
+	if err != nil {
+		return err
+	}
+	defer s.Close() //nolint:errcheck // a session holds nothing to flush
+	raw, err := s.Kubeconfig(ctx)
+	if err != nil {
+		return err
+	}
+	dest := userKubeconfig()
+	name, err := exportContext(raw, dest)
+	if err != nil {
+		return fmt.Errorf("adding the %s context to %s: %w", b.ref.Name, dest, err)
+	}
+	output.Progress(w, "Added context %s to %s (current context unchanged)", name, dest)
+	return nil
+}
+
+// deleteOwn deletes the project's own cluster for down -v when kind-compose
+// made it: through the provider, after adopting one an earlier release
+// made for the project (legacy). One kind-compose did not make is left.
+func (b *Backend) deleteOwn(ctx context.Context, w io.Writer, dryRun, legacy bool) error {
+	p, err := b.open(ctx, nil)
+	if err != nil {
+		return err
+	}
+	info, err := p.Lookup(ctx, b.ref)
+	if errors.Is(err, cluster.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Owner != clusters.Owner && !legacy {
+		output.Progress(w, "%s cluster %s is left: kind-compose did not create it", b.provider, b.ref.Name)
+		return nil
+	}
+	output.Progress(w, "Deleting %s cluster %s", b.provider, b.ref.Name)
+	if dryRun {
+		return nil
+	}
+	if info.Owner != clusters.Owner {
+		if _, err = p.Ensure(ctx, cluster.Request{Ref: b.ref, Adopt: true}); err != nil {
+			return err
+		}
+	}
+	return p.Delete(ctx, b.ref)
 }
