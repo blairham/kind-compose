@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Blair Hamilton
 // SPDX-License-Identifier: Apache-2.0
 
-// Package plugin is what a kind-compose source plugin imports: the
-// handshake, the go-plugin glue for the SourcePlugin gRPC service (package
-// sourcev1, generated from proto/kindcompose/source/v1), ServeSource for the
-// plugin's side and OpenSource for kind-compose's. The contract is
+// Package plugin is what a kind-compose source plugin imports: the source
+// protocol family, the go-plugin glue for the SourcePlugin gRPC service
+// (package sourcev1, generated from proto/kindcompose/source/v1), ServeSource
+// for the plugin's side and OpenSource for kind-compose's. Launching, the
+// handshake, protocol negotiation and shutdown are plugin-registry's shared
+// host (github.com/blairham/plugin-registry/launch). The contract is
 // docs/design-fragments.md.
 package plugin
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
-	"os"
-	"os/exec"
 
+	"github.com/blairham/plugin-registry/family"
+	"github.com/blairham/plugin-registry/launch"
 	"github.com/hashicorp/go-hclog"
 	goplugin "github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
@@ -29,11 +29,23 @@ import (
 // SourceProtocolVersion is the source contract's version.
 const SourceProtocolVersion = 1
 
-// SourceHandshake is the go-plugin handshake every source plugin answers.
+// SourceFamily is the source protocol family, as kind-compose registers it
+// with the plugin registry: plugins published at kind-compose/source/<name>,
+// protocol SourceProtocolVersion. It is to retire once fragments resolve
+// through a shared resolver, so it takes no new versions.
+var SourceFamily = family.Family{
+	Name:      "kind-compose-source",
+	Type:      "kind-compose/source",
+	Protocols: []int{SourceProtocolVersion},
+	Cookie:    family.Cookie{Key: "KIND_COMPOSE_PLUGIN", Value: "kind-compose-source-plugin"},
+}
+
+// SourceHandshake is the go-plugin handshake every source plugin answers:
+// SourceFamily's cookie, at SourceProtocolVersion.
 var SourceHandshake = goplugin.HandshakeConfig{
 	ProtocolVersion:  SourceProtocolVersion,
-	MagicCookieKey:   "KIND_COMPOSE_PLUGIN",
-	MagicCookieValue: "kind-compose-source-plugin",
+	MagicCookieKey:   SourceFamily.Cookie.Key,
+	MagicCookieValue: SourceFamily.Cookie.Value,
 }
 
 // SourceDispenseKey is the plugin kind a source plugin serves.
@@ -58,60 +70,43 @@ func (p *SourcePlugin) GRPCClient(_ context.Context, _ *goplugin.GRPCBroker, c *
 
 // LaunchedAsSource reports whether kind-compose launched this process as a
 // source plugin.
-func LaunchedAsSource() bool {
-	return os.Getenv(SourceHandshake.MagicCookieKey) == SourceHandshake.MagicCookieValue
-}
+func LaunchedAsSource() bool { return launch.Launched(SourceFamily) }
 
 // ServeSource serves impl to kind-compose and returns when kind-compose is
 // done with it.
 func ServeSource(impl sourcev1.SourcePluginServer) {
-	goplugin.Serve(&goplugin.ServeConfig{
-		HandshakeConfig: SourceHandshake,
-		Plugins:         map[string]goplugin.Plugin{SourceDispenseKey: &SourcePlugin{Impl: impl}},
-		GRPCServer:      goplugin.DefaultGRPCServer,
-		Logger:          hclog.NewNullLogger(),
-	})
+	launch.Serve(SourceFamily, SourceProtocolVersion, SourceDispenseKey, &SourcePlugin{Impl: impl}, nil)
 }
 
 // Source is a running source plugin process.
 type Source struct {
 	sourcev1.SourcePluginClient
-	client *goplugin.Client
+	p *launch.Plugin
 }
 
 // Close stops the plugin process.
-func (s *Source) Close() { s.client.Kill() }
+func (s *Source) Close() { s.p.Kill() }
+
+// quiet drops go-plugin's own log: a source plugin's stderr still reaches
+// OpenSource's.
+var quiet = hclog.New(&hclog.LoggerOptions{Output: io.Discard, Level: hclog.Off})
 
 // OpenSource starts the source plugin binary at path with env added to this
-// process's environment; its own log lines go to stderr.
+// process's environment; its own log lines go to stderr. It is go-plugin
+// managed, so goplugin.CleanupClients stops it when kind-compose is
+// interrupted before its Close runs (#104).
 func OpenSource(ctx context.Context, path string, env []string, stderr io.Writer) (*Source, error) {
-	cmd := exec.CommandContext(ctx, path) //nolint:gosec // a verified, pinned plugin
-	cmd.Env = append(os.Environ(), env...)
-	client := goplugin.NewClient(&goplugin.ClientConfig{
-		HandshakeConfig:  SourceHandshake,
-		Plugins:          map[string]goplugin.Plugin{SourceDispenseKey: &SourcePlugin{}},
-		Cmd:              cmd,
-		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
-		Logger:           hclog.New(&hclog.LoggerOptions{Output: io.Discard, Level: hclog.Off}),
-		Stderr:           stderr,
-		// Managed, so goplugin.CleanupClients kills it when kind-compose is
-		// interrupted before its Close runs (#104).
-		Managed: true,
+	m := launch.New(launch.Options{Host: "kind-compose", Stderr: stderr, Logger: quiet})
+	p, err := m.Launch(ctx, launch.Spec{
+		Family: SourceFamily, Path: path, Env: env, Dispense: SourceDispenseKey, Plugin: &SourcePlugin{},
 	})
-	rpc, err := client.Client()
 	if err != nil {
-		client.Kill()
-		return nil, fmt.Errorf("starting source plugin %s: %w", path, err)
+		return nil, err
 	}
-	raw, err := rpc.Dispense(SourceDispenseKey)
+	c, err := launch.As[sourcev1.SourcePluginClient](p)
 	if err != nil {
-		client.Kill()
-		return nil, fmt.Errorf("source plugin %s: %w", path, err)
+		p.Kill()
+		return nil, err
 	}
-	c, ok := raw.(sourcev1.SourcePluginClient)
-	if !ok {
-		client.Kill()
-		return nil, errors.New("plugin " + path + " does not serve the source plugin contract")
-	}
-	return &Source{SourcePluginClient: c, client: client}, nil
+	return &Source{SourcePluginClient: c, p: p}, nil
 }

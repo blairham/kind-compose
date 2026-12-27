@@ -11,7 +11,7 @@ require (
 	github.com/blairham/cluster-providers/vcluster v0.1.0
 	github.com/blairham/kind-aws v0.22.0
 	github.com/blairham/kind-aws/addons v0.0.0
-	github.com/blairham/plugin-registry v0.4.3
+	github.com/blairham/plugin-registry v0.4.4-0.20261227201713-3af41109d1fd
 	github.com/blairham/stack-spec v0.2.0
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/compose-spec/compose-go/v2 v2.18.0

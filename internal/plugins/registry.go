@@ -15,9 +15,11 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/blairham/plugin-registry/family"
 	"github.com/blairham/plugin-registry/host"
 
 	"github.com/blairham/kind-compose/internal/config"
+	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
 )
 
 const (
@@ -27,9 +29,6 @@ const (
 	// no longer runs a provider plugin as a target; it resolves one only for
 	// plugin exec, which runs the plugin's own command line.
 	providerProtocol = 1
-	// sourceProtocol is the source plugin contract's protocol version
-	// (docs/design-fragments.md).
-	sourceProtocol = 1
 )
 
 // ProviderAddress is the registry address of the provider a name names.
@@ -56,7 +55,10 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		Namespace: config.RegistryNamespace,
 		LockPath:  filepath.Join(f.Dir, LockFile),
 		Stderr:    stderr,
-		Protocols: map[string]int{config.ProviderKind: providerProtocol, config.SourceKind: sourceProtocol},
+		// A provider is resolved only for plugin exec, which runs its own
+		// command line: nothing speaks a protocol to it, so it has no family.
+		Protocols: map[string]int{config.ProviderKind: providerProtocol},
+		Families:  []family.Family{kcplugin.SourceFamily},
 		Requires:  f.Requires.All(),
 		Mirrors:   f.Mirrors,
 	}
