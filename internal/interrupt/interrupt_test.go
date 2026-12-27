@@ -25,18 +25,18 @@ import (
 
 	"github.com/blairham/kind-compose/internal/interrupt"
 	"github.com/blairham/kind-compose/pkg/plugin"
-	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
+	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
 
-// The test binary is three programs: the tests, a host that opens a provider
+// The test binary is three programs: the tests, a host that opens a source
 // plugin as kind-compose does (INTERRUPT_TEST=host), and that plugin.
 func TestMain(m *testing.M) {
 	switch {
-	case plugin.Launched():
+	case plugin.LaunchedAsSource():
 		if err := os.WriteFile(os.Getenv("INTERRUPT_TEST_PID"), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 			os.Exit(3)
 		}
-		plugin.Serve(&provider{})
+		plugin.ServeSource(&source{})
 		os.Exit(0)
 	case os.Getenv("INTERRUPT_TEST") == "host":
 		host()
@@ -44,8 +44,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-type provider struct {
-	targetv1.UnimplementedTargetProviderServer
+type source struct {
+	sourcev1.UnimplementedSourcePluginServer
 }
 
 // host opens the plugin, installs the handler as command.Run does, says
@@ -61,7 +61,7 @@ func host() {
 	if err != nil {
 		os.Exit(3)
 	}
-	p, err := plugin.Open(context.Background(), self, nil, os.Stderr)
+	p, err := plugin.OpenSource(context.Background(), self, nil, os.Stderr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(3)

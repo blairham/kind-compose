@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Blair Hamilton
 // SPDX-License-Identifier: Apache-2.0
 
+// Package plugin is what a kind-compose source plugin imports: the
+// handshake, the go-plugin glue for the SourcePlugin gRPC service (package
+// sourcev1, generated from proto/kindcompose/source/v1), ServeSource for the
+// plugin's side and OpenSource for kind-compose's. The contract is
+// docs/design-fragments.md.
 package plugin
 
 import (
@@ -18,11 +23,8 @@ import (
 	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
 
-// A source plugin renders a project's fragments into compose services
-// (docs/design-fragments.md; the gRPC service is sourcev1, generated from
-// proto/kindcompose/source/v1). It is launched, served and opened as a target
-// provider is, under its own handshake, so neither kind can be started as
-// the other.
+// A source plugin renders a project's fragments into compose services. Its
+// cookie value is its own, so no other kind of plugin can be started as one.
 
 // SourceProtocolVersion is the source contract's version.
 const SourceProtocolVersion = 1
@@ -30,7 +32,7 @@ const SourceProtocolVersion = 1
 // SourceHandshake is the go-plugin handshake every source plugin answers.
 var SourceHandshake = goplugin.HandshakeConfig{
 	ProtocolVersion:  SourceProtocolVersion,
-	MagicCookieKey:   Handshake.MagicCookieKey,
+	MagicCookieKey:   "KIND_COMPOSE_PLUGIN",
 	MagicCookieValue: "kind-compose-source-plugin",
 }
 

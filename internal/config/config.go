@@ -75,10 +75,9 @@ type Target struct {
 	// always explicit: kind-compose never falls back to the current context.
 	Context    string `json:"context,omitempty"`
 	Kubeconfig string `json:"kubeconfig,omitempty"`
-	// Provider names a target provider plugin (requires.providers'
-	// kind-compose/provider/<name>) that gives this target its cluster and
-	// the services beside the project. ProviderConfig is the provider's own
-	// file, made absolute; kind-compose never reads it.
+	// Provider names the provider that gives this target its cluster and the
+	// services beside the project: kind-aws is the one kind-compose runs.
+	// ProviderConfig is the provider's own file, made absolute.
 	Provider       string `json:"provider,omitempty"`
 	ProviderConfig string `json:"config,omitempty"`
 	// Isolation is IsolationVCluster to run the project in its own vcluster

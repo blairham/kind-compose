@@ -158,7 +158,6 @@ func (o Options) engine() engine.Options {
 		Profiles:      o.Profiles,
 		EnvFiles:      o.EnvFiles,
 		DryRun:        o.DryRun,
-		Providers:     &plugins.Providers{Host: o.pluginHost},
 		Fragments:     o.sources(),
 		FragmentFlags: o.Fragments.internal(),
 	}

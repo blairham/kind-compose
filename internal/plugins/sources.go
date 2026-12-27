@@ -5,6 +5,8 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +19,6 @@ import (
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/fragments"
-	"github.com/blairham/kind-compose/internal/target"
 	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
 	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
@@ -51,7 +52,7 @@ func (r *Sources) plugin(ctx context.Context, h *host.Host, f *config.File) (sou
 	if err != nil {
 		return sourcePlugin{}, err
 	}
-	d, err := target.FileDigest(bin)
+	d, err := fileDigest(bin)
 	if err != nil {
 		return sourcePlugin{}, err
 	}
@@ -166,4 +167,18 @@ func renderCacheDir() (string, error) {
 		}
 	}
 	return filepath.Join(base, config.Host, "renders"), nil
+}
+
+// fileDigest is sha256:<hex> of the file at path.
+func fileDigest(path string) (string, error) {
+	f, err := os.Open(path) //nolint:gosec // a plugin binary the registry resolved
+	if err != nil {
+		return "", err
+	}
+	defer f.Close() //nolint:errcheck // read only
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }

@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blairham/cluster-providers/addon"
+
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/fragments"
-	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // providedProject has a fragment instance and one the aws target provides,
@@ -23,9 +24,9 @@ func providedProject() (*config.File, []fragments.Pin, fragments.Services) {
 	pins := []fragments.Pin{
 		{Address: "ghcr.io/acme/kind-compose/fragment/kafka-ui", Version: "0.1.0", Digest: "sha256:11", Layer: "/c/11"},
 	}
-	svc := fragments.Services{Target: "aws", Provided: map[string]*targetv1.ProvidedService{
+	svc := fragments.Services{Target: "aws", Provided: map[string]addon.Service{
 		"msk/events": {
-			Capabilities: map[string]*targetv1.Capability{"kafka": {Outputs: []string{"bootstrap"}}},
+			Capabilities: map[string]addon.Capability{"kafka": {Outputs: []string{"bootstrap"}}},
 			Outputs:      map[string]string{"bootstrap": "b-1.events:9092", "zookeeper": "z-1.events:2181"},
 		},
 	}}
@@ -88,10 +89,10 @@ func TestRequestRefusesAProvidedInstance(t *testing.T) {
 func TestRequestCarriesAProvidedInstancesSecrets(t *testing.T) {
 	f, pins, svc := providedProject()
 	f.Fragments["db"] = config.Fragment{Target: "aws", Service: "rds/orders"}
-	svc.Provided["rds/orders"] = &targetv1.ProvidedService{
-		Capabilities: map[string]*targetv1.Capability{"postgres": {Outputs: []string{"host"}, Secrets: []string{"password"}}},
+	svc.Provided["rds/orders"] = addon.Service{
+		Capabilities: map[string]addon.Capability{"postgres": {Outputs: []string{"host"}, Secrets: []string{"password"}}},
 		Outputs:      map[string]string{"host": "orders.example"},
-		Secrets: map[string]*targetv1.SecretRef{
+		Secrets: map[string]addon.SecretRef{
 			"password": {Namespace: "shop", Name: "orders", Keys: []string{"POSTGRES_PASSWORD"}},
 		},
 	}

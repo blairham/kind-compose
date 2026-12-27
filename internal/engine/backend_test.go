@@ -45,14 +45,15 @@ func TestUsesBackend(t *testing.T) {
 	}
 }
 
-// A kind-compose.yml target runs as the backend it translates to, unless
-// no provider here can run it or its plugin made what the project runs on.
+// A kind-compose.yml target runs as the backend it translates to. One whose
+// plugin an earlier release recorded, and one no provider here runs, are
+// refused, each naming what to do.
 func TestTargetForTranslates(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("KIND_COMPOSE_STATE_DIR", state)
 	dir := t.TempDir()
 	f := &config.File{Dir: dir}
-	if _, tg, err := targetFor("shop", "local", config.Target{Kind: &config.KindTarget{}}, Options{}, f); err != nil {
+	if _, tg, err := targetFor("shop", "local", config.Target{Kind: &config.KindTarget{}}, f); err != nil {
 		t.Fatal(err)
 	} else if _, ok := tg.(*target.Backend); !ok {
 		t.Errorf("a kind target runs as %T, want *target.Backend", tg)
@@ -63,14 +64,12 @@ func TestTargetForTranslates(t *testing.T) {
 		t.Fatal(err)
 	}
 	aws := config.Target{Provider: "kind-aws", ProviderConfig: cfg}
-	if _, tg, err := targetFor("shop", "aws", aws, Options{}, f); err != nil {
+	if _, tg, err := targetFor("shop", "aws", aws, f); err != nil {
 		t.Fatal(err)
 	} else if _, ok := tg.(*target.Backend); !ok {
 		t.Errorf("a kind-aws target runs as %T, want *target.Backend", tg)
 	}
 
-	// No Providers: a target that goes through its plugin is refused, which
-	// is how the test sees that it did.
 	rec := filepath.Join(state, "shop", "provider-aws")
 	if err := os.MkdirAll(rec, 0o700); err != nil {
 		t.Fatal(err)
@@ -78,10 +77,12 @@ func TestTargetForTranslates(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(rec, "provider.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, tg, err := targetFor("shop", "aws", aws, Options{}, f); err == nil {
-		t.Errorf("a kind-aws target its plugin set up runs as %T, want its plugin", tg)
+	var recErr *target.ProviderRecordError
+	if _, tg, err := targetFor("shop", "aws", aws, f); !errors.As(err, &recErr) {
+		t.Errorf("a kind-aws target its plugin set up runs as %T (%v), want ProviderRecordError", tg, err)
 	}
-	if _, tg, err := targetFor("shop", "x", config.Target{Provider: "someone-else"}, Options{}, f); err == nil {
-		t.Errorf("another provider's target runs as %T, want its plugin", tg)
+	var plugErr *target.PluginTargetError
+	if _, tg, err := targetFor("shop", "x", config.Target{Provider: "someone-else"}, f); !errors.As(err, &plugErr) {
+		t.Errorf("another provider's target runs as %T (%v), want PluginTargetError", tg, err)
 	}
 }

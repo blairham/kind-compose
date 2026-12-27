@@ -44,8 +44,7 @@ within one file. A kind-compose fragment is a published, versioned artifact that
 verified and pinned. The name stays (#86): the config key, the commands, the artifact kind, the
 plugin, its repository and the signing workflow already carry it.
 
-kind-compose does not turn them itself. A **source plugin** does: a second plugin kind beside the
-target providers (kind-aws is the first of those). The host resolves, pins and verifies fragments with
+kind-compose does not turn them itself. A **source plugin** does: a plugin kind of its own. The host resolves, pins and verifies fragments with
 the same registry code it uses for plugins, hands them to the source plugin, and gets compose YAML
 back.
 
@@ -165,7 +164,7 @@ The host resolves fragments with the plugin-registry module, as it resolves plug
   satisfies is an error naming both requirers, not a choice made by order.
 - **One set of inputs per instance.** A fragment required twice with different `with:` must be given
   two instance names.
-- **Required plugins are checked, never added.** A fragment's `requires.plugins` (a target provider
+- **Required plugins are checked, never added.** A fragment's `requires.plugins` (a provider plugin
   for its stand-ins, the source plugin version its schema needs) are compared with the project's
   `requires:`. A missing or incompatible one is an error at `init` naming the line to add, as a
   missing prerequisite is. The lock changes only through `init` and `update`, never as a side effect
@@ -378,7 +377,7 @@ fragments:
   `events` provides `kafka`, so it fills `ui`'s requirement of that capability by the rule above.
   Drop `events` and `ui` makes its default instead. A requirement of a named fragment is never
   filled by a provided instance.
-- **The provider declares its services** in `ConfigureResponse.provided`, by a name it chooses
+- **The target declares its services** as cluster-providers' `addon.Service`, by a name it chooses
   (`msk/events`): the capabilities each provides, the outputs it guarantees for each, and their
   values. Like the provider's compose outputs they come from its file alone, so `config` and
   `--dry-run` need no cluster. A guarantee naming an output the service lacks is the provider's
@@ -421,9 +420,8 @@ services:
   template like an output, and one of the instance's own names). kind-compose renders that compose
   secret as a Secret of its own naming; `secretEnv`'s `{composeSecret: <key>}` resolves to it, so no
   fragment knows how kind-compose names its objects.
-- **A target's secret** is a `SecretRef` from `ConfigureResponse.provided`
-  (`docs/design-target-providers.md`, *Provided services*): one key of a Secret in the project's
-  namespace, which the provider's `Install` makes. The request carries it as `{secret, key}`.
+- **A target's secret** is a `SecretRef` from the target's provided services (cluster-providers'
+  `addon.Service`): one key of a Secret in the project's namespace, which the target's add-on makes. The request carries it as `{secret, key}`.
 - **`.Requires.<r>.Secrets.<name>`** is a map, `{composeSecret}` or `{secret, key}`, which is
   exactly what `secretEnv` takes, so a requirer writes it the same way for either provider. Only the
   guaranteed secrets are there, as for outputs.

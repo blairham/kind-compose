@@ -18,11 +18,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/blairham/cluster-providers/addon"
 	"k8s.io/client-go/rest"
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/render"
-	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // ErrNotRunning means the target's cluster does not exist or is stopped.
@@ -111,7 +111,7 @@ type ProviderDescriber interface {
 }
 
 // Outputter is a target whose provider offers values the compose files may
-// interpolate (docs/design-target-providers.md, *Outputs*). They depend on
+// interpolate. They depend on
 // the provider's file alone, so no cluster is needed.
 type Outputter interface {
 	Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error)
@@ -121,7 +121,7 @@ type Outputter interface {
 // fragments may use in place of a fragment (docs/design-fragments.md,
 // *Instances a target provides*). Like outputs, they need no cluster.
 type ServiceProvider interface {
-	Provided(ctx context.Context) (map[string]*targetv1.ProvidedService, error)
+	Provided(ctx context.Context) (map[string]addon.Service, error)
 }
 
 type Target interface {
@@ -153,11 +153,11 @@ type Target interface {
 	Down(ctx context.Context, w io.Writer, req DownRequest) error
 }
 
-// New returns the target for a kind-compose.yml target entry. providers
-// resolves a provider: target's plugin; nil refuses provider targets.
-func New(project, name string, t config.Target, providers Providers) (Target, error) {
+// New returns the target for a kind-compose.yml kind or context target.
+// A provider: target runs as a backend (clusters.FromTarget), never here.
+func New(project, name string, t config.Target) (Target, error) {
 	if t.Provider != "" {
-		return NewProvider(project, name, t, providers)
+		return nil, &PluginTargetError{Target: name, Provider: t.Provider}
 	}
 	if t.Kind != nil {
 		k, err := NewKind(project, t.Kind)

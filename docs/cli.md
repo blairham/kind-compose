@@ -43,7 +43,7 @@ the container's own status.
 | [`plugin`](#plugin) | Run a plugin's own command line |
 | [`plugin exec`](#plugin exec) | Run a required provider's own command line at its locked version |
 | [`port`](#port) | Print the public port for a port binding |
-| [`providers`](#providers) | Search, list and locate the target providers kind-compose.yml requires |
+| [`providers`](#providers) | Search, list and locate the provider plugins kind-compose.yml requires |
 | [`providers list`](#providers list) | Show required, locked, cached and overridden plugins |
 | [`providers mirror`](#providers mirror) | Copy everything the lock pins to a directory |
 | [`providers path`](#providers path) | Print the binary a plugin runs from |
@@ -1852,12 +1852,12 @@ Port Options:
 
 ## providers
 
-Search, list and locate the target providers kind-compose.yml requires.
+Search, list and locate the provider plugins kind-compose.yml requires.
 
 ```text
 Usage: kind-compose providers <subcommand> [args]
 
-  Search, list and locate the target providers kind-compose.yml requires.
+  Search, list and locate the provider plugins kind-compose.yml requires.
 ```
 
 ## providers list

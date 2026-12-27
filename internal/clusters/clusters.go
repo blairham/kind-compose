@@ -63,6 +63,11 @@ type Block struct {
 	// release made for this project, and down -v deletes it. Only a cluster
 	// kind-compose made is ever deleted.
 	Own bool `yaml:"own"`
+	// ServicesFile is a kind-aws file whose data services the project gets
+	// in its namespace on whatever cluster the provider gives: a
+	// kind-compose.yml kind-aws target whose file adopts a cluster by its
+	// context. Only FromTarget sets it; backends.yaml cannot.
+	ServicesFile string `yaml:"-"`
 }
 
 // Publish is a backend's publish block, as kind-compose.yml's.

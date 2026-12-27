@@ -107,7 +107,7 @@ func Load(ctx context.Context, o Options) (*types.Project, error) {
 }
 
 // ProjectName is the name Load gives the project, read without
-// interpolating: a target provider needs it before the fragments render,
+// interpolating: a target needs it before the fragments render,
 // when a ${...} naming one of their outputs has no value yet.
 func ProjectName(ctx context.Context, o Options) (string, error) {
 	opts := []cli.ProjectOptionsFn{
