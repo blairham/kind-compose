@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
@@ -33,6 +34,8 @@ type fakeDriver struct {
 	exists     bool
 	// owner is the cluster's owner mark.
 	owner string
+	// refuse is how many Lookups are refused before one answers.
+	refuse int
 }
 
 func (*fakeDriver) Name() string { return "fake" }
@@ -56,6 +59,10 @@ func (p *fakeClusters) call(c string) { *p.d.calls = append(*p.d.calls, c) }
 
 func (p *fakeClusters) Lookup(_ context.Context, ref cluster.Ref) (*cluster.Info, error) {
 	p.call("lookup " + ref.Name)
+	if p.d.refuse > 0 {
+		p.d.refuse--
+		return nil, errors.New("forbidden")
+	}
 	if !p.d.exists {
 		return nil, &cluster.NotFoundError{Provider: "fake", Ref: ref}
 	}
@@ -375,5 +382,27 @@ func TestBackendOwnsItsCluster(t *testing.T) {
 	}
 	if !slices.Contains(*d.calls, "adopt c") {
 		t.Errorf("a cluster an earlier release made for the project was not adopted: %v", *d.calls)
+	}
+}
+
+// A node just started answers before its RBAC is ready: lookup asks again
+// then, and only then.
+func TestLookupWaitsForANodeJustStarted(t *testing.T) {
+	b, d := backendFixture(t, clusters.Block{Cluster: "c"})
+	d.exists = true
+	every := lookupEvery
+	lookupEvery = time.Millisecond
+	t.Cleanup(func() { lookupEvery = every })
+	p, err := b.open(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.refuse = 3
+	if _, err := b.lookup(t.Context(), p, true); err != nil {
+		t.Errorf("a node just started: %v", err)
+	}
+	d.refuse = 1
+	if _, err := b.lookup(t.Context(), p, false); err == nil {
+		t.Error("a refusal from a node that was already running was retried")
 	}
 }

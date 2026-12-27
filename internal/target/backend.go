@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/blairham/cluster-providers/addon"
 	"github.com/blairham/cluster-providers/cluster"
@@ -341,10 +342,11 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 	if req.Create != "" {
 		create = req.Create
 	}
-	if serr := b.startNode(ctx, w, req.DryRun); serr != nil {
-		return nil, serr
+	started, err := b.startNode(ctx, w, req.DryRun)
+	if err != nil {
+		return nil, err
 	}
-	info, err := p.Lookup(ctx, b.ref)
+	info, err := b.lookup(ctx, p, started)
 	created := false
 	switch {
 	case errors.Is(err, cluster.ErrNotFound) && create == config.CreateNever:
@@ -583,24 +585,52 @@ func (b *Backend) kindTarget() *Kind {
 
 // startNode starts a kind or kind-aws cluster's stopped node, as an earlier
 // release's down left the project's own cluster.
-func (b *Backend) startNode(ctx context.Context, w io.Writer, dryRun bool) error {
+func (b *Backend) startNode(ctx context.Context, w io.Writer, dryRun bool) (bool, error) {
 	k := b.kindTarget()
 	if k == nil {
-		return nil
+		return false, nil
 	}
 	node, err := docker.Inspect(ctx, k.node())
 	if errors.Is(err, docker.ErrNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil || node.State == docker.StateRunning {
-		return err
+		return false, err
 	}
 	output.Progress(w, "Starting %s", k.Describe())
 	if dryRun {
-		return ErrNotRunning
+		return false, ErrNotRunning
 	}
 	_, err = docker.Output(ctx, "start", k.node())
-	return err
+	return err == nil, err
+}
+
+// startedWait is how long lookup keeps asking about a node it just started,
+// every lookupEvery.
+var (
+	startedWait = 3 * time.Minute
+	lookupEvery = 2 * time.Second
+)
+
+// lookup asks the provider about the cluster. On a node just started the
+// API server answers before its RBAC has finished bootstrapping, so the
+// provider's first questions can be refused: those are asked again until
+// startedWait has passed.
+func (b *Backend) lookup(ctx context.Context, p cluster.Provider, started bool) (*cluster.Info, error) {
+	info, err := p.Lookup(ctx, b.ref)
+	if !started {
+		return info, err
+	}
+	deadline := time.Now().Add(startedWait)
+	for err != nil && !errors.Is(err, cluster.ErrNotFound) && time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(lookupEvery):
+		}
+		info, err = p.Lookup(ctx, b.ref)
+	}
+	return info, err
 }
 
 // errNotOurs refuses a cluster the project should own that kind-compose did
