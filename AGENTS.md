@@ -110,6 +110,18 @@ context.
   `describe` adds the recorded binary's `Describe` as its `provider` object (`ProviderDescriber`).
   Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary
   itself (`TestMain`), with a stub API server answering the remote handle's version check.
+- `internal/clusters/` and `internal/target/backend.go`: backends. `clusters` registers the
+  cluster providers (kind, existing, k3s, eks, kind-aws), kind-compose's engine entry and its
+  `kind-compose` block in stack-spec's `backends` registry, and resolves backends.yaml (the project's,
+  then `kind-compose/backends.yaml` in the user config dir), the flags and the last run's record
+  (`backend.json` in the state dir). `engine.selectTarget` uses a backend when a backend flag is given,
+  or a backends.yaml exists and `--target` is not. `Backend` makes the cluster through its provider
+  (Settings owner `kind-compose`, never stopped or deleted by kind-compose) and runs the project with
+  the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
+  `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
+  services are kind-aws's `addons.Services` in the project's namespace, whose outputs and provided
+  services the backend offers as a provider target's. CI's `Backend (kind)` job runs
+  `examples/basic` on a backend and in a vcluster on it.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
   `port-forward-daemon` command.
 - `internal/docker/` — the docker CLI: builds, image lookup/export, the port proxy.
@@ -185,19 +197,19 @@ context.
   image from under the other project's pods. It also drops them from `images.json`, so the next `up`
   loads them again.
 - **`isolation: vcluster` on a shared kind cluster** runs the project in its own vcluster (OSS, pinned
-  `VClusterVersion`, Helm's Go SDK with its cache in the state dir) in the project's host namespace.
+  `VClusterVersion`, installed by cluster-providers' `vcluster` provider with a `nodeProxy` exposure) in the project's host namespace.
   `VCluster` wraps `Kind`: everything on the node (images, volumes, binds, the port proxy) is the kind
   target's, because synced pods run there and a NodePort Service inside the vcluster gets the host's
   node port; only the API is the vcluster's. That API is reached through a second proxy container
   (`<cluster>-<project>-vc`) to the vcluster Service's https node port, not a port-forward, which drops.
-  Its kubeconfig (`vcluster.kubeconfig` in the state dir) comes from the `vc-vc` secret, re-pointed at
+  Its kubeconfig (`vcluster.kubeconfig` in the state dir) comes from the provider's session, re-pointed at
   that proxy, context `vcluster-<project>`. Values: network policy on, with ingress from the kind
   network's subnets (published ports arrive from the node's address) and egress to
   `monitoring`/`app=prometheus`:9090; resource quota with `services.nodeports: 32` (the vcluster's own
   Service takes two, and the default is none) and a LimitRange; the metrics-server integration only
-  when the host serves `metrics.k8s.io`. A matching release is left alone, so a second `up` is fast.
-  `down -v` uninstalls without waiting (Helm's watcher was seen to wait on deletes that had finished),
-  then deletes the host namespace only if kind-compose labeled it. A pod the host refuses stays Pending
+  when the host serves `metrics.k8s.io`. The provider reinstalls only when the values changed, so a second `up` is fast.
+  `down -v` deletes the virtual cluster through the provider. A vcluster installed by an earlier release
+  (Helm release `vc`) is retired on `up` when kind-compose labeled its namespace, and refused otherwise. A pod the host refuses stays Pending
   with only a `SyncError` warning inside the vcluster, so `up --wait`'s timeout quotes each stuck pod's
   waiting reason or latest warning (`internal/engine/stuck.go`). `context:` targets cannot use it yet.
 - **Remote (`context:`) targets** reach an existing cluster through an explicit kube context — never the

@@ -91,15 +91,11 @@ func targetServices(ctx context.Context, o Options, f *config.File, co compose.O
 	if !slices.ContainsFunc(slices.Collect(maps.Values(f.Fragments)), config.Fragment.Provided) {
 		return fragments.Services{}, nil, nil
 	}
-	tname, tcfg, err := f.Select(o.Target)
-	if err != nil {
-		return fragments.Services{}, nil, err
-	}
 	project, err := compose.ProjectName(ctx, co)
 	if err != nil {
 		return fragments.Services{}, nil, err
 	}
-	t, err := target.New(project, tname, tcfg, o.Providers)
+	tname, t, err := selectTarget(ctx, o, f, project)
 	if err != nil {
 		return fragments.Services{}, nil, err
 	}

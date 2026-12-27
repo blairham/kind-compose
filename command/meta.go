@@ -37,6 +37,10 @@ type GeneralOptions struct {
 	ProjectName string   `long:"project-name"      short:"p"`
 	ProjectDir  string   `long:"project-directory"`
 	Target      string   `long:"target"`
+	Backend     string   `long:"backend"`
+	Cluster     string   `long:"cluster"`
+	VCluster    bool     `long:"vcluster"`
+	NoVCluster  bool     `long:"no-vcluster"`
 	Profiles    []string `long:"profile"`
 	EnvFiles    []string `long:"env-file"`
 	// The fragments' CLI layer (docs/design-fragments.md).
@@ -83,6 +87,20 @@ func generalOptionsUsage() string {
   -target=<name>
     The target from kind-compose.yml to run on. Defaults to its default:,
     else the target named local, else the only target.
+
+  -backend=<name>
+    The backend to run on, from backends.yaml beside kind-compose.yml or
+    kind-compose/backends.yaml in the user's config directory. With a
+    backend flag, or a backends.yaml and no -target, the project runs on a
+    cluster from cluster-providers instead of a kind-compose.yml target.
+
+  -cluster=<provider>
+    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
+    options come from backends.yaml.
+
+  -vcluster, -no-vcluster
+    Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
+    cluster.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -182,11 +200,30 @@ func isShortCluster(a string) bool {
 // valueFlags are the options that take a separate value, so that with
 // stopAtPositional the value is not mistaken for the first positional.
 var valueFlags = map[string]bool{
-	"-c": true, "--config": true, "-f": true, "--file": true, "-p": true, "--project-name": true,
-	"--project-directory": true, "--target": true, "--profile": true, "--env-file": true,
-	"--preset": true, "--set": true, "--feature": true,
-	"-e": true, "--env": true, "-u": true, "--user": true, "-w": true, "--workdir": true,
-	"--index": true, "--name": true, "--state": true,
+	"-c":                  true,
+	"--config":            true,
+	"-f":                  true,
+	"--file":              true,
+	"-p":                  true,
+	"--project-name":      true,
+	"--project-directory": true,
+	"--target":            true,
+	"--backend":           true,
+	"--cluster":           true,
+	"--profile":           true,
+	"--env-file":          true,
+	"--preset":            true,
+	"--set":               true,
+	"--feature":           true,
+	"-e":                  true,
+	"--env":               true,
+	"-u":                  true,
+	"--user":              true,
+	"-w":                  true,
+	"--workdir":           true,
+	"--index":             true,
+	"--name":              true,
+	"--state":             true,
 }
 
 func isFlagValue(out []string) bool {
@@ -213,6 +250,10 @@ func (m *Meta) options() kindcompose.Options {
 		ProjectDir:   g.ProjectDir,
 		ProjectName:  g.ProjectName,
 		Target:       g.Target,
+		Backend:      g.Backend,
+		Cluster:      g.Cluster,
+		VCluster:     g.VCluster,
+		NoVCluster:   g.NoVCluster,
 		Profiles:     g.Profiles,
 		EnvFiles:     g.EnvFiles,
 		DryRun:       g.DryRun,

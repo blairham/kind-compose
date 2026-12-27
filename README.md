@@ -131,6 +131,38 @@ of two kinds:
   [kind-aws](https://github.com/blairham/kind-aws) (`kind-compose/provider/kind-aws`) is one: a kind
   cluster with AWS stand-ins (RDS, ElastiCache, MSK, S3, ...). The contract is
   [docs/design-target-providers.md](docs/design-target-providers.md).
+
+### Backends
+
+A project can instead run on a cluster from [cluster-providers](https://github.com/blairham/cluster-providers)
+(kind, k3s, kind-aws, eks, or an existing cluster), chosen by a `backends.yaml` beside kind-compose.yml, by
+`kind-compose/backends.yaml` in your config directory, or by flags. The file is
+[stack-spec](https://github.com/blairham/stack-spec)'s, shared with the other tools that read it:
+
+```yaml
+default: aws
+backends:
+  aws:
+    cluster:
+      provider: kind-aws
+      options: {config: kind-aws.yml}
+    vcluster: true                 # a vcluster per project, on a kind or kind-aws cluster
+    engine: kind-compose
+    engineOptions: {volumeSize: 5Gi}
+    blocks:
+      kind-compose:
+        cluster: shared            # the cluster's name; default kind-compose-<project>
+        # create: never
+        # namespace, registry, publish: as on a context: target
+```
+
+With a backend flag (`--backend`, `--cluster`, `--vcluster`, `--no-vcluster`), or a `backends.yaml` and no
+`--target`, the project runs on the backend; `--target` with a backend flag is an error. The provider
+makes the cluster when it is missing. A kind or kind-aws cluster runs the project as a shared kind cluster
+does (images loaded, volumes on the node, the port proxy); any other is reached through the kubeconfig its
+provider gives, as a `context:` target is. A kind-aws file's data services are installed into the project's
+namespace, and their `KIND_AWS_...` outputs reach the compose file as a provider target's do. `down` never
+stops or deletes the cluster; `down -v` removes the project's volumes and its data services.
 - **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
   [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is one,
   and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The contract is

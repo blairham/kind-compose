@@ -68,24 +68,6 @@ func TestVClusterNeedsASharedCluster(t *testing.T) {
 	}
 }
 
-// Values Helm stored come back decoded from JSON; ours must compare equal to
-// them, or every up would upgrade the vcluster.
-func TestSameValuesSurvivesHelmsRoundTrip(t *testing.T) {
-	want := map[string]any{"policies": map[string]any{"resourceQuota": map[string]any{
-		"enabled": true, "quota": map[string]any{"services.nodeports": 32},
-	}}}
-	stored, ok := normalize(want).(map[string]any)
-	if !ok || !sameValues(stored, want) {
-		t.Fatalf("stored %v does not match %v", stored, want)
-	}
-	changed := map[string]any{"policies": map[string]any{"resourceQuota": map[string]any{
-		"enabled": false, "quota": map[string]any{"services.nodeports": 32},
-	}}}
-	if sameValues(normalize(changed).(map[string]any), want) { //nolint:forcetypeassert // normalize of a map
-		t.Error("changed values compare equal")
-	}
-}
-
 // A vcluster syncs ServiceAccounts to the host, so a provider can grant a
 // pod Pod Identity there.
 func TestVClusterSyncsServiceAccountsToTheHost(t *testing.T) {
@@ -99,12 +81,14 @@ func TestVClusterSyncsServiceAccountsToTheHost(t *testing.T) {
 // services go into a vcluster, and nothing otherwise.
 func TestInstalledInNamesTheVCluster(t *testing.T) {
 	host := &Cluster{Kubeconfig: "/h", Context: "kind-shared", Namespace: "shop"}
-	in := installedIn(&Cluster{Kubeconfig: "/vc", Context: "vcluster-shop", Namespace: "shop", Host: host})
+	in := installedIn(
+		&Cluster{Kubeconfig: "/vc", Context: "vcluster-shop", Namespace: "shop", Host: host, VCluster: "shop"},
+	)
 	if k := in.kube(); k.GetKubeconfig() != "/vc" || k.GetContext() != "vcluster-shop" || k.GetNamespace() != "shop" {
 		t.Errorf("into = %v", k)
 	}
 	vc := in.vcluster()
-	if vc.GetName() != vclusterRelease || vc.GetHost().GetKubeconfig() != "/h" ||
+	if vc.GetName() != "shop" || vc.GetHost().GetKubeconfig() != "/h" ||
 		vc.GetHost().GetContext() != "kind-shared" || vc.GetHost().GetNamespace() != "shop" {
 		t.Errorf("vcluster = %v", vc)
 	}
