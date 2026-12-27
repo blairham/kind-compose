@@ -485,3 +485,4 @@ status:
   availableReplicas: 0
   replicas: 0
 --- stderr
+WARN -target is deprecated and will be removed: name the backend in backends.yaml beside kind-compose.yml and use -backend instead
