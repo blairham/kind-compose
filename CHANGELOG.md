@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.17.1](https://github.com/blairham/kind-compose/compare/v0.17.0...v0.17.1) (2026-12-27)
+
+
+### Fixed
+
+* read a context target's kubeconfig from kubectl's files when none is named ([#140](https://github.com/blairham/kind-compose/issues/140)) ([977b3f4](https://github.com/blairham/kind-compose/commit/977b3f4d90c2813c1a9d8aa543576cb0cd1bd450))
+
 ## [0.17.0](https://github.com/blairham/kind-compose/compare/v0.16.0...v0.17.0) (2026-12-27)
 
 
