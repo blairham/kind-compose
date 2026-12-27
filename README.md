@@ -127,10 +127,9 @@ deletes, what it did not create.
 kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),
 of two kinds:
 
-- **Target providers** give a target its cluster and the services beside the project.
-  [kind-aws](https://github.com/blairham/kind-aws) (`kind-compose/provider/kind-aws`) is one: a kind
-  cluster with AWS stand-ins (RDS, ElastiCache, MSK, S3, ...). The contract is
-  [docs/design-target-providers.md](docs/design-target-providers.md).
+- **Provider plugins** are run with `kind-compose plugin exec <name>`. Since 0.18 kind-compose runs no
+  target through a plugin: a `provider: kind-aws` target runs on cluster-providers' kind-aws provider
+  (see Backends below).
 
 ### Backends
 
@@ -161,27 +160,26 @@ With a backend flag (`--backend`, `--cluster`, `--vcluster`, `--no-vcluster`), o
 makes the cluster when it is missing. A kind or kind-aws cluster runs the project as a shared kind cluster
 does (images loaded, volumes on the node, the port proxy); any other is reached through the kubeconfig its
 provider gives, as a `context:` target is. A kind-aws file's data services are installed into the project's
-namespace, and their `KIND_AWS_...` outputs reach the compose file as a provider target's do. `down` never
+namespace, and their `KIND_AWS_...` outputs reach the compose file as a kind-aws target's always have. `down` never
 stops or deletes the cluster; `down -v` removes the project's volumes and its data services.
 
 kind-compose.yml targets run the same way: each runs as the backend it translates to (a `kind:` target on the
 kind provider, a `context:` target on the existing provider, a kind-aws provider target on the kind-aws
-provider), so nothing in kind-compose.yml has to change. One behavior changed with it: `down` no longer stops
+provider, or, when its file adopts a cluster by `context:`, on the existing provider with the file's data
+services), so nothing in kind-compose.yml has to change. One behavior changed with it: `down` no longer stops
 a project's own kind cluster. Its volumes survive as before, and `down -v` still deletes it. A cluster an
 earlier release made is adopted on the next `up`. `-target` still works and prints a deprecation notice;
-name the backend in `backends.yaml` and use `-backend` instead. Other provider plugins, and a kind-aws
-target whose plugin set up what the project runs on, keep running through their plugin.
+name the backend in `backends.yaml` and use `-backend` instead. Other provider plugins are refused, and so
+is a kind-aws file that adopts a vcluster. A kind-aws target whose plugin set up what the project runs on
+is refused until it is torn down with kind-compose 0.17 (`kind-compose down -v`).
 - **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
   [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is one,
   and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The contract is
   [docs/design-fragments.md](docs/design-fragments.md).
 
-A project names the ones it needs:
+A kind-aws target needs no plugin:
 
 ```yaml
-requires:
-  providers:
-    kind-compose/provider/kind-aws: "~> 0.18"
 targets:
   local:
     provider: kind-aws
@@ -189,7 +187,7 @@ targets:
     isolation: vcluster    # optional
 ```
 
-A `provider:` target's cluster and the services beside the project come from the provider; kind-compose
+A kind-aws target's cluster and the services beside the project come from its file; kind-compose
 runs the project on that cluster as it would on a shared kind cluster or a `context:` target. When the
 provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storageClass` and
 `publish: {type: loadBalancer}` work as on a `context:` target: volumes become claims of that class, ports
@@ -198,9 +196,8 @@ to `registry` (for kind-aws, its ECR stand-in at `localhost:<ecr.port>`) instead
 loads images, keeps volumes on its node and publishes through the port proxy. Under `isolation: vcluster`
 they work the same way: the claims and the Service are the vcluster's, synced to the host, where the
 provider's storage and load balancer controller serve them. `down`
-leaves the provider's cluster and services alone; `down -v` uninstalls the services and deletes the
-cluster if the provider made it for this project, using the exact provider build that set it up. See
-[docs/design-target-providers.md](docs/design-target-providers.md).
+leaves the cluster and services alone; `down -v` removes the project's data services and volumes, and
+never deletes the cluster.
 
 Fragments are named under `fragments:`, each from a source plugin the project requires:
 

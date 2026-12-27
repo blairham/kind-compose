@@ -101,7 +101,7 @@ type groupCommand struct{ name, synopsis string }
 
 // groups are the parents of the plugin registry's subcommands.
 var groups = map[string]string{
-	providersGroup: "Search, list and locate the target providers kind-compose.yml requires",
+	providersGroup: "Search, list and locate the provider plugins kind-compose.yml requires",
 	"cache":        "Manage kind-compose's downloaded plugins",
 	"dev":          "Run local builds in place of plugins",
 	"plugin":       "Run a plugin's own command line",

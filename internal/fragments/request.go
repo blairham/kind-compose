@@ -14,11 +14,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/blairham/cluster-providers/addon"
 	"github.com/blairham/plugin-registry/address"
 
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
-	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // Pin is one pinned, verified fragment and where its layer is.
@@ -34,7 +34,7 @@ type Pin struct {
 // (ConfigureResponse.provided), by service name. Target is the selected
 // target's name; it is empty, and Provided nil, when nothing asked.
 type Services struct {
-	Provided map[string]*targetv1.ProvidedService
+	Provided map[string]addon.Service
 	Target   string
 }
 
@@ -138,18 +138,18 @@ func provided(name string, fr config.Fragment, svc Services) (*sourcev1.Instance
 	}
 	p := &sourcev1.Provided{
 		Target: fr.Target, Service: fr.Service,
-		Capabilities: map[string]*sourcev1.Capability{}, Outputs: s.GetOutputs(),
+		Capabilities: map[string]*sourcev1.Capability{}, Outputs: s.Outputs,
 	}
-	for c, guaranteed := range s.GetCapabilities() {
-		p.Capabilities[c] = &sourcev1.Capability{Outputs: guaranteed.GetOutputs(), Secrets: guaranteed.GetSecrets()}
+	for c, guaranteed := range s.Capabilities {
+		p.Capabilities[c] = &sourcev1.Capability{Outputs: guaranteed.Outputs, Secrets: guaranteed.Secrets}
 	}
-	// target.Provider.Provided has checked each is one key in the project's
+	// target.Backend.Provided has checked each is one key in the project's
 	// namespace.
-	for k, ref := range s.GetSecrets() {
+	for k, ref := range s.Secrets {
 		if p.Secrets == nil {
 			p.Secrets = map[string]*sourcev1.SecretKey{}
 		}
-		p.Secrets[k] = &sourcev1.SecretKey{Secret: ref.GetName(), Key: ref.GetKeys()[0]}
+		p.Secrets[k] = &sourcev1.SecretKey{Secret: ref.Name, Key: ref.Keys[0]}
 	}
 	return &sourcev1.Instance{Name: name, Provided: p}, nil
 }

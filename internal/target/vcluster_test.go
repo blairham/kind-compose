@@ -4,7 +4,6 @@
 package target
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -49,13 +48,13 @@ current-context: my-vcluster
 // is isolated already.
 func TestVClusterNeedsASharedCluster(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
-	own, err := New("app", "local", config.Target{Kind: &config.KindTarget{Isolation: config.IsolationVCluster}}, nil)
+	own, err := New("app", "local", config.Target{Kind: &config.KindTarget{Isolation: config.IsolationVCluster}})
 	if err == nil || !strings.Contains(err.Error(), "shared") {
 		t.Fatalf("target %v, err %v; want a refusal naming shared", own, err)
 	}
 	tg, err := New("app", "local", config.Target{Kind: &config.KindTarget{
 		Name: "k8s", Shared: true, Isolation: config.IsolationVCluster,
-	}}, nil)
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,43 +73,6 @@ func TestVClusterSyncsServiceAccountsToTheHost(t *testing.T) {
 	v := vclusterValuesFor([]string{"172.18.0.0/16"}, false)
 	if got := fmt.Sprint(v["sync"]); got != "map[toHost:map[serviceAccounts:map[enabled:true]]]" {
 		t.Errorf("sync = %s", got)
-	}
-}
-
-// Install, Uninstall and Describe name the vcluster's host and name when the
-// services go into a vcluster, and nothing otherwise.
-func TestInstalledInNamesTheVCluster(t *testing.T) {
-	host := &Cluster{Kubeconfig: "/h", Context: "kind-shared", Namespace: "shop"}
-	in := installedIn(
-		&Cluster{Kubeconfig: "/vc", Context: "vcluster-shop", Namespace: "shop", Host: host, VCluster: "shop"},
-	)
-	if k := in.kube(); k.GetKubeconfig() != "/vc" || k.GetContext() != "vcluster-shop" || k.GetNamespace() != "shop" {
-		t.Errorf("into = %v", k)
-	}
-	vc := in.vcluster()
-	if vc.GetName() != "shop" || vc.GetHost().GetKubeconfig() != "/h" ||
-		vc.GetHost().GetContext() != "kind-shared" || vc.GetHost().GetNamespace() != "shop" {
-		t.Errorf("vcluster = %v", vc)
-	}
-	raw, err := json.Marshal(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back installedInto
-	if err := json.Unmarshal(raw, &back); err != nil || back.vcluster().GetHost().GetContext() != "kind-shared" {
-		t.Errorf("recorded %s, read back %v (%v)", raw, back.vcluster(), err)
-	}
-	if v := installedIn(host).vcluster(); v != nil {
-		t.Errorf("no vcluster, but %v", v)
-	}
-}
-
-// Under isolation: vcluster the project's namespace in the vcluster is its
-// DNS name, whatever namespace: says, and Common says so before the first up.
-func TestVClusterNamespaceIsTheProjects(t *testing.T) {
-	f := newProviderFixture(t, config.Target{Namespace: "elsewhere", Isolation: config.IsolationVCluster})
-	if got := f.p.common(true).GetNamespace(); got != "shop" {
-		t.Errorf("Common.Namespace = %q, want shop", got)
 	}
 }
 

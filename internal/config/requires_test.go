@@ -55,10 +55,8 @@ func TestProviderTargets(t *testing.T) {
 		name, body, wantErr string
 	}{
 		{"valid", req + "targets:\n  local: {provider: kind-aws, config: kind-aws.yml, isolation: vcluster}\n", ""},
-		{
-			"not required", "targets:\n  local: {provider: kind-aws, config: kind-aws.yml}\n",
-			"provider kind-aws is not in requires.providers",
-		},
+		// kind-compose runs a provider target itself, so it needs no plugin.
+		{"not required", "targets:\n  local: {provider: kind-aws, config: kind-aws.yml}\n", ""},
 		{"no config", req + "targets:\n  local: {provider: kind-aws}\n", "needs config:"},
 		{
 			"with kind",

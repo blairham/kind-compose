@@ -6,6 +6,7 @@ package clusters
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/blairham/cluster-providers/existing"
@@ -102,17 +103,37 @@ func TestFromTargetProviders(t *testing.T) {
 		t.Errorf("block %+v", b)
 	}
 
+	// A file that adopts a cluster by its context is the existing provider
+	// on that context, its kubeconfig against the file's directory, and the
+	// file's data services in the project's namespace.
 	adopting := filepath.Join(dir, "adopt.yml")
-	if err := os.WriteFile(adopting, []byte("kubeconfig: /k/config\ncontext: prod\nrds: []\n"), 0o600); err != nil {
+	if err = os.WriteFile(adopting, []byte("kubeconfig: k/config\ncontext: prod\nrds: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := FromTarget(
-		"aws",
-		config.Target{Provider: "kind-aws", ProviderConfig: adopting},
-		home,
-	); ok ||
-		err != nil {
-		t.Errorf("an adopting kind-aws file was translated: %v, %v", ok, err)
+	tr, ok, err = FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: adopting, Namespace: "shop"}, home)
+	if err != nil || !ok {
+		t.Fatalf("an adopting kind-aws file: ok %v, %v", ok, err)
+	}
+	if o, isExisting := tr.Resolved.ProviderOptions.Value.(*existing.Options); !isExisting ||
+		o.Context != "prod" || o.Kubeconfig != filepath.Join(dir, "k", "config") {
+		t.Errorf("adopting options %+v", tr.Resolved.ProviderOptions.Value)
+	}
+	if b := block(t, tr); b.Own || b.Cluster != "" || b.ServicesFile != adopting || b.Namespace != "shop" {
+		t.Errorf("adopting block %+v", b)
+	}
+
+	// One that adopts a vcluster is refused, naming what to do.
+	vc := filepath.Join(dir, "adopt-vc.yml")
+	if err := os.WriteFile(
+		vc,
+		[]byte("context: vcluster-shop\nvcluster: {name: shop, hostContext: kind-k8s}\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: vc}, home); err == nil ||
+		!strings.Contains(err.Error(), "0.17") {
+		t.Errorf("an adopting vcluster file gave %v, want a refusal naming 0.17", err)
 	}
 	if _, ok, err := FromTarget("x", config.Target{Provider: "someone-else"}, home); ok || err != nil {
 		t.Errorf("another provider was translated: %v, %v", ok, err)

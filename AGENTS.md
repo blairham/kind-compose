@@ -57,16 +57,12 @@ context.
   (`init`, `update`, `providers ...`, `cache prune`, `dev ...`, wired in `command/registry.go`) come from
   its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. `init` and `update` also pin the
   project's fragments (`FragmentUses`, the registry's `hostcmd.Options.Fragments`) after its
-  plugins, and fail naming any plugin a fragment needs that the project does not require. `Providers` resolves a
-  `provider:` target's plugin for the engine.
-- `pkg/plugin/` — public: what a target provider imports. The handshake, `Serve`/`Launched` for the
-  provider's side, `Open`/`Stream` for kind-compose's, and the gRPC stubs in `targetv1`, generated
-  from `proto/kindcompose/target/v1/target.proto` (protoc with protoc-gen-go v1.36.11 and
-  protoc-gen-go-grpc v1.6.1). The contract is `docs/design-target-providers.md`. A source plugin
-  (`source.go`) imports the same package: its own handshake cookie (`SourceHandshake`, so neither
-  kind can be started as the other), `ServeSource`/`LaunchedAsSource`, `OpenSource`, and the stubs
-  in `sourcev1` from `proto/kindcompose/source/v1/source.proto`. That contract is
-  `docs/design-fragments.md`.
+  plugins, and fail naming any plugin a fragment needs that the project does not require. kind-compose
+  runs no provider plugin itself: a `providers:` entry is there for `plugin exec`.
+- `pkg/plugin/`: public, what a source plugin imports. Its handshake (`SourceHandshake`),
+  `ServeSource`/`LaunchedAsSource` for the plugin's side, `OpenSource` for kind-compose's, and the
+  gRPC stubs in `sourcev1`, generated from `proto/kindcompose/source/v1/source.proto` (protoc with
+  protoc-gen-go v1.36.11 and protoc-gen-go-grpc v1.6.1). The contract is `docs/design-fragments.md`.
 - `internal/fragments/` — kind-compose's side of the source contract: `Request` (kind-compose.yml
   plus the lock's pins, ordered so one project gives one request), `Renderer` (the render cache,
   keyed on the plugin digest and the request; `KIND_COMPOSE_RENDER_VERIFY` re-renders and compares),
@@ -81,35 +77,18 @@ context.
   `target:`/`service:` is one the target provides (#84): `engine.New` builds the selected target
   first (`targetServices`, for `compose.ProjectName`), asks it once (`target.ServiceProvider`),
   keeps it, and `fragments.Request` sends the service as an `Instance.provided`; `init` skips it,
-  and `fragments why`/`diff` ask through `engine.TargetServices`. A provided service's secrets (#92) are `SecretRef`s to one key in the project's namespace (`target.Provider.Provided` checks), carried as `{secret, key}`; a fragment's are compose secrets, which `secretEnv`'s `composeSecret` resolves (`render.composeSecret`). The command tests'
+  and `fragments why`/`diff` ask through `engine.TargetServices`. A provided service is cluster-providers' `addon.Service`; its secrets (#92) are `SecretRef`s to one key in the project's namespace (`target.Backend.Provided` checks), carried as `{secret, key}`; a fragment's are compose secrets, which `secretEnv`'s `composeSecret` resolves (`render.composeSecret`). The command tests'
   binary is itself the fake source plugin (`TestMain` in `command/sources_test.go`).
-- `pkg/vcluster/` — public: `HostName`, the name a vcluster gives what it syncs to the host, so a
-  provider can find a vcluster pod's ServiceAccount there (measured on vcluster 0.38.1).
 - `internal/compose/` — loads compose files with `compose-go`, the loader docker compose uses, so
   interpolation, `.env`, profiles, extends and overrides behave identically.
 - `internal/render/` — compose project → Kubernetes objects. Pure: everything target-specific comes in
   through `render.Options`. Tested without a cluster.
 - `internal/target/` — where a project runs. `Target` is the seam; `Kind` (kind clusters) and `Remote`
-  (`context:` targets) implement it. `Provider` (`provider:` targets) runs a target provider plugin:
-  `up` calls `Configure` and `Ensure`, drives the handle's cluster through `Kind` (shared, never
-  created, stopped or deleted by kind-compose; `VCluster` under `isolation: vcluster`) or `Remote`,
-  then `Install`s into what that returned. It records the binary's digest, the handle and the install
-  location in `provider-<target>/provider.json`; every later command reads that record (only `up`
-  calls `Ensure`), and `down -v` runs `Uninstall`, the inner target's `down -v`, then `Delete` for an
-  `OWNED` cluster, all through the recorded binary, refusing if its digest no longer matches.
-  The record (and the provider's `plugin/` state) is removed last, only once all three have
-  succeeded, so any of them failing leaves `down -v` retryable (#129): a kind handle's inner
-  `down -v` spares `provider-<target>/` (`Kind.keep`, set by `innerFor`) when it removes the
-  project's state directory, and `Provider.Down` removes that directory if it is left empty.
-  `cache prune` keeps every recorded binary (`target.RecordedProviders`, the registry host's `InUse`),
-  so an `update` followed by a prune never leaves a project unable to tear down.
-  Its outputs (`Outputter`, from a dry-run `Configure` asked once) reach the compose interpolation
-  in `engine.New`, which loads the project again with them below `.env` and the shell
-  (`compose.Options.Outputs`, one `OutputSet` per source); a `${...}` with the provider's prefix that names no output fails the
-  load. `up` checks them against `Describe` after `Install` (`checkOutputs`).
-  `describe` adds the recorded binary's `Describe` as its `provider` object (`ProviderDescriber`).
-  Plain `down` calls nothing on the provider. The tests serve a fake provider from the test binary
-  itself (`TestMain`), with a stub API server answering the remote handle's version check.
+  (`context:` targets) implement it; `Backend` runs every kind-compose.yml target (below). The
+  target provider plugin contract (`Provider`, `pkg/plugin/targetv1`) was removed in 0.18:
+  `target.New` refuses a `provider:` target no backend runs (`PluginTargetError`), and
+  `engine.targetFor` refuses one an earlier release recorded in `provider-<target>/provider.json`
+  (`ProviderRecordError`), since only that release can tear it down.
 - `internal/clusters/` and `internal/target/backend.go`: backends. `clusters` registers the
   cluster providers (kind, existing, k3s, eks, kind-aws), kind-compose's engine entry and its
   `kind-compose` block in stack-spec's `backends` registry, and resolves backends.yaml (the project's,
@@ -120,7 +99,7 @@ context.
   the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
   `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
   services are kind-aws's `addons.Services` in the project's namespace, whose outputs and provided
-  services the backend offers as a provider target's; the cluster itself is made with `clusterOnly`, so
+  services the backend offers as a target's; the cluster itself is made with `clusterOnly`, so
   they never also run in its own instance. A kind or kind-aws cluster the provider makes mounts the
   project's bind-mount roots (`providerOptions`), as `Kind` does for a cluster it creates. CI's `Backend (kind)` job runs
   `examples/basic` on a backend and in a vcluster on it.
@@ -132,9 +111,11 @@ context.
   the home directory and has its context added to the user's kubeconfig when kind-compose makes it),
   a `context:` target is the existing provider (its context keeps its name, so its port-forwarder's
   directory is unchanged), and a `provider: kind-aws` target is the kind-aws provider on the cluster
-  its file names, never deleted. A kind-aws file that adopts a cluster (`kubeconfig:`/`context:`), any
-  other provider plugin, and a provider target whose plugin recorded what the project runs on
-  (`target.HasProviderRecord`) keep running through the plugin. `-target` still selects the target,
+  its file names, never deleted. A kind-aws file that adopts a cluster by its context (`context:`, and
+  `kubeconfig:` against the file's directory or kubectl's files) is the existing provider with the
+  file's data services (`Block.ServicesFile`); one that adopts a vcluster (`vcluster:`) is refused. A
+  `context:` target without `kubeconfig:` reads the KUBECONFIG file holding its context
+  (`clusters.DefaultKubeconfig`). `-target` still selects the target,
   and prints a deprecation notice.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
   `port-forward-daemon` command.
@@ -297,13 +278,13 @@ context.
   host port range onto one container port, a container port published twice, and two services on one
   port are refused. The Service records which service owns each port (`kind-compose/ports`), and `ps`
   shows the load balancer's address. `down` deletes it with the project's other objects.
-- **A provider's kind handle honors the remote keys** (#109): `storageClass`/`volumeSize` (claims,
+- **A kind-aws cluster honors the remote keys** (#109): `storageClass`/`volumeSize` (claims,
   filled by `fillClaims`, the namespace kept by `down`), `publish: {type: loadBalancer}` (the one
   LoadBalancer Service; no port proxy) and `registry` (built images pushed under the content tag, not
   loaded), so a cluster shaped like EKS (kind-aws) runs the project as EKS would. They ride on `Kind` as
-  `remoteKeys` (`target/kindkeys.go`), set only by `Provider.innerFor`; a plain `kind:` target never has
-  them. Pods pull what docker pushed, so `registry` must name one both reach, unless the handle's
-  `registry_push` (#121) maps its host to a push address: then docker pushes there (`remoteKeys.pushRef`,
+  `remoteKeys` (`target/kindkeys.go`), set only by `Backend` for a kind-aws cluster; a plain `kind:`
+  target never has them. Pods pull what docker pushed, so `registry` must name one both reach, unless kind-aws
+  (#121) maps its host to a push address: then docker pushes there (`remoteKeys.pushRef`,
   passed to `pushBuilt`) and the pods keep the original name. kind-aws maps each `ecr.registries` name
   to its stand-in at `127.0.0.1:<ecr.port>`, which its nodes mirror, so `registry:` keeps the EKS value
   and nothing is pushed to AWS. An unmapped host is pushed to as named. Under `isolation: vcluster` they

@@ -33,7 +33,6 @@ import (
 	"github.com/blairham/kind-compose/internal/docker"
 	"github.com/blairham/kind-compose/internal/output"
 	"github.com/blairham/kind-compose/internal/render"
-	"github.com/blairham/kind-compose/pkg/plugin/targetv1"
 )
 
 // backendContext is the one context in a backend's kubeconfig file.
@@ -177,15 +176,20 @@ func (b *Backend) absolutePaths(dir string) {
 	}
 }
 
-// servicesFile is a kind-aws cluster's file when it holds data services:
-// they run in the project's namespace, as kind-aws's target provider
-// installed them, not in the cluster's own instance.
+// servicesFile is the kind-aws file whose data services the project gets,
+// when it holds any: a kind-aws cluster's own file, or the block's
+// ServicesFile on any other cluster. They run in the project's namespace,
+// as kind-aws's target provider plugin installed them, not in a kind-aws
+// cluster's own instance.
 func (b *Backend) servicesFile() (*kindawsconfig.File, error) {
-	o, ok := b.res.ProviderOptions.Value.(*kindaws.Options)
-	if !ok || o == nil || o.Config == "" {
+	path := b.block.ServicesFile
+	if o, ok := b.res.ProviderOptions.Value.(*kindaws.Options); ok && o != nil && path == "" {
+		path = o.Config
+	}
+	if path == "" {
 		return nil, nil //nolint:nilnil // none is not an error
 	}
-	raw, err := os.ReadFile(o.Config)
+	raw, err := os.ReadFile(path) //nolint:gosec // the project's own file
 	if err != nil {
 		return nil, fmt.Errorf("kind-aws config: %w", err)
 	}
@@ -197,7 +201,7 @@ func (b *Backend) servicesFile() (*kindawsconfig.File, error) {
 	}
 	f, err := kindawsconfig.ParseServices(raw, os.Getenv)
 	if err != nil {
-		return nil, fmt.Errorf("kind-aws config %s: %w", o.Config, err)
+		return nil, fmt.Errorf("kind-aws config %s: %w", path, err)
 	}
 	return f, nil
 }
@@ -525,7 +529,7 @@ func (b *Backend) uninstall(ctx context.Context, w io.Writer) error {
 }
 
 // Outputs implements Outputter: a kind-aws cluster's data services' names,
-// KIND_AWS_..., as its target provider offered them.
+// KIND_AWS_..., as its target provider plugin offered them.
 func (b *Backend) Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error) {
 	o, err := b.addonOutputs(ctx)
 	if err != nil || o == nil {
@@ -534,29 +538,69 @@ func (b *Backend) Outputs(ctx context.Context) (prefix string, outputs map[strin
 	return o.Prefix, o.Values, nil
 }
 
-// Provided implements ServiceProvider: the services a kind-aws cluster's
-// data services provide to fragments.
-func (b *Backend) Provided(ctx context.Context) (map[string]*targetv1.ProvidedService, error) {
+// Provided implements ServiceProvider: the services a kind-aws file's data
+// services provide to fragments. Each capability must name outputs and
+// secrets the service has, and each secret one key of a Secret in the
+// project's namespace, which is all secretEnv can read.
+func (b *Backend) Provided(ctx context.Context) (map[string]addon.Service, error) {
 	o, err := b.addonOutputs(ctx)
 	if err != nil || o == nil {
 		return nil, err
 	}
-	out := make(map[string]*targetv1.ProvidedService, len(o.Services))
-	for name, s := range o.Services {
-		ps := &targetv1.ProvidedService{
-			Capabilities: map[string]*targetv1.Capability{},
-			Outputs:      s.Outputs,
-			Secrets:      map[string]*targetv1.SecretRef{},
-		}
-		for cname, c := range s.Capabilities {
-			ps.Capabilities[cname] = &targetv1.Capability{Outputs: c.Outputs, Secrets: c.Secrets}
-		}
-		for sname, r := range s.Secrets {
-			ps.Secrets[sname] = &targetv1.SecretRef{Namespace: r.Namespace, Name: r.Name, Keys: r.Keys}
-		}
-		out[name] = ps
+	if err := checkProvided(o.Services, b.inner.Namespace()); err != nil {
+		return nil, fmt.Errorf("kind-aws data services: %w", err)
 	}
-	return out, nil
+	return o.Services, nil
+}
+
+// checkProvided reports what in services fragments cannot use.
+func checkProvided(services map[string]addon.Service, ns string) error {
+	bad := make([]string, 0, len(services))
+	for name, s := range services {
+		bad = append(bad, checkGuarantees(name, s)...)
+		bad = append(bad, checkSecretRefs(name, s, ns)...)
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	slices.Sort(bad)
+	return errors.New(strings.Join(bad, "; "))
+}
+
+// checkGuarantees reports each output and secret a capability of s
+// guarantees that s lacks.
+func checkGuarantees(name string, s addon.Service) []string {
+	var bad []string
+	for c, guaranteed := range s.Capabilities {
+		for _, o := range guaranteed.Outputs {
+			if _, ok := s.Outputs[o]; !ok {
+				bad = append(bad, fmt.Sprintf("%s guarantees %s for %s and has no such output", name, o, c))
+			}
+		}
+		for _, k := range guaranteed.Secrets {
+			if _, ok := s.Secrets[k]; !ok {
+				bad = append(bad, fmt.Sprintf("%s guarantees secret %s for %s and has no such secret", name, k, c))
+			}
+		}
+	}
+	return bad
+}
+
+// checkSecretRefs reports each secret of s that is not one key of a Secret
+// in namespace ns.
+func checkSecretRefs(name string, s addon.Service, ns string) []string {
+	var bad []string
+	for k, ref := range s.Secrets {
+		switch {
+		case ref.Name == "" || len(ref.Keys) != 1:
+			bad = append(bad, fmt.Sprintf("%s's secret %s names %q with keys %v; want a name and one key",
+				name, k, ref.Name, ref.Keys))
+		case ref.Namespace != "" && ref.Namespace != ns:
+			bad = append(bad, fmt.Sprintf("%s's secret %s is in namespace %s, not the project's %s",
+				name, k, ref.Namespace, ns))
+		}
+	}
+	return bad
 }
 
 func (b *Backend) addonOutputs(ctx context.Context) (*addon.Outputs, error) {

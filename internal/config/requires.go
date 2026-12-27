@@ -23,7 +23,8 @@ const (
 	Host = "kind-compose"
 	// RegistryNamespace completes a short address: kind-compose/provider/kind-aws.
 	RegistryNamespace = "blairham"
-	// ProviderKind is the registry's name for a target provider plugin.
+	// ProviderKind is the registry's name for a provider plugin, which
+	// kind-compose runs only through plugin exec.
 	ProviderKind = "provider"
 )
 
@@ -125,10 +126,6 @@ func (f *File) normalizeProvider(name string, t Target) (Target, error) {
 	if _, err := address.Parse(addr, address.Defaults{Namespace: RegistryNamespace}); err != nil {
 		return t, fmt.Errorf("target %q: provider %q: %w", name, t.Provider, err)
 	}
-	if !f.requires(addr) {
-		return t, fmt.Errorf("target %q: provider %s is not in requires.providers: add %s: \"<version range>\"",
-			name, t.Provider, addr)
-	}
 	if !filepath.IsAbs(t.ProviderConfig) {
 		t.ProviderConfig = filepath.Join(f.Dir, t.ProviderConfig)
 	}
@@ -140,22 +137,4 @@ func (f *File) normalizeProvider(name string, t Target) (Target, error) {
 	}
 	t.Registry = strings.TrimSuffix(t.Registry, "/")
 	return t, checkPublish(name, t.Publish)
-}
-
-// requires reports whether requires.providers names addr, short or full.
-func (f *File) requires(addr string) bool {
-	want, err := address.Parse(addr, address.Defaults{Namespace: RegistryNamespace})
-	if err != nil {
-		return false
-	}
-	for k := range f.Requires.Providers {
-		if a, err := address.Parse(
-			k,
-			address.Defaults{Namespace: RegistryNamespace},
-		); err == nil &&
-			a.String() == want.String() {
-			return true
-		}
-	}
-	return false
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blairham/cluster-providers/addon"
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
@@ -297,8 +298,8 @@ func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pg := provided["rds/orders-db"]
-	if pg == nil || pg.GetSecrets()["password"].GetNamespace() != "shop" {
+	pg, ok := provided["rds/orders-db"]
+	if !ok || pg.Secrets["password"].Namespace != "shop" {
 		t.Errorf("provided %v", provided)
 	}
 }
@@ -404,5 +405,60 @@ func TestLookupWaitsForANodeJustStarted(t *testing.T) {
 	d.refuse = 1
 	if _, err := b.lookup(t.Context(), p, false); err == nil {
 		t.Error("a refusal from a node that was already running was retried")
+	}
+}
+
+// A kind-aws file that adopts a cluster gives the project its data services
+// on the existing provider's cluster: the block's ServicesFile, offered as
+// a kind-aws cluster's own file is.
+func TestBackendOffersAnAdoptedFilesServices(t *testing.T) {
+	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
+	dir := t.TempDir()
+	file := filepath.Join(dir, "kind-aws.yml")
+	body := "context: prod\nrds:\n- endpoint: orders-db.abc123.us-east-1.rds.amazonaws.com\n  engine: postgres\n" +
+		"  version: \"16\"\n  masterUsername: app\n  masterPassword: hunter2\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	drivers, err := clusters.Drivers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := resolvedFor("existing", &existing.Options{Kubeconfig: filepath.Join(dir, "config"), Context: "prod"}, false)
+	res.Blocks = map[string]any{clusters.BlockName: &clusters.Block{Namespace: "shop", ServicesFile: file}}
+	b, err := NewBackend("shop", res, drivers, BackendOptions{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, out, err := b.Outputs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefix != "KIND_AWS_" || out["KIND_AWS_RDS_ORDERS_DB_ENDPOINT"] == "" {
+		t.Errorf("outputs %q %v", prefix, out)
+	}
+}
+
+// A provided service fragments cannot use is refused before the render:
+// a capability naming an output or secret the service lacks, and a secret
+// that is not one key of a Secret in the project's namespace.
+func TestCheckProvided(t *testing.T) {
+	ok := map[string]addon.Service{"rds/a": {
+		Capabilities: map[string]addon.Capability{"postgres": {Outputs: []string{"host"}, Secrets: []string{"password"}}},
+		Outputs:      map[string]string{"host": "a"},
+		Secrets:      map[string]addon.SecretRef{"password": {Namespace: "shop", Name: "a", Keys: []string{"p"}}},
+	}}
+	if err := checkProvided(ok, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]addon.Service{
+		"missing output": {Capabilities: map[string]addon.Capability{"postgres": {Outputs: []string{"host"}}}},
+		"missing secret": {Capabilities: map[string]addon.Capability{"postgres": {Secrets: []string{"password"}}}},
+		"two keys":       {Secrets: map[string]addon.SecretRef{"password": {Name: "a", Keys: []string{"p", "q"}}}},
+		"other ns":       {Secrets: map[string]addon.SecretRef{"password": {Namespace: "x", Name: "a", Keys: []string{"p"}}}},
+	} {
+		if err := checkProvided(map[string]addon.Service{"rds/a": s}, "shop"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

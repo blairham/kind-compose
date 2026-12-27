@@ -50,9 +50,6 @@ type Options struct {
 	// DryRun is docker compose's --dry-run: commands that change something
 	// say what they would do, and change nothing.
 	DryRun bool
-	// Providers resolves a provider: target's plugin; nil refuses provider
-	// targets.
-	Providers target.Providers
 	// Fragments renders kind-compose.yml's fragments: through its source
 	// plugin; nil refuses a project that has any.
 	Fragments FragmentRenderer

@@ -44,7 +44,7 @@ func selectTarget(ctx context.Context, o Options, f *config.File, project string
 		if serr != nil {
 			return "", nil, serr
 		}
-		return targetFor(project, tname, tcfg, o, f)
+		return targetFor(project, tname, tcfg, f)
 	}
 	drivers, err := clusters.Drivers()
 	if err != nil {
@@ -80,22 +80,19 @@ func selectTarget(ctx context.Context, o Options, f *config.File, project string
 }
 
 // targetFor runs a kind-compose.yml target as the backend it translates to
-// (clusters.FromTarget). A target no provider here can run, and a provider
-// target whose plugin made what the project runs on (its record is there),
-// keep running through the plugin: down -v must reach the build that set
-// it up.
-func targetFor(project, tname string, tcfg config.Target, o Options, f *config.File) (string, target.Target, error) {
+// (clusters.FromTarget). A provider target whose plugin an earlier release
+// recorded is refused: only the release that set it up can tear it down.
+// A target no provider here runs is refused too.
+func targetFor(project, tname string, tcfg config.Target, f *config.File) (string, target.Target, error) {
 	if tcfg.Provider != "" && target.HasProviderRecord(project, tname) {
-		t, err := target.New(project, tname, tcfg, o.Providers)
-		return tname, t, err
+		return "", nil, &target.ProviderRecordError{Target: tname, Provider: tcfg.Provider}
 	}
 	tr, ok, err := clusters.FromTarget(tname, tcfg, os.UserHomeDir)
 	if err != nil {
 		return "", nil, err
 	}
 	if !ok {
-		t, terr := target.New(project, tname, tcfg, o.Providers)
-		return tname, t, terr
+		return "", nil, &target.PluginTargetError{Target: tname, Provider: tcfg.Provider}
 	}
 	drivers, err := clusters.Drivers()
 	if err != nil {

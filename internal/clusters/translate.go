@@ -6,6 +6,7 @@ package clusters
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
@@ -38,9 +39,10 @@ func adopts(path string) bool {
 
 // FromTarget translates a kind-compose.yml target into a backend: a kind
 // target into the kind provider, a context target into the existing
-// provider, and a kind-aws provider target into the kind-aws provider. ok
-// is false for a target no provider here can run (another provider
-// plugin's), which keeps running through its plugin. home is the home
+// provider, and a kind-aws provider target into the kind-aws provider, or,
+// when its file adopts a cluster by its context, into the existing provider
+// with the file's data services. ok is false for a target no provider here
+// can run (another provider plugin's). home is the home
 // directory a shared kind cluster kind-compose makes mounts.
 func FromTarget(name string, t config.Target, home func() (string, error)) (tr Translated, ok bool, err error) {
 	res := &backends.Resolved{
@@ -81,9 +83,10 @@ func FromTarget(name string, t config.Target, home func() (string, error)) (tr T
 	case t.Provider == kindaws.Name():
 		opts := &kindaws.Options{Config: t.ProviderConfig}
 		if adopts(t.ProviderConfig) {
-			// A file that adopts an existing cluster (kubeconfig: and
-			// context:) keeps running through the plugin.
-			return Translated{}, false, nil
+			if err := adopted(name, t, res, block); err != nil {
+				return Translated{}, false, err
+			}
+			break
 		}
 		if t.ProviderConfig != "" {
 			// The plugin named the cluster after the file; the provider
@@ -120,4 +123,39 @@ func DefaultKubeconfig(kubeContext string) string {
 		}
 	}
 	return clientcmd.NewDefaultPathOptions().GetDefaultFilename()
+}
+
+// adopted makes res the cluster a kind-aws file adopts by its context
+// (context:, and kubeconfig: or kubectl's files): the existing provider,
+// with the file's data services installed in the project's namespace, as
+// kind-aws's target provider plugin installed them there. The cluster is never
+// kind-compose's or kind-aws's to delete. A file that adopts a vcluster
+// (vcluster:) is refused: its services go into a vcluster on a host the
+// existing provider does not layer.
+func adopted(name string, t config.Target, res *backends.Resolved, block *Block) error {
+	raw, err := os.ReadFile(t.ProviderConfig) //nolint:gosec // the project's own file
+	if err != nil {
+		return fmt.Errorf("target %s: kind-aws config: %w", name, err)
+	}
+	var f kindawsconfig.File
+	if err = yaml.Unmarshal(raw, &f); err != nil {
+		return fmt.Errorf("target %s: kind-aws config: %w", name, err)
+	}
+	if f.AdoptVCluster != nil {
+		return fmt.Errorf("target %s: kind-aws config %s adopts vcluster %s, which kind-compose cannot run: "+
+			"tear it down with kind-compose 0.17, or name the shared kind cluster with isolation: vcluster instead",
+			name, t.ProviderConfig, f.AdoptVCluster.Name)
+	}
+	kc := f.AdoptKubeconfig
+	switch {
+	case kc == "":
+		kc = DefaultKubeconfig(f.AdoptContext)
+	case !filepath.IsAbs(kc):
+		kc = filepath.Join(filepath.Dir(t.ProviderConfig), kc)
+	}
+	res.Provider.Value = existing.Name()
+	res.ProviderOptions.Value = &existing.Options{Kubeconfig: kc, Context: f.AdoptContext}
+	res.VCluster.Value = t.Isolation == config.IsolationVCluster
+	block.ServicesFile = t.ProviderConfig
+	return nil
 }
