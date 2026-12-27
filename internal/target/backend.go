@@ -234,17 +234,9 @@ func ReadBackendRecord(project string) (*backends.Record, error) {
 }
 
 // open opens the provider. Up passes the bind mounts' roots, which a kind
-// cluster mounts when it is made.
+// or kind-aws cluster mounts when it is made.
 func (b *Backend) open(ctx context.Context, roots []string) (cluster.Provider, error) {
-	opts := b.res.ProviderOptions.Value
-	if ko, ok := opts.(*kind.Options); ok && len(roots) > 0 {
-		c := *ko
-		c.Mounts = slices.Clone(c.Mounts)
-		for _, r := range roots {
-			c.Mounts = append(c.Mounts, kind.Mount{HostPath: r})
-		}
-		opts = &c
-	}
+	opts := providerOptions(b.res.ProviderOptions.Value, roots)
 	settings := cluster.Settings{
 		Owner:    clusters.Owner,
 		StateDir: filepath.Join(b.dir, "..", ".clusters"),
@@ -254,6 +246,37 @@ func (b *Backend) open(ctx context.Context, roots []string) (cluster.Provider, e
 		settings.StateDir = abs
 	}
 	return b.drivers.Open(ctx, b.provider, opts, settings)
+}
+
+// providerOptions are the backend's provider options with what kind-compose
+// adds: the bind mounts' roots on a kind or kind-aws cluster's nodes, and a
+// kind-aws cluster made without its data services, which the backend
+// installs into the project's namespace instead. The backend's own options
+// are never changed.
+func providerOptions(opts any, roots []string) any {
+	switch o := opts.(type) {
+	case *kind.Options:
+		var c kind.Options
+		if o != nil {
+			c = *o
+		}
+		c.Mounts = slices.Clone(c.Mounts)
+		for _, r := range roots {
+			c.Mounts = append(c.Mounts, kind.Mount{HostPath: r})
+		}
+		return &c
+	case *kindaws.Options:
+		var c kindaws.Options
+		if o != nil {
+			c = *o
+		}
+		c.ClusterOnly = true
+		c.Mounts = append(slices.Clone(c.Mounts), roots...)
+		return &c
+	case nil:
+		return nil
+	}
+	return opts
 }
 
 // Describe implements Target.

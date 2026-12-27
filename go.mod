@@ -9,7 +9,7 @@ require (
 	github.com/blairham/cluster-providers/eks v0.0.1
 	github.com/blairham/cluster-providers/k3s v0.0.0
 	github.com/blairham/cluster-providers/vcluster v0.1.0
-	github.com/blairham/kind-aws v0.21.1
+	github.com/blairham/kind-aws v0.22.0
 	github.com/blairham/kind-aws/addons v0.0.0
 	github.com/blairham/plugin-registry v0.4.1
 	github.com/blairham/stack-spec v0.2.0

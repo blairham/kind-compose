@@ -100,8 +100,8 @@ github.com/blairham/cluster-providers/k3s v0.0.0 h1:4f0ac7zWFtO00myRxWlemAXBLEze
 github.com/blairham/cluster-providers/k3s v0.0.0/go.mod h1:eadTsvHL3bUIpxEmZtRsaxTHBPnvXFcZiSEnUFrVOPw=
 github.com/blairham/cluster-providers/vcluster v0.1.0 h1:QAGnbdPMASzTee/RvWAIrzsCHQZgJYOjZkCzcllzUKU=
 github.com/blairham/cluster-providers/vcluster v0.1.0/go.mod h1:PS1YUH9d0Fm1Rnm9oaSZH/oO+OhFVDPnFavmbIbDAUk=
-github.com/blairham/kind-aws v0.21.1 h1:IL2eVoz1cdCXJiSs33JCUam1q/WoBwi9MM6N3VFnXUU=
-github.com/blairham/kind-aws v0.21.1/go.mod h1:4yYLFgd+sIY6wJm3+pa8HgyIbaLYwmj5fjUWJzdZvIQ=
+github.com/blairham/kind-aws v0.22.0 h1:AYZn12k84qk0raSt05YN/nX3HjVaVmfBNXsigR1mD5o=
+github.com/blairham/kind-aws v0.22.0/go.mod h1:4yYLFgd+sIY6wJm3+pa8HgyIbaLYwmj5fjUWJzdZvIQ=
 github.com/blairham/kind-aws/addons v0.0.0 h1:aqnNB8+UxRu2bhA7S4ZLDJWPYKNm7Zok2KLxLTC2+pE=
 github.com/blairham/kind-aws/addons v0.0.0/go.mod h1:Q7/Gq5KEFL8eRwkacso5K2iincD6rNIoidD213JZBac=
 github.com/blairham/plugin-registry v0.4.1 h1:RHTHdHjkh458LRDwrYGQSaojhAh1RpPvtxyww2EI87w=

@@ -120,7 +120,9 @@ context.
   the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
   `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
   services are kind-aws's `addons.Services` in the project's namespace, whose outputs and provided
-  services the backend offers as a provider target's. CI's `Backend (kind)` job runs
+  services the backend offers as a provider target's; the cluster itself is made with `clusterOnly`, so
+  they never also run in its own instance. A kind or kind-aws cluster the provider makes mounts the
+  project's bind-mount roots (`providerOptions`), as `Kind` does for a cluster it creates. CI's `Backend (kind)` job runs
   `examples/basic` on a backend and in a vcluster on it.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
   `port-forward-daemon` command.

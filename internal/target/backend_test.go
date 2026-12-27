@@ -17,6 +17,7 @@ import (
 
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
+	"github.com/blairham/cluster-providers/kind"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
@@ -286,5 +287,32 @@ func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	pg := provided["rds/orders-db"]
 	if pg == nil || pg.GetSecrets()["password"].GetNamespace() != "shop" {
 		t.Errorf("provided %v", provided)
+	}
+}
+
+// kind-compose adds the bind mounts' roots to a kind or kind-aws cluster's
+// mounts, and makes a kind-aws cluster without its data services, which
+// the backend installs into the project's namespace. The backend's own
+// options are left as they were.
+func TestProviderOptionsAddMountsAndClusterOnly(t *testing.T) {
+	ka := &kindaws.Options{Config: "kind-aws.yml", Mounts: []string{"/data"}}
+	got, ok := providerOptions(ka, []string{"/work"}).(*kindaws.Options)
+	if !ok || !got.ClusterOnly || !slices.Equal(got.Mounts, []string{"/data", "/work"}) || got.Config != "kind-aws.yml" {
+		t.Errorf("kind-aws options %+v", got)
+	}
+	if ka.ClusterOnly || len(ka.Mounts) != 1 {
+		t.Errorf("the backend's own options changed: %+v", ka)
+	}
+	if got, isKA := providerOptions((*kindaws.Options)(nil), nil).(*kindaws.Options); !isKA || !got.ClusterOnly {
+		t.Errorf("nil kind-aws options gave %+v", got)
+	}
+	k := &kind.Options{NodeImage: "kindest/node:v1.33.0"}
+	kg, ok := providerOptions(k, []string{"/work"}).(*kind.Options)
+	if !ok || len(kg.Mounts) != 1 || kg.Mounts[0].HostPath != "/work" || len(k.Mounts) != 0 {
+		t.Errorf("kind options %+v from %+v", kg, k)
+	}
+	e := &existing.Options{Context: "x"}
+	if providerOptions(e, []string{"/work"}) != any(e) {
+		t.Error("another provider's options were changed")
 	}
 }
