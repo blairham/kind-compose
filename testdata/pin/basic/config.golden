@@ -22,7 +22,8 @@ services:
     command:
       - sh
       - -c
-      - echo migrated; nc -z db 6379 && echo db-reachable-by-name
+      - echo migrated; i=0; until nc -z db 6379; do i=$((i+1)); [ $i -lt 30 ] || exit
+        1; sleep 1; done; echo db-reachable-by-name
     image: busybox:1.36
     networks:
       default: null

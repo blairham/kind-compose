@@ -126,7 +126,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   annotations:
-    kind-compose/config-hash: 7ec4b44ea36771d8
+    kind-compose/config-hash: 594e99f0ffa1b957
   labels:
     app.kubernetes.io/managed-by: kind-compose
     kind-compose/project: basic
@@ -139,7 +139,8 @@ spec:
   - args:
     - sh
     - -c
-    - echo migrated; nc -z db 6379 && echo db-reachable-by-name
+    - echo migrated; i=0; until nc -z db 6379; do i=$((i+1)); [ $i -lt 30 ] || exit
+      1; sleep 1; done; echo db-reachable-by-name
     image: busybox:1.36
     imagePullPolicy: IfNotPresent
     name: migrate
