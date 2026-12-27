@@ -4,8 +4,8 @@
 // Package plugins is kind-compose as a plugin registry host
 // (github.com/blairham/plugin-registry): the plugins kind-compose.yml
 // requires are resolved, signature-verified and pinned in kind-compose.lock
-// on first use, then run from kind-compose's plugin directory,
-// $XDG_DATA_HOME/kind-compose/plugins/registry.
+// on first use, then run from the store every plugin-registry host shares,
+// $XDG_DATA_HOME/plugin-registry/plugins.
 package plugins
 
 import (

@@ -221,8 +221,8 @@ kind-aws's MSK. See [docs/design-fragments.md](docs/design-fragments.md).
 `kind-compose init` resolves each to the newest version the range allows, verifies its signature,
 downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock. Then every
 run uses exactly the pinned build, and in CI (`CI` set) a provider the lock lacks is an error, not a
-download. Downloads live in `~/.local/share/kind-compose/plugins/registry/` (`$XDG_DATA_HOME` moves
-it), each at a path that names it, such as `blairham/provider/kind-aws/0.18.0/kind-aws-provider`.
+download. Downloads live in `~/.local/share/plugin-registry/plugins/`, the store every plugin-registry tool shares (`$XDG_DATA_HOME` moves
+it), each at a path that names it, such as `blairham/kind-compose-provider/kind-aws/0.18.0/kind-aws-provider`.
 
 - `kind-compose update` moves pins to the newest versions their ranges allow.
 - `kind-compose providers list|search|path|mirror` shows, finds, locates and mirrors them.

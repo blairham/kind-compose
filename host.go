@@ -25,7 +25,8 @@ const LockFile = plugins.LockFile
 // PluginHost is the plugin registry host (github.com/blairham/plugin-registry)
 // for the kind-compose.yml o names, or the one found from the working
 // directory: what kind-compose.yml requires, pinned in kind-compose.lock
-// beside it, with plugins in $XDG_DATA_HOME/kind-compose/plugins/registry.
+// beside it, with plugins in the store every host shares,
+// $XDG_DATA_HOME/plugin-registry/plugins.
 // The registry's shared commands (init, update, providers ...) take it.
 func PluginHost(o Options) (*host.Host, error) { return o.pluginHost() }
 

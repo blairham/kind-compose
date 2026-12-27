@@ -33,7 +33,7 @@ const fakeProvider = "#!/bin/sh\necho \"fake-provider $*\"\nexit 3\n"
 // touches the network or the real home directory.
 type registryProject struct {
 	dir  string // the project: kind-compose.yml, and kind-compose.lock once resolved
-	data string // XDG_DATA_HOME: the plugins land in data/kind-compose/plugins/registry
+	data string // XDG_DATA_HOME: the plugins land in data/plugin-registry/plugins
 	// layout is the OCI layout mirroring ghcr.io/blairham, and signer signs
 	// what is published there with the trusted dev key.
 	signer signature.Signer
@@ -135,10 +135,10 @@ func TestInitPinsTheRequiredProvider(t *testing.T) {
 	if !strings.Contains(string(lock), "kind-compose/provider/fake") {
 		t.Fatalf("the lock does not name the provider:\n%s", lock)
 	}
-	// It runs from a path that names it, in kind-compose's own plugin directory.
+	// It runs from a path that names it, in the store every host shares.
 	out, _ := registryCLI(t, 0, "providers", "path", "kind-compose/provider/fake")
-	want := filepath.Join(p.data, "kind-compose", "plugins", "registry",
-		"blairham", "provider", "fake", "0.1.0", "fake-provider")
+	want := filepath.Join(p.data, "plugin-registry", "plugins",
+		"blairham", "kind-compose-provider", "fake", "0.1.0", "fake-provider")
 	if strings.TrimSpace(out) != want {
 		t.Fatalf("providers path = %q, want %q", strings.TrimSpace(out), want)
 	}

@@ -1039,11 +1039,15 @@ Usage: kind-compose dev <subcommand> [args]
 Run a local build in place of a plugin.
 
 ```text
-Usage: kind-compose dev link <address> <path>
+Usage: kind-compose dev link [-host-only] <address> <path>
 
   <path> is a binary, or a Go module directory that is built when its
   sources change. The lock is never touched; a frozen run (CI) refuses
   to start with an override set.
+
+  The override goes in the dev file every host reads, so every CLI that
+  runs the plugin runs this build. With -host-only it goes in kind-compose's
+  own, which wins over the shared one.
 
 General Options:
 
@@ -1073,11 +1077,11 @@ General Options:
 Trust a dev signing key for local layouts.
 
 ```text
-Usage: kind-compose dev trust <namespace> <public-key.pem>
+Usage: kind-compose dev trust [-host-only] <namespace> <public-key.pem>
 
   Trusts signatures made with this key on plugins and indexes read from a
   local OCI layout, never from a registry. plugin-registry dev keygen
-  makes the key.
+  makes the key. Every host trusts it, or with -host-only kind-compose alone.
 
 General Options:
 

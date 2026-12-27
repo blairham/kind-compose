@@ -53,7 +53,7 @@ context.
   `internal/engine/manifests.go` applies and prunes them.
 - `internal/plugins/`: kind-compose as a plugin registry host (github.com/blairham/plugin-registry):
   `Host` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
-  plugins in `$XDG_DATA_HOME/kind-compose/plugins/registry`), and the registry's shared commands
+  plugins in the store every host shares, `$XDG_DATA_HOME/plugin-registry/plugins`), and the registry's shared commands
   (`init`, `update`, `providers ...`, `cache prune`, `dev ...`, wired in `command/registry.go`) come from
   its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. `init` and `update` also pin the
   project's fragments (`FragmentUses`, the registry's `hostcmd.Options.Fragments`) after its
