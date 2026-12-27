@@ -12,6 +12,7 @@ import (
 	kindawsconfig "github.com/blairham/kind-aws/addons/config"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
+	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
 
 	"github.com/blairham/kind-compose/internal/config"
@@ -71,8 +72,12 @@ func FromTarget(name string, t config.Target, home func() (string, error)) (tr T
 		res.Provider.Value, res.ProviderOptions.Value = kind.Name(), opts
 		res.VCluster.Value = k.Isolation == config.IsolationVCluster
 	case t.Context != "":
+		kc := t.Kubeconfig
+		if kc == "" {
+			kc = DefaultKubeconfig(t.Context)
+		}
 		res.Provider.Value = existing.Name()
-		res.ProviderOptions.Value = &existing.Options{Kubeconfig: t.Kubeconfig, Context: t.Context}
+		res.ProviderOptions.Value = &existing.Options{Kubeconfig: kc, Context: t.Context}
 	case t.Provider == kindaws.Name():
 		opts := &kindaws.Options{Config: t.ProviderConfig}
 		if adopts(t.ProviderConfig) {
@@ -97,4 +102,22 @@ func FromTarget(name string, t config.Target, home func() (string, error)) (tr T
 	}
 	res.Blocks = map[string]any{BlockName: block}
 	return Translated{Resolved: res, Name: name}, true, nil
+}
+
+// DefaultKubeconfig is the file kubectl reads kubeContext from when no
+// kubeconfig is named: the first file in KUBECONFIG that holds it, else
+// the file kubectl itself writes to (KUBECONFIG's first existing file, or
+// ~/.kube/config). The existing provider takes one absolute path, where a
+// context target with no kubeconfig: read kubectl's whole merged set.
+func DefaultKubeconfig(kubeContext string) string {
+	for _, p := range clientcmd.NewDefaultClientConfigLoadingRules().GetLoadingPrecedence() {
+		c, err := clientcmd.LoadFromFile(p)
+		if err != nil {
+			continue
+		}
+		if _, ok := c.Contexts[kubeContext]; ok {
+			return p
+		}
+	}
+	return clientcmd.NewDefaultPathOptions().GetDefaultFilename()
 }

@@ -118,3 +118,41 @@ func TestFromTargetProviders(t *testing.T) {
 		t.Errorf("another provider was translated: %v, %v", ok, err)
 	}
 }
+
+// A context target with no kubeconfig: is the kubeconfig kubectl reads,
+// as a context target always was: the KUBECONFIG file that holds the
+// context, else the file kubectl writes to. The existing provider takes only a path.
+func TestFromTargetContextDefaultKubeconfig(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, kctx string) string {
+		p := filepath.Join(dir, name)
+		raw := "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: https://127.0.0.1:1}\n" +
+			"users:\n- name: u\n  user: {}\ncontexts:\n- name: " + kctx + "\n  context: {cluster: c, user: u}\n"
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a, b := write("a", "dev"), write("b", "prod")
+	t.Setenv("KUBECONFIG", a+string(os.PathListSeparator)+b)
+	tr, ok, err := FromTarget("eks", config.Target{Context: "prod"}, home)
+	if err != nil || !ok {
+		t.Fatalf("ok %v, %v", ok, err)
+	}
+	if o, _ := tr.Resolved.ProviderOptions.Value.(*existing.Options); o == nil || o.Kubeconfig != b {
+		t.Errorf("options %+v, want kubeconfig %s", tr.Resolved.ProviderOptions.Value, b)
+	}
+
+	// No file holds it: the file kubectl writes to, KUBECONFIG's first.
+	// (Never HOME: client-go reads it once, at init, and the test must not
+	// reach the real ~/.kube/config.)
+	c := write("c", "dev")
+	t.Setenv("KUBECONFIG", c+string(os.PathListSeparator)+a)
+	tr, _, err = FromTarget("eks", config.Target{Context: "prod"}, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := tr.Resolved.ProviderOptions.Value.(*existing.Options); o == nil || o.Kubeconfig != c {
+		t.Errorf("options %+v, want kubeconfig %s", tr.Resolved.ProviderOptions.Value, c)
+	}
+}
