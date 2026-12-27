@@ -53,14 +53,16 @@ context.
   `internal/engine/manifests.go` applies and prunes them.
 - `internal/plugins/`: kind-compose as a plugin registry host (github.com/blairham/plugin-registry):
   `Host` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
-  plugins in `$XDG_DATA_HOME/kind-compose/plugins/registry`), and the registry's shared commands
+  plugins in the store every host shares, `$XDG_DATA_HOME/plugin-registry/plugins`), and the registry's shared commands
   (`init`, `update`, `providers ...`, `cache prune`, `dev ...`, wired in `command/registry.go`) come from
   its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. `init` and `update` also pin the
   project's fragments (`FragmentUses`, the registry's `hostcmd.Options.Fragments`) after its
   plugins, and fail naming any plugin a fragment needs that the project does not require. kind-compose
   runs no provider plugin itself: a `providers:` entry is there for `plugin exec`.
-- `pkg/plugin/`: public, what a source plugin imports. Its handshake (`SourceHandshake`),
-  `ServeSource`/`LaunchedAsSource` for the plugin's side, `OpenSource` for kind-compose's, and the
+- `pkg/plugin/`: public, what a source plugin imports. Its protocol family (`SourceFamily`,
+  registered with the plugin registry host; `SourceHandshake` is its cookie and version),
+  `ServeSource`/`LaunchedAsSource` for the plugin's side, `OpenSource` for kind-compose's (all three
+  through plugin-registry's shared host, package `launch`), and the
   gRPC stubs in `sourcev1`, generated from `proto/kindcompose/source/v1/source.proto` (protoc with
   protoc-gen-go v1.36.11 and protoc-gen-go-grpc v1.6.1). The contract is `docs/design-fragments.md`.
 - `internal/fragments/` — kind-compose's side of the source contract: `Request` (kind-compose.yml
