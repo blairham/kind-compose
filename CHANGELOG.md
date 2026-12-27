@@ -7,6 +7,17 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.18.0](https://github.com/blairham/kind-compose/compare/v0.17.1...v0.18.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* pkg/plugin no longer serves target providers (Serve, Open, Launched, Handshake and the targetv1 stubs are gone), and pkg/vcluster is removed; its HostName lives in cluster-providers' vcluster package. A provider: target other than kind-aws is refused. So is one that an earlier release set up through its plugin: tear it down with kind-compose 0.17 first.
+
+### Added
+
+* remove the target provider plugin contract and pkg/vcluster ([#141](https://github.com/blairham/kind-compose/issues/141)) ([8928dda](https://github.com/blairham/kind-compose/commit/8928dda9ea9eebcc7325e2997ee56f92abf1c8f5))
+
 ## [0.17.1](https://github.com/blairham/kind-compose/compare/v0.17.0...v0.17.1) (2026-12-27)
 
 
