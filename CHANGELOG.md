@@ -7,6 +7,21 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.17.0](https://github.com/blairham/kind-compose/compare/v0.16.0...v0.17.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* down no longer stops a project's own kind cluster. Its named volumes survive as before, and down -v still deletes it.
+
+### Added
+
+* **engine:** a public engine API the CLI is built on ([#134](https://github.com/blairham/kind-compose/issues/134)) ([fdb68ce](https://github.com/blairham/kind-compose/commit/fdb68ce7131fb5d9f6d277ee0a8844177d16c77c))
+* **engine:** kind-compose as a stack-spec engine ([#136](https://github.com/blairham/kind-compose/issues/136)) ([99b41b3](https://github.com/blairham/kind-compose/commit/99b41b3e55922ad782c3485ea00a0cd44984a075))
+* make kind-aws backends cluster-only and mount the project's binds ([#138](https://github.com/blairham/kind-compose/issues/138)) ([2c90ae8](https://github.com/blairham/kind-compose/commit/2c90ae89d31625f2af7282655be795ab4ce96003))
+* run a project on a cluster from cluster-providers, chosen by backends.yaml ([#137](https://github.com/blairham/kind-compose/issues/137)) ([bb2f3b1](https://github.com/blairham/kind-compose/commit/bb2f3b111b3caa2ec533b53a8e74f40a71456dc5))
+* run kind-compose.yml targets as the backends they translate to ([#139](https://github.com/blairham/kind-compose/issues/139)) ([9d79dbf](https://github.com/blairham/kind-compose/commit/9d79dbfdff50a3739342fd86c663c578e1647bbb))
+
 ## [0.16.0](https://github.com/blairham/kind-compose/compare/v0.15.0...v0.16.0) (2026-12-25)
 
 
