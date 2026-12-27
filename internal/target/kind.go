@@ -382,20 +382,9 @@ func (k *Kind) create(w io.Writer, mounts []string) error {
 // set at creation, carrying the named volumes across.
 func (k *Kind) recreate(ctx context.Context, w io.Writer, mounts []string) error {
 	output.Progress(w, "Recreating %s to mount %s (named volumes are kept)", k.Describe(), strings.Join(mounts, ", "))
-	backup := filepath.Join(k.dir, "volumes.tar")
-	f, err := os.OpenFile(backup, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //nolint:gosec // our own state folder
+	backup, err := k.saveVolumes(ctx)
 	if err != nil {
 		return err
-	}
-	cmd := exec.CommandContext(ctx, docker.Binary, "exec", k.node(), "sh", "-c",
-		"mkdir -p "+nodeVolumes+" && tar -C "+nodeVolumeRoot+" -cf - volumes")
-	cmd.Stdout = f
-	runErr := cmd.Run()
-	if cerr := f.Close(); cerr != nil && runErr == nil {
-		runErr = cerr
-	}
-	if runErr != nil {
-		return fmt.Errorf("saving named volumes before recreating the cluster: %w", runErr)
 	}
 	p, perr := k.clusters()
 	if perr != nil {
@@ -407,11 +396,41 @@ func (k *Kind) recreate(ctx context.Context, w io.Writer, mounts []string) error
 	if cerr := k.create(w, mounts); cerr != nil {
 		return fmt.Errorf("%w (named volumes are saved in %s)", cerr, backup)
 	}
-	in, err := os.Open(backup) //nolint:gosec // our own backup, written above
+	return k.restoreVolumes(ctx, backup)
+}
+
+// saveVolumes saves the node's named volumes to a tar file in the state
+// directory, before the cluster is deleted to be made again.
+func (k *Kind) saveVolumes(ctx context.Context) (string, error) {
+	if err := os.MkdirAll(k.dir, 0o700); err != nil {
+		return "", err
+	}
+	backup := filepath.Join(k.dir, "volumes.tar")
+	f, err := os.OpenFile(backup, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //nolint:gosec // our own state folder
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, docker.Binary, "exec", k.node(), "sh", "-c",
+		"mkdir -p "+nodeVolumes+" && tar -C "+nodeVolumeRoot+" -cf - volumes")
+	cmd.Stdout = f
+	runErr := cmd.Run()
+	if cerr := f.Close(); cerr != nil && runErr == nil {
+		runErr = cerr
+	}
+	if runErr != nil {
+		return "", fmt.Errorf("saving named volumes before recreating the cluster: %w", runErr)
+	}
+	return backup, nil
+}
+
+// restoreVolumes puts saveVolumes' tar file back on the node, and removes
+// it once that has worked.
+func (k *Kind) restoreVolumes(ctx context.Context, backup string) error {
+	in, err := os.Open(backup) //nolint:gosec // our own backup, written by saveVolumes
 	if err != nil {
 		return err
 	}
-	cmd = exec.CommandContext(ctx, docker.Binary, "exec", "-i", k.node(), "sh", "-c",
+	cmd := exec.CommandContext(ctx, docker.Binary, "exec", "-i", k.node(), "sh", "-c",
 		"mkdir -p "+nodeVolumeRoot+" && tar -C "+nodeVolumeRoot+" -xf -")
 	cmd.Stdin = in
 	out, restoreErr := cmd.CombinedOutput()

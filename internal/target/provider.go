@@ -808,3 +808,14 @@ func recordedIn(project string, out []string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// HasProviderRecord reports whether up recorded a provider target's plugin
+// for project: what it made is torn down through that plugin.
+func HasProviderRecord(project, name string) bool {
+	base, err := StateDir()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(base, compose.DNSName(project), "provider-"+compose.DNSName(name), "provider.json"))
+	return err == nil
+}

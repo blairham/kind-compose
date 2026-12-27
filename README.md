@@ -163,6 +163,14 @@ does (images loaded, volumes on the node, the port proxy); any other is reached 
 provider gives, as a `context:` target is. A kind-aws file's data services are installed into the project's
 namespace, and their `KIND_AWS_...` outputs reach the compose file as a provider target's do. `down` never
 stops or deletes the cluster; `down -v` removes the project's volumes and its data services.
+
+kind-compose.yml targets run the same way: each runs as the backend it translates to (a `kind:` target on the
+kind provider, a `context:` target on the existing provider, a kind-aws provider target on the kind-aws
+provider), so nothing in kind-compose.yml has to change. One behavior changed with it: `down` no longer stops
+a project's own kind cluster. Its volumes survive as before, and `down -v` still deletes it. A cluster an
+earlier release made is adopted on the next `up`. `-target` still works and prints a deprecation notice;
+name the backend in `backends.yaml` and use `-backend` instead. Other provider plugins, and a kind-aws
+target whose plugin set up what the project runs on, keep running through their plugin.
 - **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
   [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is one,
   and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The contract is

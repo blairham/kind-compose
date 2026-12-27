@@ -116,7 +116,7 @@ context.
   then `kind-compose/backends.yaml` in the user config dir), the flags and the last run's record
   (`backend.json` in the state dir). `engine.selectTarget` uses a backend when a backend flag is given,
   or a backends.yaml exists and `--target` is not. `Backend` makes the cluster through its provider
-  (Settings owner `kind-compose`, never stopped or deleted by kind-compose) and runs the project with
+  (Settings owner `kind-compose`; never stopped, and deleted only by `down -v` under a block with `own`) and runs the project with
   the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
   `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
   services are kind-aws's `addons.Services` in the project's namespace, whose outputs and provided
@@ -124,6 +124,18 @@ context.
   they never also run in its own instance. A kind or kind-aws cluster the provider makes mounts the
   project's bind-mount roots (`providerOptions`), as `Kind` does for a cluster it creates. CI's `Backend (kind)` job runs
   `examples/basic` on a backend and in a vcluster on it.
+  **kind-compose.yml targets run as the backends they translate to** (`clusters.FromTarget`,
+  `engine.targetFor`): a `kind:` target is the kind provider (the project's own cluster sets the
+  block's `own`: `up` adopts one an earlier release made for the project, from its `state.json`, and
+  recreates it through the provider for a bind it does not mount, carrying the named volumes with
+  `Kind.saveVolumes`/`restoreVolumes`; `down -v` deletes it if kind-compose made it; a shared one mounts
+  the home directory and has its context added to the user's kubeconfig when kind-compose makes it),
+  a `context:` target is the existing provider (its context keeps its name, so its port-forwarder's
+  directory is unchanged), and a `provider: kind-aws` target is the kind-aws provider on the cluster
+  its file names, never deleted. A kind-aws file that adopts a cluster (`kubeconfig:`/`context:`), any
+  other provider plugin, and a provider target whose plugin recorded what the project runs on
+  (`target.HasProviderRecord`) keep running through the plugin. `-target` still selects the target,
+  and prints a deprecation notice.
 - `internal/forward/` — the background port-forwarder for remote targets, run as the hidden
   `port-forward-daemon` command.
 - `internal/docker/` — the docker CLI: builds, image lookup/export, the port proxy.
@@ -173,8 +185,9 @@ context.
   creation too, so they are reduced to the fewest covering directories (`MountRoots`); a bind outside
   them recreates the cluster, carrying named volumes across with tar.
 - **Named volumes live on the node** (`/var/lib/kind-compose/volumes/<name>`), not on the host: host
-  directories through a VM share break databases that `chown` their data. So `down` **stops** the node
-  container (volumes survive, as with docker), and `down -v` deletes the cluster. **They are filled as
+  directories through a VM share break databases that `chown` their data. So `down` keeps the node
+  and its volumes (as with docker), and `down -v` deletes the cluster. (Before kind-compose.yml targets
+  ran as backends, `down` also stopped the node; `up` starts one an earlier release stopped.) **They are filled as
   Docker fills them** (copy-up): before the pods start, a missing or empty volume gets the image's
   directory at its mount path, owners and modes included, so an image that runs as a non-root user
   (cp-kafka, uid 1000) can write its own data directory. `render.Service.Fills` lists them (nocopy, a
@@ -187,7 +200,7 @@ context.
   service's own image as root with each claim mounted at `/kc-fill/<n>`, copying the image's
   directory in by that busybox, so a shell-less (distroless, scratch) image fills too.
 - **Owned and shared kind clusters.** By default a project owns its cluster (`kind-compose-<project>`):
-  `up` creates it, `down` stops its node, `down -v` deletes it. `shared: true` (with `name:`, e.g. `k8s`)
+  `up` creates it, `down` leaves it running, `down -v` deletes it. `shared: true` (with `name:`, e.g. `k8s`)
   is a cluster other projects and tools use too: `up` creates it only if missing (`create: if-missing`,
   the default; `create: never` or `up -create-cluster=never` refuses instead), and otherwise uses it as
   it is. On a shared cluster each project keeps to its own namespace and its own port proxy

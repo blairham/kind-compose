@@ -11,6 +11,7 @@ import (
 
 	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
+	"github.com/blairham/kind-compose/internal/target"
 )
 
 // A backend runs when a backend flag is given, or when the project has a
@@ -41,5 +42,46 @@ func TestUsesBackend(t *testing.T) {
 				t.Errorf("usesBackend = %v, %v; want %v, %v", got, err, tc.want, tc.err)
 			}
 		})
+	}
+}
+
+// A kind-compose.yml target runs as the backend it translates to, unless
+// no provider here can run it or its plugin made what the project runs on.
+func TestTargetForTranslates(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("KIND_COMPOSE_STATE_DIR", state)
+	dir := t.TempDir()
+	f := &config.File{Dir: dir}
+	if _, tg, err := targetFor("shop", "local", config.Target{Kind: &config.KindTarget{}}, Options{}, f); err != nil {
+		t.Fatal(err)
+	} else if _, ok := tg.(*target.Backend); !ok {
+		t.Errorf("a kind target runs as %T, want *target.Backend", tg)
+	}
+
+	cfg := filepath.Join(dir, "kind-aws.yml")
+	if err := os.WriteFile(cfg, []byte("name: dev\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	aws := config.Target{Provider: "kind-aws", ProviderConfig: cfg}
+	if _, tg, err := targetFor("shop", "aws", aws, Options{}, f); err != nil {
+		t.Fatal(err)
+	} else if _, ok := tg.(*target.Backend); !ok {
+		t.Errorf("a kind-aws target runs as %T, want *target.Backend", tg)
+	}
+
+	// No Providers: a target that goes through its plugin is refused, which
+	// is how the test sees that it did.
+	rec := filepath.Join(state, "shop", "provider-aws")
+	if err := os.MkdirAll(rec, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rec, "provider.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, tg, err := targetFor("shop", "aws", aws, Options{}, f); err == nil {
+		t.Errorf("a kind-aws target its plugin set up runs as %T, want its plugin", tg)
+	}
+	if _, tg, err := targetFor("shop", "x", config.Target{Provider: "someone-else"}, Options{}, f); err == nil {
+		t.Errorf("another provider's target runs as %T, want its plugin", tg)
 	}
 }

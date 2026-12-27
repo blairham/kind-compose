@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 
 	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
@@ -43,8 +44,7 @@ func selectTarget(ctx context.Context, o Options, f *config.File, project string
 		if serr != nil {
 			return "", nil, serr
 		}
-		t, terr := target.New(project, tname, tcfg, o.Providers)
-		return tname, t, terr
+		return targetFor(project, tname, tcfg, o, f)
 	}
 	drivers, err := clusters.Drivers()
 	if err != nil {
@@ -77,4 +77,32 @@ func selectTarget(ctx context.Context, o Options, f *config.File, project string
 		name = res.Provider.Value
 	}
 	return name, t, nil
+}
+
+// targetFor runs a kind-compose.yml target as the backend it translates to
+// (clusters.FromTarget). A target no provider here can run, and a provider
+// target whose plugin made what the project runs on (its record is there),
+// keep running through the plugin: down -v must reach the build that set
+// it up.
+func targetFor(project, tname string, tcfg config.Target, o Options, f *config.File) (string, target.Target, error) {
+	if tcfg.Provider != "" && target.HasProviderRecord(project, tname) {
+		t, err := target.New(project, tname, tcfg, o.Providers)
+		return tname, t, err
+	}
+	tr, ok, err := clusters.FromTarget(tname, tcfg, os.UserHomeDir)
+	if err != nil {
+		return "", nil, err
+	}
+	if !ok {
+		t, terr := target.New(project, tname, tcfg, o.Providers)
+		return tname, t, terr
+	}
+	drivers, err := clusters.Drivers()
+	if err != nil {
+		return "", nil, err
+	}
+	t, err := target.NewBackend(project, tr.Resolved, drivers, target.BackendOptions{
+		Dir: f.Dir, VolumeSize: tcfg.VolumeSize, StorageClass: tcfg.StorageClass,
+	})
+	return tname, t, err
 }
