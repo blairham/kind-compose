@@ -335,7 +335,9 @@ context.
   the release job found no section, and v0.0.0 was re-cut on 2026-12-12 after the heading was fixed.
 - Merging release-please's PR tags and calls `release.yml` → GoReleaser (blairham/goreleaser's
   `homebrew_bottles`): signed archives, provenance, and the `kind-compose` formula in
-  blairham/homebrew-tap, which also links `kcompose`.
+  blairham/homebrew-tap, which also links `kcompose`. The tap push uses a short-lived token
+  go-release.yml mints from the release app (`release-app-client-id`, `RELEASE_APP_PRIVATE_KEY`), not
+  a stored tap token.
 
 ## Testing
 
