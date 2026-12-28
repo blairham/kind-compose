@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.20.1](https://github.com/blairham/kind-compose/compare/v0.20.0...v0.20.1) (2026-12-28)
+
+
+### Fixed
+
+* **deps:** update cluster-providers to v0.9.0 so the docker provider follows the docker context ([#175](https://github.com/blairham/kind-compose/issues/175)) ([e1854f9](https://github.com/blairham/kind-compose/commit/e1854f9b2aa71e01cb22dc21a470cd8e1121b851))
+
 ## [0.20.0](https://github.com/blairham/kind-compose/compare/v0.19.0...v0.20.0) (2026-12-28)
 
 
