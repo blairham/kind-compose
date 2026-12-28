@@ -109,7 +109,7 @@ jobs:
           mkdir "$RUNNER_TEMP/rig"
           cd "$RUNNER_TEMP/rig"
           kc="$RUNNER_TEMP/kind-compose"
-          printf 'backends:\n  rig:\n    cluster: {provider: kind}\n    engine: k8s-rigging\n    blocks:\n      kind-compose: {cluster: kind-compose-basic}\n' > backends.yaml
+          printf 'default: rig\nbackends:\n  rig:\n    cluster: {provider: kind}\n    engine: k8s-rigging\n    blocks:\n      kind-compose: {cluster: kind-compose-basic}\n' > backends.yaml
           printf 'apiVersion: v1alpha1\nname: rig\nservices:\n  web:\n    image: nginx:alpine\n' > stack.yaml
           env -u CI "$kc" init
           "$kc" up
