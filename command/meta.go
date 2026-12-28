@@ -41,6 +41,7 @@ type GeneralOptions struct {
 	Cluster     string   `long:"cluster"`
 	VCluster    bool     `long:"vcluster"`
 	NoVCluster  bool     `long:"no-vcluster"`
+	Set         []string `long:"set"`
 	Profiles    []string `long:"profile"`
 	EnvFiles    []string `long:"env-file"`
 	DryRun      bool     `long:"dry-run"`
@@ -86,12 +87,27 @@ func generalOptionsUsage() string {
     cluster from cluster-providers instead of a kind-compose.yml target.
 
   -cluster=<provider>
-    The cluster provider: kind, k3s, kind-aws, eks or existing. Its
-    options come from backends.yaml.
+    The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
+    kind, existing, kind-aws and docker are built in; k3s and eks (and
+    the vcluster layer) are plugins, fetched and signature-checked on
+    first use and pinned in kind-compose.lock. Its options come from
+    backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
     cluster.
+
+  -set=<path>=<value>
+    Override one of the backend's options, after backends.yaml and the
+    flags choose it. The path is cluster.<key> (the provider's options),
+    engine.<key> (the engine's), vcluster.<key> (the vcluster layer's,
+    with -vcluster), addons.<name>.<key> (an add-on the backend enables)
+    or blocks.kind-compose.<key> (kind-compose's own block: cluster,
+    namespace, registry, ...); nested keys are dotted. The value is YAML,
+    so cluster.mounts=[] is a list. Repeatable; the last one wins.
+    KIND_COMPOSE_SET holds ';'-separated assignments of the same form,
+    which -set overrides. It never chooses the provider, engine or
+    vcluster, and applies to a kind-compose.yml target as to a backend.
 
   -profile=<name>
     A compose profile to enable. Repeatable.
@@ -190,6 +206,7 @@ var valueFlags = map[string]bool{
 	"--target":            true,
 	"--backend":           true,
 	"--cluster":           true,
+	"--set":               true,
 	"--profile":           true,
 	"--env-file":          true,
 	"-e":                  true,
@@ -238,6 +255,8 @@ func (m *Meta) options() kindcompose.Options {
 		Cluster:      g.Cluster,
 		VCluster:     g.VCluster,
 		NoVCluster:   g.NoVCluster,
+		Set:          g.Set,
+		SetEnv:       os.Getenv(kindcompose.EnvSet),
 		Profiles:     g.Profiles,
 		EnvFiles:     g.EnvFiles,
 		DryRun:       g.DryRun,

@@ -124,11 +124,23 @@ func backendFixture(t *testing.T, block clusters.Block) (*Backend, *fakeDriver) 
 		Backend:  backends.Value[string]{Value: "dev"},
 		Blocks:   map[string]any{clusters.BlockName: &block},
 	}
-	b, err := NewBackend("shop", res, reg, BackendOptions{Dir: t.TempDir()})
+	b, err := NewBackend("shop", res, testRuntime(t, reg), BackendOptions{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b, d
+}
+
+// testRuntime is the runtime on providers (nil: the compiled-in ones), with
+// no plugins and its state in a scratch directory.
+func testRuntime(t *testing.T, providers *cluster.Registry) *clusters.Runtime {
+	t.Helper()
+	rt, err := clusters.NewRuntime(clusters.RuntimeOptions{Providers: providers, StateDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rt.Close() }) //nolint:errcheck // nothing to report in a test's cleanup
+	return rt
 }
 
 // A missing cluster is made by its provider, and the project runs on it
@@ -216,10 +228,7 @@ func resolvedFor(provider string, options any, vcluster bool) *backends.Resolved
 // creates itself, or in a vcluster on it; anything else cannot carry one.
 func TestBackendOnAKindClusterIsASharedKindTarget(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
-	drivers, err := clusters.Drivers()
-	if err != nil {
-		t.Fatal(err)
-	}
+	drivers := testRuntime(t, nil)
 	b, err := NewBackend("shop", resolvedFor("kind", nil, false), drivers, BackendOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -249,10 +258,7 @@ func TestBackendOnAKindClusterIsASharedKindTarget(t *testing.T) {
 // kind-compose.yml's are.
 func TestBackendPathsAreTheProjects(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
-	drivers, err := clusters.Drivers()
-	if err != nil {
-		t.Fatal(err)
-	}
+	drivers := testRuntime(t, nil)
 	o := &existing.Options{Kubeconfig: "kube/config", Context: "x"}
 	if _, err := NewBackend(
 		"shop",
@@ -277,10 +283,7 @@ func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "kind-aws.yml"), []byte(file), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	drivers, err := clusters.Drivers()
-	if err != nil {
-		t.Fatal(err)
-	}
+	drivers := testRuntime(t, nil)
 	b, err := NewBackend("shop", resolvedFor(kindaws.Name(), &kindaws.Options{Config: "kind-aws.yml"}, false), drivers,
 		BackendOptions{Dir: dir})
 	if err != nil {
@@ -411,10 +414,7 @@ func TestBackendOffersAnAdoptedFilesServices(t *testing.T) {
 	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	drivers, err := clusters.Drivers()
-	if err != nil {
-		t.Fatal(err)
-	}
+	drivers := testRuntime(t, nil)
 	res := resolvedFor("existing", &existing.Options{Kubeconfig: filepath.Join(dir, "config"), Context: "prod"}, false)
 	res.Blocks = map[string]any{clusters.BlockName: &clusters.Block{Namespace: "shop", ServicesFile: file}}
 	b, err := NewBackend("shop", res, drivers, BackendOptions{Dir: dir})

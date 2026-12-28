@@ -4,10 +4,13 @@
 package target
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,7 +19,7 @@ import (
 
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
-	"github.com/blairham/cluster-providers/vcluster"
+	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -31,37 +34,45 @@ import (
 	"github.com/blairham/kind-compose/internal/render"
 )
 
-// The vcluster a project runs in: cluster-providers' vcluster provider, the
-// open source chart it vendors, one virtual cluster per project named for
-// it, in the host namespace vcluster-<project>.
+// The vcluster a project runs in: cluster-providers' vcluster provider (the
+// plugin cluster/provider/vcluster, through the runtime), one virtual
+// cluster per project named for it, in the host namespace
+// vcluster-<project> unless the backend's vcluster options name another.
 const (
 	vclusterAPIPort = "8443"
 	labelVCNodePort = "kind-compose/vcluster-nodeport"
 	// legacyRelease is the Helm release kind-compose 0.16 and earlier
 	// installed each project's vcluster as, in the project's namespace.
 	legacyRelease = "vc"
+	// The node port range the API Service's fixed node port is chosen in.
+	minNodePort = 30000
+	maxNodePort = 32767
 )
-
-// VClusterVersion is the vcluster chart the provider vendors.
-var VClusterVersion = vcluster.ChartVersion()
 
 // VCluster runs a project in its own virtual cluster on a shared kind
 // cluster: its CRDs, cluster-scoped objects and operators are its own, and
 // network policy keeps other projects' pods out. Everything that happens on
 // the node (images, named volumes, binds, the published-port proxy) is the
 // kind target's, because the vcluster's pods run there; only the API the
-// engine talks to is the vcluster's, reached through a proxy container like
-// the port proxy (nodeProxy), since a port-forward to it drops.
+// engine talks to is the vcluster's. The provider's node-port exposure makes
+// its Service a NodePort on a node port kind-compose chooses, and a proxy
+// container like the port proxy fronts it on this machine (ensureAPIProxy),
+// since a port-forward to it drops.
 type VCluster struct {
 	*Kind
+	rt *clusters.Runtime
+	// options are the backend's vcluster options (the provider's, as
+	// stack-spec decoded them), or nil.
+	options any
 }
 
-// NewVCluster returns the vcluster target on a shared kind cluster.
-func NewVCluster(k *Kind) (*VCluster, error) {
+// NewVCluster returns the vcluster target on a shared kind cluster, with
+// the vcluster provider from rt and the backend's vcluster options.
+func NewVCluster(k *Kind, rt *clusters.Runtime, options any) (*VCluster, error) {
 	if !k.shared {
 		return nil, errors.New("isolation: vcluster needs a shared kind cluster (shared: true)")
 	}
-	return &VCluster{Kind: k}, nil
+	return &VCluster{Kind: k, rt: rt, options: options}, nil
 }
 
 // Describe implements Target.
@@ -74,9 +85,21 @@ func (v *VCluster) vcName() string { return compose.DNSName(v.project) }
 
 func (v *VCluster) ref() cluster.Ref { return cluster.Ref{Name: v.vcName()} }
 
-// hostNamespace holds the vcluster on the host: the provider's
-// vcluster-<name>.
-func (v *VCluster) hostNamespace() string { return "vcluster-" + v.vcName() }
+// hostNamespace holds the vcluster on the host: the backend's
+// vcluster.namespace, else its namespacePrefix (default vcluster-) and the
+// vcluster's name, as the provider names it.
+func (v *VCluster) hostNamespace() string {
+	opts, err := v.userOptions()
+	if err == nil {
+		if ns, ok := opts["namespace"].(string); ok && ns != "" {
+			return ns
+		}
+		if p, ok := opts["namespacePrefix"].(string); ok && p != "" {
+			return p + v.vcName()
+		}
+	}
+	return "vcluster-" + v.vcName()
+}
 
 func (v *VCluster) apiProxy() string { return v.name + "-" + compose.DNSName(v.project) + "-vc" }
 
@@ -84,18 +107,195 @@ func (v *VCluster) vcKubeconfig() string { return filepath.Join(v.dir, "vcluster
 
 func (v *VCluster) vcContext() string { return "vcluster-" + compose.DNSName(v.project) }
 
+// userOptions are the backend's vcluster options as a YAML map; empty when
+// it gives none.
+func (v *VCluster) userOptions() (map[string]any, error) {
+	out := map[string]any{}
+	var raw []byte
+	switch o := v.options.(type) {
+	case nil:
+		return out, nil
+	case interface{ YAML() ([]byte, error) }: // a plugin's options, as data
+		b, err := o.YAML()
+		if err != nil {
+			return nil, err
+		}
+		raw = b
+	default:
+		b, err := yaml.Marshal(o)
+		if err != nil {
+			return nil, err
+		}
+		raw = b
+	}
+	if err := yaml.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("vcluster options: %w", err)
+	}
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out, nil
+}
+
+// apiExposure is where the vcluster's API is reached: the host node port of
+// its Service, and the address on this machine the proxy fronts it at.
+type apiExposure struct {
+	address  string
+	nodePort int32
+}
+
 // vcProvider is the vcluster provider on host, the kind cluster reached
-// through the kubeconfig the kind target keeps. values are the chart
-// values Ensure installs with; Open and Delete need none.
-func (v *VCluster) vcProvider(host *Cluster, values map[string]any) (cluster.Provider, error) {
+// through the kubeconfig the kind target keeps, opened through the runtime
+// with the backend's vcluster options plus kind-compose's: values (merged
+// under the backend's own) are the chart values Ensure installs with, and
+// exposure the node-port exposure Ensure and Open need. Lookup and Delete
+// need neither.
+func (v *VCluster) vcProvider(
+	ctx context.Context, host *Cluster, values map[string]any, exposure *apiExposure,
+) (cluster.Provider, error) {
+	if v.rt == nil {
+		return nil, errors.New("isolation: vcluster needs the vcluster provider, and no runtime was given")
+	}
+	opts, err := v.userOptions()
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := opts["exposure"]; ok {
+		return nil, errors.New(
+			"the backend's vcluster options set exposure, but kind-compose exposes the vcluster's API itself (a node port fronted by its proxy container): remove it",
+		)
+	}
+	if values != nil {
+		if theirs, ok := opts["values"].(map[string]any); ok {
+			values = mergeValues(values, theirs)
+		}
+		opts["values"] = values
+	}
+	if exposure != nil {
+		opts["exposure"] = map[string]any{
+			"type": "node-port", "nodePort": int(exposure.nodePort), "address": exposure.address,
+		}
+	}
+	raw, err := yaml.Marshal(opts)
+	if err != nil {
+		return nil, err
+	}
+	layer := cluster.VClusterLayer()
+	d, err := v.rt.Provider(ctx, layer)
+	if err != nil {
+		return nil, err
+	}
+	o, err := driverOptions(d, raw)
+	if err != nil {
+		return nil, err
+	}
 	hp, err := existing.New(existing.Options{Kubeconfig: host.Kubeconfig, Context: host.Context})
 	if err != nil {
 		return nil, err
 	}
-	return vcluster.New(hp, cluster.Ref{}, vcluster.Options{
-		Exposure: nodeProxy{v: v},
-		Values:   values,
-	}, cluster.Settings{Owner: clusters.Owner})
+	return v.rt.Providers.OpenOn(ctx, layer, hp, cluster.Ref{}, o, v.rt.Settings())
+}
+
+// driverOptions decodes raw into a new value of d's options type: a
+// plugin's options as data, checked against its schema, or a compiled-in
+// driver's struct, strictly.
+func driverOptions(d cluster.Driver, raw []byte) (any, error) {
+	o := d.Options()
+	if s, ok := o.(interface{ Set(b []byte) error }); ok {
+		if err := s.Set(raw); err != nil {
+			return nil, fmt.Errorf("%s options: %w", d.Name(), err)
+		}
+		return o, nil
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(o); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s options: %w", d.Name(), err)
+	}
+	return o, nil
+}
+
+// mergeValues merges over onto base, maps key by key; over wins. Neither is
+// changed.
+func mergeValues(base, over map[string]any) map[string]any {
+	out := maps.Clone(base)
+	for k, ov := range over {
+		bm, bok := out[k].(map[string]any)
+		om, ook := ov.(map[string]any)
+		if bok && ook {
+			out[k] = mergeValues(bm, om)
+			continue
+		}
+		out[k] = ov
+	}
+	return out
+}
+
+// expose returns where the vcluster's API is reached, starting the proxy
+// container that fronts it. The node port is the running vcluster
+// Service's, else the one the proxy already fronts, else a free one on the
+// host, chosen from the project's name so it is stable.
+func (v *VCluster) expose(ctx context.Context, host *Cluster) (*apiExposure, error) {
+	np, err := v.apiNodePortOf(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	port, err := v.ensureAPIProxy(ctx, np)
+	if err != nil {
+		return nil, err
+	}
+	return &apiExposure{nodePort: np, address: net.JoinHostPort("127.0.0.1", port)}, nil
+}
+
+// apiNodePortOf chooses the API Service's node port: see expose.
+func (v *VCluster) apiNodePortOf(ctx context.Context, host *Cluster) (int32, error) {
+	cs, err := kubernetes.NewForConfig(host.Config)
+	if err != nil {
+		return 0, err
+	}
+	svc, err := cs.CoreV1().Services(v.hostNamespace()).Get(ctx, v.vcName(), metav1.GetOptions{})
+	if err == nil {
+		if np := apiNodePort(svc); np != 0 {
+			return np, nil
+		}
+	} else if !apierrors.IsNotFound(err) {
+		return 0, err
+	}
+	running, err := docker.Inspect(ctx, v.apiProxy())
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
+		return 0, err
+	}
+	all, err := cs.CoreV1().Services(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return 0, err
+	}
+	used := map[int32]bool{}
+	for _, s := range all.Items {
+		for _, p := range s.Spec.Ports {
+			used[p.NodePort] = true
+		}
+	}
+	if running != nil {
+		var np int32
+		if _, serr := fmt.Sscan(running.Labels[labelVCNodePort], &np); serr == nil && np != 0 && !used[np] {
+			return np, nil
+		}
+	}
+	return freeNodePort(v.vcName()+"/"+v.name, used)
+}
+
+// freeNodePort is the first node port not in used, from one key chooses.
+func freeNodePort(key string, used map[int32]bool) (int32, error) {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key)) //nolint:errcheck // a hash never fails to write
+	n := int32(maxNodePort - minNodePort + 1)
+	start := int32(h.Sum32() % uint32(n)) //nolint:gosec // the range fits
+	for i := range n {
+		if p := minNodePort + (start+i)%n; !used[p] {
+			return p, nil
+		}
+	}
+	return 0, errors.New("no free node port for the vcluster's API")
 }
 
 // Up implements Target: the kind cluster, then the vcluster in it.
@@ -114,7 +314,11 @@ func (v *VCluster) Up(ctx context.Context, w io.Writer, req Requirements) (*Clus
 	if err != nil {
 		return nil, err
 	}
-	p, err := v.vcProvider(host, values)
+	exp, err := v.expose(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	p, err := v.vcProvider(ctx, host, values, exp)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +339,7 @@ func (v *VCluster) Up(ctx context.Context, w io.Writer, req Requirements) (*Clus
 // planUp is Up's dry run: a running vcluster is connected to, so the server
 // judges the plan; a missing one is reported, and nothing more can be.
 func (v *VCluster) planUp(ctx context.Context, w io.Writer, host *Cluster) (*Cluster, error) {
-	p, err := v.vcProvider(host, nil)
+	p, err := v.vcProvider(ctx, host, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +349,20 @@ func (v *VCluster) planUp(ctx context.Context, w io.Writer, host *Cluster) (*Clu
 	} else if err != nil {
 		return nil, err
 	}
-	return v.connectVCluster(ctx, p, host, false)
+	return v.open(ctx, host, false)
+}
+
+// open opens the running vcluster with its exposure and connects to it.
+func (v *VCluster) open(ctx context.Context, host *Cluster, waitReady bool) (*Cluster, error) {
+	exp, err := v.expose(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	p, err := v.vcProvider(ctx, host, nil, exp)
+	if err != nil {
+		return nil, err
+	}
+	return v.connectVCluster(ctx, p, host, waitReady)
 }
 
 // Connect implements Target.
@@ -154,11 +371,16 @@ func (v *VCluster) Connect(ctx context.Context) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := v.vcProvider(host, nil)
+	lp, err := v.vcProvider(ctx, host, nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	return v.connectVCluster(ctx, p, host, false)
+	if _, err = lp.Lookup(ctx, v.ref()); errors.Is(err, cluster.ErrNotFound) {
+		return nil, ErrNotRunning
+	} else if err != nil {
+		return nil, err
+	}
+	return v.open(ctx, host, false)
 }
 
 // Bindings implements Target. Under a provider's publish: loadBalancer the
@@ -293,50 +515,6 @@ func removeContainer(ctx context.Context, name string) error {
 	return nil
 }
 
-// nodeProxy is the vcluster provider's exposure for a vcluster on a kind
-// cluster: the API server's Service is a NodePort, and a proxy container
-// on the kind network forwards a loopback port on this machine to it, so
-// the kubeconfig stays valid between commands. A port-forward drops.
-type nodeProxy struct{ v *VCluster }
-
-func (nodeProxy) Name() string { return "node proxy" }
-
-func (nodeProxy) Prepare(context.Context, cluster.Session, vcluster.Instance) (*vcluster.Plan, error) {
-	return &vcluster.Plan{ServiceType: "NodePort", SANs: []string{"127.0.0.1"}}, nil
-}
-
-func (e nodeProxy) Connect(
-	ctx context.Context,
-	host cluster.Session,
-	vc vcluster.Instance,
-) (*vcluster.Connection, error) {
-	cfg, err := cluster.RESTConfig(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	cs, err := kubernetes.NewForConfig(cfg)
-	if err != nil {
-		return nil, err
-	}
-	svc, err := cs.CoreV1().Services(vc.Namespace).Get(ctx, vc.Service, metav1.GetOptions{})
-	if err != nil {
-		return nil, err
-	}
-	np := apiNodePort(svc)
-	if np == 0 {
-		return nil, fmt.Errorf("its Service %s has no https node port", vc.Service)
-	}
-	port, err := e.v.ensureAPIProxy(ctx, np)
-	if err != nil {
-		return nil, err
-	}
-	return &vcluster.Connection{Server: "https://" + net.JoinHostPort("127.0.0.1", port), ServerName: "127.0.0.1"}, nil
-}
-
-func (e nodeProxy) Release(ctx context.Context, _ cluster.Session, _ vcluster.Instance) error {
-	return removeContainer(ctx, e.v.apiProxy())
-}
-
 // Down implements Target. The vcluster is kept like the namespace of a
 // project without isolation; down -v deletes it, with its host namespace.
 func (v *VCluster) Down(ctx context.Context, w io.Writer, req DownRequest) error {
@@ -350,7 +528,7 @@ func (v *VCluster) Down(ctx context.Context, w io.Writer, req DownRequest) error
 	return v.Kind.Down(ctx, w, req)
 }
 
-// remove deletes the vcluster, which releases the API proxy.
+// remove deletes the vcluster, then the API proxy that fronted it.
 func (v *VCluster) remove(ctx context.Context, w io.Writer) error {
 	host, err := v.Kind.Connect(ctx)
 	if errors.Is(err, ErrNotRunning) {
@@ -359,7 +537,7 @@ func (v *VCluster) remove(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	p, err := v.vcProvider(host, nil)
+	p, err := v.vcProvider(ctx, host, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -369,8 +547,14 @@ func (v *VCluster) remove(ctx context.Context, w io.Writer) error {
 	case err != nil:
 		return err
 	}
+	if err := removeContainer(ctx, v.apiProxy()); err != nil {
+		return err
+	}
 	output.Progress(w, " ✔ VCluster %s  Removed", v.vcName())
-	return os.Remove(v.vcKubeconfig())
+	if err := os.Remove(v.vcKubeconfig()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // vclusterKubeconfig is the kubeconfig vcluster wrote, pointed at server and

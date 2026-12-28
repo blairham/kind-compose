@@ -94,6 +94,11 @@ jobs:
           set -eux
           cd "$RUNNER_TEMP/basic"
           kc="$RUNNER_TEMP/kind-compose"
+          # The vcluster layer is a plugin (cluster/provider/vcluster). CI
+          # freezes kind-compose.lock, and this copy of the example has
+          # none, so pin the default plugins once, unfrozen, as a user's
+          # first init would.
+          env -u CI "$kc" init
           "$kc" --vcluster up --detach --wait
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
           "$kc" --vcluster ps

@@ -19,11 +19,18 @@ func TestRequiresProviders(t *testing.T) {
 		{"full address", "requires:\n  providers:\n    ghcr.io/blairham/kind-compose/provider/kind-aws: \"^0.9\"\n", ""},
 		{
 			"another host's provider", "requires:\n  providers:\n    chaos-lab/provider/k3s: \"~> 0.1\"\n",
-			"chaos-lab/provider/k3s is not a kind-compose provider",
+			"chaos-lab/provider/k3s is neither a kind-compose provider",
 		},
 		{
 			"not a provider", "requires:\n  providers:\n    kind-compose/source/fragments: \"~> 0.1\"\n",
-			"is not a kind-compose provider",
+			"is neither a kind-compose provider",
+		},
+		{"a runtime provider", "requires:\n  providers:\n    cluster/provider/k3s: \"~> 0.1\"\n", ""},
+		{"a runtime add-on", "requires:\n  providers:\n    blairham/cluster/addon/chaosmesh: \"~> 0.1\"\n", ""},
+		{"a runtime engine", "requires:\n  providers:\n    ghcr.io/blairham/stack/engine/k8s-rigging: \"~> 0.1\"\n", ""},
+		{
+			"another type", "requires:\n  providers:\n    stack/fragment-resolver/default: \"~> 0.1\"\n",
+			"is neither a kind-compose provider",
 		},
 		{
 			"bad constraint", "requires:\n  providers:\n    kind-compose/provider/kind-aws: \"v1\"\n",

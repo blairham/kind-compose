@@ -2,24 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package clusters is where kind-compose's clusters come from: the
-// cluster-providers drivers it ships with, registered with stack-spec's
-// backends package beside kind-compose's engine entry and its own block, so
-// backends.yaml and the backend flags are checked against one set of names
-// and option schemas.
+// cluster-providers runtime, with kind, existing, docker and kind-aws
+// compiled in and every other provider, add-on and engine a plugin it
+// launches, registered with stack-spec's backends package beside
+// kind-compose's engine entry and its own block, so backends.yaml, the
+// backend flags and --set are checked against one set of names and option
+// schemas.
 package clusters
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/blairham/cluster-providers/addon"
+	"github.com/blairham/cluster-providers/addons/prometheus"
+	"github.com/blairham/cluster-providers/addons/standins"
 	"github.com/blairham/cluster-providers/cluster"
-	"github.com/blairham/cluster-providers/eks"
+	"github.com/blairham/cluster-providers/docker"
 	"github.com/blairham/cluster-providers/existing"
-	"github.com/blairham/cluster-providers/k3s"
 	"github.com/blairham/cluster-providers/kind"
+	"github.com/blairham/cluster-providers/runtime"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 )
@@ -33,6 +40,10 @@ const Engine = "kind-compose"
 
 // BlockName is kind-compose's own block in a backend (blocks.kind-compose).
 const BlockName = "kind-compose"
+
+// EnvSet is the environment variable holding ';'-separated --set
+// assignments, as stack-spec's backends.Override names it for a tool.
+const EnvSet = "KIND_COMPOSE_SET"
 
 // EngineOptions are the engine's options in backends.yaml (a backend's
 // engine options) and on the command line.
@@ -78,11 +89,12 @@ type Publish struct {
 	LoadBalancerClass string            `yaml:"loadBalancerClass"`
 }
 
-// Drivers returns the cluster providers kind-compose ships with: kind,
-// existing, k3s, eks and kind-aws.
-func Drivers() (*cluster.Registry, error) {
+// Compiled returns the cluster providers compiled into kind-compose: kind,
+// existing, docker and kind-aws. Every other provider (k3s, eks, the
+// vcluster layer) is a plugin the runtime launches.
+func Compiled() (*cluster.Registry, error) {
 	r := cluster.NewRegistry()
-	for _, d := range []cluster.Driver{kind.Driver(), existing.Driver(), k3s.Driver(), eks.Driver(loadAWS), kindaws.Driver()} {
+	for _, d := range []cluster.Driver{kind.Driver(), existing.Driver(), docker.Driver(), kindaws.Driver()} {
 		if err := r.Register(d); err != nil {
 			return nil, err
 		}
@@ -90,22 +102,114 @@ func Drivers() (*cluster.Registry, error) {
 	return r, nil
 }
 
-// loadAWS is the AWS SDK's own configuration loader: the CLI, unlike the
-// library, may read the environment and the shared files.
-func loadAWS(ctx context.Context, region, profile string) (aws.Config, error) {
-	opts := []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(region)}
-	if profile != "" {
-		opts = append(opts, awsconfig.WithSharedConfigProfile(profile))
+// compiledAddons are the add-ons compiled in: prometheus and standins.
+func compiledAddons() (*addon.Registry, error) {
+	r := addon.NewRegistry()
+	for _, d := range []addon.Driver{prometheus.Driver(), standins.Driver()} {
+		if err := r.Register(d); err != nil {
+			return nil, err
+		}
 	}
-	return awsconfig.LoadDefaultConfig(ctx, opts...)
+	return r, nil
 }
 
-// Registry returns the stack-spec backends registry for drivers: every
-// cluster provider, kind-compose's engine, and its block. The vcluster
-// layer takes no options here.
-func Registry(drivers *cluster.Registry) (*backends.Registry, error) {
+// The plugin types kind-compose launches through the runtime.
+const (
+	providerType = runtime.ProviderType + "/"
+	addonType    = runtime.AddonType + "/"
+	engineType   = "stack/engine/"
+)
+
+// DefaultPlugins are the plugins every project may use without naming them
+// in requires.providers, with the version range kind-compose pins for
+// each: a provider, add-on or engine a backend names that is not compiled
+// in resolves to one of these. They are required through the plugin host
+// like any other, so they are pinned in kind-compose.lock on first use, and
+// kind-compose init fetches them for offline use. A project's own
+// requires.providers or backends.yaml plugins: entry for one replaces its
+// range here.
+var DefaultPlugins = map[string]string{
+	providerType + "k3s":          zeroDotZero,
+	providerType + "eks":          zeroDotZero,
+	providerType + "vcluster":     ">= 0.1.0, < 0.2.0", // 0.1.0 brings the node-port exposure
+	addonType + "chaosmesh":       zeroDotZero,
+	engineType + "k8s-rigging":    zeroDotZero,
+	engineType + "docker-compose": zeroDotZero,
+}
+
+// zeroDotZero is any 0.0.x release: a 0.x minor may break its options.
+const zeroDotZero = ">= 0.0.0, < 0.1.0"
+
+// Runtime is the cluster-providers runtime kind-compose brings clusters up
+// with, and the registries it opens them from.
+type Runtime struct {
+	*runtime.Runtime
+	// Providers and Addons hold the compiled-in drivers and every plugin
+	// the runtime has launched.
+	Providers *cluster.Registry
+	Addons    *addon.Registry
+}
+
+// RuntimeOptions configure [NewRuntime].
+type RuntimeOptions struct {
+	Plugins   runtime.Source
+	Stderr    io.Writer
+	Providers *cluster.Registry
+	StateDir  string
+	Env       []string
+}
+
+// NewRuntime returns the runtime: the compiled-in providers and add-ons,
+// and the plugins o.Plugins finds.
+func NewRuntime(o RuntimeOptions) (*Runtime, error) {
+	providers := o.Providers
+	if providers == nil {
+		var err error
+		if providers, err = Compiled(); err != nil {
+			return nil, err
+		}
+	}
+	addons, err := compiledAddons()
+	if err != nil {
+		return nil, err
+	}
+	stateDir := o.StateDir
+	if stateDir != "" {
+		if abs, aerr := filepath.Abs(stateDir); aerr == nil {
+			stateDir = abs
+		}
+	}
+	rt, err := runtime.New(runtime.Options{
+		Providers: providers,
+		Addons:    addons,
+		Plugins:   o.Plugins,
+		Stderr:    o.Stderr,
+		Tool:      Engine,
+		Owner:     Owner,
+		StateDir:  stateDir,
+		Env:       o.Env,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Runtime{Runtime: rt, Providers: providers, Addons: addons}, nil
+}
+
+// Open opens the named provider with options: compiled in, or the plugin
+// launched first.
+func (r *Runtime) Open(ctx context.Context, name string, options any) (cluster.Provider, error) {
+	if _, err := r.Provider(ctx, name); err != nil {
+		return nil, err
+	}
+	return r.Providers.Open(ctx, name, options, r.Settings())
+}
+
+// Registry returns a stack-spec backends registry with every provider and
+// add-on the runtime has (compiled in, launched, and the plugins named:
+// addresses, or provider names), kind-compose's engine and its block.
+func (r *Runtime) Registry(ctx context.Context, plugins ...string) (*backends.Registry, error) {
 	b := backends.NewRegistry()
-	if err := drivers.AddTo(b); err != nil {
+	if err := r.AddTo(ctx, b, plugins...); err != nil {
 		return nil, err
 	}
 	if err := b.AddEngine(EngineEntry()); err != nil {
@@ -121,16 +225,33 @@ func Registry(drivers *cluster.Registry) (*backends.Registry, error) {
 // stack-spec's flags by hand rather than through its go-flags groups: a
 // provider's option flags would clash with the general ones (kind-aws's
 // --config with kind-compose's own), so provider options come from
-// backends.yaml only.
+// backends.yaml and --set only.
 type Flags struct {
 	Backend    string
 	Cluster    string
 	VCluster   bool
 	NoVCluster bool
+	// Sets are --set's assignments, applied with backends.Override after
+	// the backend is resolved: cluster.<key>=, engine.<key>=,
+	// vcluster.<key>=, addons.<name>.<key>= or blocks.<name>.<key>=.
+	Sets []string
 }
 
-// Given reports whether any backend flag was given.
+// Given reports whether any backend flag was given. --set alone is not
+// one: it changes a backend's options, not whether one is used.
 func (f Flags) Given() bool { return f.Backend != "" || f.Cluster != "" || f.VCluster || f.NoVCluster }
+
+// EnvSets are the assignments in value, KIND_COMPOSE_SET's form:
+// ';'-separated, empty ones skipped.
+func EnvSets(value string) []string {
+	var out []string
+	for a := range strings.SplitSeq(value, ";") {
+		if a = strings.TrimSpace(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 // UserFile is the user's backends.yaml: kind-compose/backends.yaml in the
 // user's config directory.
@@ -148,39 +269,150 @@ func ProjectFile(dir string) bool {
 	return err == nil
 }
 
+// Files are the backends files that apply to a project in dir: its own
+// backends.yaml and the user's. Either may be nil.
+func Files(ctx context.Context, dir string) (project, user *backends.File, err error) {
+	if project, err = load(ctx, dir, backends.FileName()); err != nil {
+		return nil, nil, err
+	}
+	if udir, uname, uerr := UserFile(); uerr == nil {
+		if user, err = load(ctx, udir, uname); err != nil {
+			return nil, nil, err
+		}
+	}
+	return project, user, nil
+}
+
+// FilePlugins are the plugins: entries of the files, the project's winning
+// over the user's, address by address.
+func FilePlugins(files ...*backends.File) map[string]string {
+	out := map[string]string{}
+	for _, f := range slices.Backward(files) {
+		if f == nil {
+			continue
+		}
+		for a, p := range f.Plugins {
+			out[a] = p.Constraint
+		}
+	}
+	return out
+}
+
 // Resolve resolves the backend for a project in dir: its backends.yaml,
 // the user's, the flags, and record, how the environment was made when it
-// exists.
+// exists; then env (KIND_COMPOSE_SET's assignments) and the flags' --set
+// are applied with backends.Override.
+//
+// Only the plugins the backend needs are launched: the files' plugins:
+// entries, and a default plugin (DefaultPlugins) for each provider,
+// add-on, engine or vcluster layer the backend names that is not compiled
+// in. The registry the backend was resolved against is returned with it.
 func Resolve(
 	ctx context.Context,
-	reg *backends.Registry,
+	rt *Runtime,
 	dir string,
 	f Flags,
 	record *backends.Record,
-) (*backends.Resolved, error) {
-	project, err := load(ctx, dir, backends.FileName())
+	env []string,
+) (*backends.Resolved, *backends.Registry, error) {
+	project, user, err := Files(ctx, dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var user *backends.File
-	if udir, uname, uerr := UserFile(); uerr == nil {
-		if user, err = load(ctx, udir, uname); err != nil {
-			return nil, err
-		}
+	var plugins []string
+	for a := range FilePlugins(project, user) {
+		plugins = append(plugins, a)
 	}
-	res, err := backends.Resolve(backends.Input{
+	slices.Sort(plugins)
+	in := backends.Input{
 		Flags:   &backends.Flags{Backend: f.Backend, Cluster: f.Cluster, VCluster: f.VCluster, NoVCluster: f.NoVCluster},
 		Project: project,
 		User:    user,
 		Record:  record,
-	}, reg)
+	}
+	var (
+		reg *backends.Registry
+		res *backends.Resolved
+	)
+	for {
+		if reg, err = rt.Registry(ctx, plugins...); err != nil {
+			return nil, nil, err
+		}
+		res, err = backends.Resolve(in, reg)
+		need := missingPlugins(reg, res, err)
+		need = slices.DeleteFunc(need, func(a string) bool { return slices.Contains(plugins, a) })
+		if len(need) == 0 {
+			break
+		}
+		plugins = append(plugins, need...)
+	}
 	if err != nil {
-		return nil, err
+		for _, e := range leafErrors(err) {
+			var ue *backends.UnknownError
+			if errors.As(e, &ue) && ue.Kind == backends.KindEngine {
+				if _, ok := DefaultPlugins[engineType+ue.Name]; ok {
+					return nil, nil, &EngineError{Engine: ue.Name, Layer: ue.Layer}
+				}
+			}
+		}
+		return nil, nil, err
+	}
+	if err := backends.Override(res, reg, env, f.Sets); err != nil {
+		return nil, nil, err
 	}
 	if res.Engine.Value != "" && res.Engine.Value != Engine {
-		return nil, &EngineError{Engine: res.Engine.Value, Layer: res.Engine.Layer}
+		return nil, nil, &EngineError{Engine: res.Engine.Value, Layer: res.Engine.Layer}
 	}
-	return res, nil
+	return res, reg, nil
+}
+
+// missingPlugins are the default plugins a resolution lacked: one for each
+// unknown provider, add-on or engine DefaultPlugins has, and the vcluster
+// layer when the backend asks for one (or gives it options) and it is not
+// registered.
+func missingPlugins(reg *backends.Registry, res *backends.Resolved, err error) []string {
+	var out []string
+	add := func(a string) {
+		if _, ok := DefaultPlugins[a]; ok && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	hasVCluster := slices.Contains(reg.Names(backends.KindVCluster), cluster.VClusterLayer())
+	for _, e := range leafErrors(err) {
+		var ue *backends.UnknownError
+		var oe *backends.OptionError
+		switch {
+		case errors.As(e, &ue) && ue.Name != "":
+			switch ue.Kind {
+			case backends.KindProvider:
+				add(providerType + ue.Name)
+			case backends.KindAddon:
+				add(addonType + ue.Name)
+			}
+		case errors.As(e, &oe) && oe.Kind == backends.KindVCluster && !hasVCluster:
+			add(providerType + cluster.VClusterLayer())
+		}
+	}
+	if err == nil && res != nil && res.VCluster.Value && !hasVCluster {
+		add(providerType + cluster.VClusterLayer())
+	}
+	return out
+}
+
+// leafErrors flattens err's joined and wrapped errors into the ones that
+// wrap nothing further, in order.
+func leafErrors(err error) []error {
+	if err == nil {
+		return nil
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok { //nolint:errorlint // walking the tree itself
+		var out []error
+		for _, e := range j.Unwrap() {
+			out = append(out, leafErrors(e)...)
+		}
+		return out
+	}
+	return []error{err}
 }
 
 // load reads dir/name; a missing file is an empty one.

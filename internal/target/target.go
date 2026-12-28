@@ -156,7 +156,7 @@ func New(project, name string, t config.Target) (Target, error) {
 		if err != nil || t.Kind.Isolation != config.IsolationVCluster {
 			return k, err
 		}
-		return NewVCluster(k)
+		return NewVCluster(k, nil, nil)
 	}
 	return NewRemote(project, t)
 }

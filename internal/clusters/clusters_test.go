@@ -4,30 +4,50 @@
 package clusters
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/blairham/cluster-providers/kind"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 )
 
-func registry(t *testing.T) *backends.Registry {
+// fakeSource is a plugin source that finds nothing and records what it was
+// asked for: the runtime's only way to a plugin.
+type fakeSource struct {
+	asked []string
+	mu    sync.Mutex
+}
+
+var errNoPlugin = errors.New("no plugin in this test")
+
+func (s *fakeSource) Plugin(_ context.Context, address string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked = append(s.asked, address)
+	return "", errNoPlugin
+}
+
+func testRuntime(t *testing.T, src *fakeSource) *Runtime {
 	t.Helper()
-	d, err := Drivers()
+	o := RuntimeOptions{StateDir: t.TempDir()}
+	if src != nil {
+		o.Plugins = src
+	}
+	rt, err := NewRuntime(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := d.Names(), []string{"eks", "existing", "k3s", "kind", "kind-aws"}; !slices.Equal(got, want) {
-		t.Errorf("providers %v, want %v", got, want)
+	t.Cleanup(func() { _ = rt.Close() }) //nolint:errcheck // nothing to report in a test's cleanup
+	if got, want := rt.Providers.Names(), []string{"docker", "existing", "kind", "kind-aws"}; !slices.Equal(got, want) {
+		t.Errorf("compiled-in providers %v, want %v", got, want)
 	}
-	r, err := Registry(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
+	return rt
 }
 
 // project writes a backends.yaml and points the user's config directory
@@ -62,7 +82,8 @@ backends:
 	if !ProjectFile(dir) {
 		t.Fatal("ProjectFile does not see backends.yaml")
 	}
-	res, err := Resolve(t.Context(), registry(t), dir, Flags{}, nil)
+	src := &fakeSource{}
+	res, _, err := Resolve(t.Context(), testRuntime(t, src), dir, Flags{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,43 +99,141 @@ backends:
 	if b, ok := res.Blocks[BlockName].(*Block); !ok || b.Cluster != "shared" || b.Registry != "127.0.0.1:5001" {
 		t.Errorf("block %#v", res.Blocks[BlockName])
 	}
+	if len(src.asked) != 0 {
+		t.Errorf("a backend on a compiled-in provider launched plugins: %v", src.asked)
+	}
 }
 
-// With no file the flags choose, and kind is the default provider.
-func TestResolveFlagsAndDefaults(t *testing.T) {
+// With no file the flags choose, and kind is the default provider. A
+// provider that is not compiled in is a plugin: only the one the backend
+// names is asked for, and when it cannot be had the error says so.
+func TestResolveLaunchesOnlyThePluginsItNeeds(t *testing.T) {
 	dir := project(t, "")
 	if ProjectFile(dir) {
 		t.Error("ProjectFile sees a file that is not there")
 	}
-	res, err := Resolve(t.Context(), registry(t), dir, Flags{}, nil)
+	src := &fakeSource{}
+	rt := testRuntime(t, src)
+	res, _, err := Resolve(t.Context(), rt, dir, Flags{}, nil, nil)
 	if err != nil || res.Provider.Value != "kind" {
 		t.Errorf("default = %+v, %v; want kind", res, err)
 	}
-	res, err = Resolve(t.Context(), registry(t), dir, Flags{Cluster: "k3s"}, nil)
-	if err != nil || res.Provider.Value != "k3s" {
-		t.Errorf("--cluster k3s = %+v, %v", res, err)
+	if len(src.asked) != 0 {
+		t.Errorf("the default backend launched plugins: %v", src.asked)
 	}
-	if _, err = Resolve(t.Context(), registry(t), dir, Flags{Cluster: "nope"}, nil); err == nil {
-		t.Error("an unknown provider was accepted")
+	if _, _, err = Resolve(t.Context(), rt, dir, Flags{Cluster: "k3s"}, nil, nil); !errors.Is(err, errNoPlugin) {
+		t.Errorf("--cluster k3s without the plugin: %v, want the source's error", err)
+	}
+	if !slices.Equal(src.asked, []string{"cluster/provider/k3s"}) {
+		t.Errorf("asked for %v, want only cluster/provider/k3s", src.asked)
+	}
+	src.asked = nil
+	if _, _, err = Resolve(t.Context(), rt, dir, Flags{VCluster: true}, nil, nil); !errors.Is(err, errNoPlugin) {
+		t.Errorf("--vcluster without the plugin: %v, want the source's error", err)
+	}
+	if !slices.Equal(src.asked, []string{"cluster/provider/vcluster"}) {
+		t.Errorf("asked for %v, want only cluster/provider/vcluster", src.asked)
+	}
+	src.asked = nil
+	var ue *backends.UnknownError
+	if _, _, err = Resolve(t.Context(), rt, dir, Flags{Cluster: "nope"}, nil, nil); !errors.As(err, &ue) {
+		t.Errorf("an unknown provider: %v, want an *UnknownError", err)
+	}
+	if len(src.asked) != 0 {
+		t.Errorf("a provider with no default plugin was asked for: %v", src.asked)
+	}
+}
+
+// An add-on the backend enables that is not compiled in is a plugin too.
+func TestResolveLaunchesAnAddonPlugin(t *testing.T) {
+	dir := project(t, "backends:\n  x:\n    addons:\n      - name: chaosmesh\n")
+	src := &fakeSource{}
+	if _, _, err := Resolve(
+		t.Context(),
+		testRuntime(t, src),
+		dir,
+		Flags{Backend: "x"},
+		nil,
+		nil,
+	); !errors.Is(
+		err,
+		errNoPlugin,
+	) {
+		t.Errorf("chaosmesh without the plugin: %v, want the source's error", err)
+	}
+	if !slices.Equal(src.asked, []string{"cluster/addon/chaosmesh"}) {
+		t.Errorf("asked for %v, want only cluster/addon/chaosmesh", src.asked)
+	}
+}
+
+// --set and KIND_COMPOSE_SET override the resolved backend's options, the
+// flag over the environment over the file; a path naming no section is
+// refused.
+func TestResolveAppliesOverrides(t *testing.T) {
+	dir := project(t, "backends:\n  x:\n    cluster:\n      provider: kind\n      options: {nodeImage: from-file}\n")
+	rt := testRuntime(t, nil)
+	env := EnvSets("cluster.nodeImage=from-env; blocks.kind-compose.namespace=from-env ;")
+	if len(env) != 2 {
+		t.Fatalf("EnvSets = %q", env)
+	}
+	res, _, err := Resolve(
+		t.Context(),
+		rt,
+		dir,
+		Flags{Backend: "x", Sets: []string{"cluster.nodeImage=from-flag"}},
+		nil,
+		env,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := res.ProviderOptions.Value.(*kind.Options); !ok || o.NodeImage != "from-flag" {
+		t.Errorf("provider options %#v, want the flag's node image", res.ProviderOptions.Value)
+	}
+	if b, ok := res.Blocks[BlockName].(*Block); !ok || b.Namespace != "from-env" {
+		t.Errorf("block %#v, want the environment's namespace", res.Blocks[BlockName])
+	}
+	if _, _, err = Resolve(
+		t.Context(),
+		rt,
+		dir,
+		Flags{Backend: "x", Sets: []string{"nowhere.x=1"}},
+		nil,
+		nil,
+	); err == nil {
+		t.Error("an override naming no section was accepted")
 	}
 }
 
 // kind-compose's commands run only its own engine.
 func TestResolveRefusesAnotherEngine(t *testing.T) {
 	dir := project(t, "backends:\n  x:\n    engine: k8s-rigging\n")
-	r := registry(t)
-	if err := r.AddEngine(backends.Entry{Name: "k8s-rigging"}); err != nil {
-		t.Fatal(err)
-	}
 	var ee *EngineError
-	if _, err := Resolve(
-		t.Context(),
-		r,
-		dir,
-		Flags{Backend: "x"},
-		nil,
-	); !errors.As(err, &ee) ||
+	if _, _, err := Resolve(t.Context(), testRuntime(t, nil), dir, Flags{Backend: "x"}, nil, nil); !errors.As(err, &ee) ||
 		ee.Engine != "k8s-rigging" {
 		t.Errorf("got %v, want an *EngineError", err)
 	}
+}
+
+// Every default plugin is one of the three types the runtime launches.
+func TestDefaultPlugins(t *testing.T) {
+	for a := range DefaultPlugins {
+		if _, ok := typeOf(a); !ok {
+			t.Errorf("default plugin %s is not a provider, add-on or engine", a)
+		}
+	}
+	for _, want := range []string{"cluster/provider/k3s", "cluster/provider/eks", "cluster/provider/vcluster", "cluster/addon/chaosmesh", "stack/engine/k8s-rigging", "stack/engine/docker-compose"} {
+		if _, ok := DefaultPlugins[want]; !ok {
+			t.Errorf("no default for %s", want)
+		}
+	}
+}
+
+func typeOf(a string) (string, bool) {
+	for _, p := range []string{providerType, addonType, engineType} {
+		if len(a) > len(p) && a[:len(p)] == p {
+			return p, true
+		}
+	}
+	return "", false
 }

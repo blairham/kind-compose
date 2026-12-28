@@ -178,7 +178,7 @@ deletes, what it did not create.
 ## Backends
 
 A project can instead run on a cluster from [cluster-providers](https://github.com/blairham/cluster-providers)
-(kind, k3s, kind-aws, eks, or an existing cluster), chosen by a `backends.yaml` beside kind-compose.yml,
+(kind, k3s, eks, existing, kind-aws or docker), chosen by a `backends.yaml` beside kind-compose.yml,
 by `kind-compose/backends.yaml` in your config directory, or by flags. The file is
 [stack-spec](https://github.com/blairham/stack-spec)'s, shared with the other tools that read it:
 
@@ -192,6 +192,8 @@ backends:
     vcluster: true                 # a vcluster per project, on a kind or kind-aws cluster
     engine: kind-compose
     engineOptions: {volumeSize: 5Gi}
+    addons:
+      - name: chaosmesh            # installed on the environment's cluster by up, removed by down -v
     blocks:
       kind-compose:
         cluster: shared            # the cluster's name; default kind-compose-<project>
@@ -199,13 +201,34 @@ backends:
         # namespace, registry, publish: as on a context: target
 ```
 
+Clusters come from the cluster-providers runtime. kind, existing, kind-aws and docker are built in;
+**k3s, eks and the vcluster layer are plugins** (`cluster/provider/k3s`, `/eks`, `/vcluster`), as are
+add-ons other than the built-in `prometheus` and `standins` (`cluster/addon/chaosmesh`). kind-compose
+pins a default range for each of these, so a project that never names them still resolves them: they
+are fetched, signature-checked and pinned in `kind-compose.lock` on first use, like any plugin (see
+[Plugins](#plugins)). Only the plugins the chosen backend needs are launched. **Run `kind-compose init`
+once before working offline**: it pins and downloads every default plugin.
+
+The vcluster layer is the vcluster plugin with its node-port exposure: kind-compose chooses the API
+Service's node port, fronts it with its own proxy container and points the vcluster's kubeconfig at
+it, so a backend's `vcluster:` options may set `namespace` (an exact host namespace),
+`namespacePrefix`, `values` (merged over kind-compose's own) and `timeout`, but not `exposure`.
+
+`-set path=value` (repeatable) and `KIND_COMPOSE_SET` (`;`-separated assignments) override the
+resolved backend's options, the flag over the variable over the files: `cluster.<key>` is the
+provider's options, `engine.<key>` the engine's, `vcluster.<key>` the vcluster layer's,
+`addons.<name>.<key>` an enabled add-on's and `blocks.kind-compose.<key>` kind-compose's block. Values
+are YAML (`-set cluster.nodeImage=kindest/node:v1.33.0`, `-set 'blocks.kind-compose.namespace=dev'`).
+They never choose the provider, engine or vcluster, and apply to a kind-compose.yml target too.
+
 With a backend flag (`-backend`, `-cluster`, `-vcluster`, `-no-vcluster`), or a `backends.yaml` and no
 `-target`, the project runs on the backend; `-target` with a backend flag is an error. The provider
 makes the cluster when it is missing. A kind or kind-aws cluster runs the project as a shared kind
 cluster does (images loaded, volumes on the node, the port proxy); any other is reached through the
 kubeconfig its provider gives, as a `context:` target is. A kind-aws file's data services are installed
 into the project's namespace, and their `KIND_AWS_...` outputs reach the compose file. `down` never
-stops or deletes the cluster; `down -v` removes the project's volumes and its data services.
+stops or deletes the cluster; `down -v` removes the project's volumes, its add-ons and its data
+services.
 
 kind-compose.yml targets run the same way: a `kind:` target on the kind provider, a `context:` target
 on the existing provider, and a kind-aws target on the kind-aws provider. One behavior changed with
@@ -244,7 +267,8 @@ refused, as for any stack: a host port, a bind mount, a secret as a file.
 The earlier fragments, rendered by a source plugin, were removed. A kind-compose.yml that still has
 `fragments:`, `presets:`, `patches:` or `requires.sources`, and a project with a
 `kind-compose.local.yml`, is refused with an error naming the key or file; nothing is ignored. The
-general options `-preset`, `-set` and `-feature`, the `FRAGMENT_<INSTANCE>_<OUTPUT>` variables and
+general options `-preset` and `-feature`, the fragment meaning of `-set` (it now overrides a
+backend's options), the `FRAGMENT_<INSTANCE>_<OUTPUT>` variables and
 `kind-compose fragments list|show|why|diff` went with them. To move a project:
 
 - Replace each `fragments:` instance with a `use:` entry for the same fragment's stack fragment,
@@ -284,8 +308,14 @@ use:
 
 kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry):
 
-- **Provider plugins** are run with `kind-compose plugin exec <name>`. kind-compose runs no target
-  through a plugin.
+- **Cluster providers, add-ons and stack engines** (`cluster/provider/<name>`,
+  `cluster/addon/<name>`, `stack/engine/<name>`) are launched by the cluster-providers runtime for a
+  backend that names one that is not built in. kind-compose requires k3s, eks, vcluster, chaosmesh,
+  k8s-rigging and docker-compose by default, each with a pinned range; `requires.providers` (or a
+  `backends.yaml`'s `plugins:`) may name any of these addresses to narrow or replace a range, and
+  more.
+- **kind-compose provider plugins** (`kind-compose/provider/<name>`) are run with
+  `kind-compose plugin exec <name>`.
 - **The stack fragment resolver** resolves `use:` (above). kind-compose requires it only when the
   file has `use:`.
 

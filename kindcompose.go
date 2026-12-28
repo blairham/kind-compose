@@ -67,6 +67,17 @@ type Options struct {
 	Cluster    string
 	VCluster   bool
 	NoVCluster bool
+	// Set are path=value overrides of the backend's options (--set), as
+	// stack-spec's backends.Override takes them: cluster.<key>= (the
+	// provider's options), engine.<key>=, vcluster.<key>= (with the
+	// vcluster on), addons.<name>.<key>= (an add-on the backend enables) or
+	// blocks.<name>.<key>= (blocks.kind-compose.<key>= is kind-compose's
+	// own block). A value is YAML. They win over SetEnv.
+	Set []string
+	// SetEnv is KIND_COMPOSE_SET's value: ';'-separated assignments of the
+	// same form, applied before Set. The command line fills it from the
+	// environment; the library never reads it.
+	SetEnv string
 	// Version is the kind-compose version kind-compose.yml's
 	// requires.kindCompose is checked against, and the one the plugin
 	// registry reports. Empty means the version of this module the program
@@ -136,11 +147,15 @@ func (o Options) engine() engine.Options {
 		ProjectDir:   o.ProjectDir,
 		ProjectName:  o.ProjectName,
 		Target:       o.Target,
-		Backend:      clusters.Flags{Backend: o.Backend, Cluster: o.Cluster, VCluster: o.VCluster, NoVCluster: o.NoVCluster},
-		Profiles:     o.Profiles,
-		EnvFiles:     o.EnvFiles,
-		DryRun:       o.DryRun,
-		Stack:        o.stack(),
+		Backend: clusters.Flags{
+			Backend: o.Backend, Cluster: o.Cluster, VCluster: o.VCluster, NoVCluster: o.NoVCluster, Sets: o.Set,
+		},
+		SetEnv:   clusters.EnvSets(o.SetEnv),
+		Profiles: o.Profiles,
+		EnvFiles: o.EnvFiles,
+		DryRun:   o.DryRun,
+		Stack:    o.stack(),
+		Plugins:  &plugins.Source{Host: o.pluginHost},
 	}
 }
 
