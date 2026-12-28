@@ -104,10 +104,12 @@ github.com/blairham/kind-aws v0.22.0 h1:AYZn12k84qk0raSt05YN/nX3HjVaVmfBNXsigR1m
 github.com/blairham/kind-aws v0.22.0/go.mod h1:4yYLFgd+sIY6wJm3+pa8HgyIbaLYwmj5fjUWJzdZvIQ=
 github.com/blairham/kind-aws/addons v0.0.0 h1:aqnNB8+UxRu2bhA7S4ZLDJWPYKNm7Zok2KLxLTC2+pE=
 github.com/blairham/kind-aws/addons v0.0.0/go.mod h1:Q7/Gq5KEFL8eRwkacso5K2iincD6rNIoidD213JZBac=
-github.com/blairham/plugin-registry v0.5.0 h1:OR3FYiAGb7cD7Y4SZZcJi4NcLrTzN2lhfN/arSgs6uY=
-github.com/blairham/plugin-registry v0.5.0/go.mod h1:xPUQWfMaa52oDuMQU3VxshkFVyhJHHGCbARS0V/wHRo=
-github.com/blairham/stack-spec v0.2.0 h1:6RmTtjbjJmKyfFQh+4zSEax1FNeiJ9oV1I8pVqbsvXI=
-github.com/blairham/stack-spec v0.2.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
+github.com/blairham/plugin-registry v0.6.1 h1:fGaFDpNa2++R2Yg8pS5M10luQ3wn/RlnZvPkVOoUIPo=
+github.com/blairham/plugin-registry v0.6.1/go.mod h1:xPUQWfMaa52oDuMQU3VxshkFVyhJHHGCbARS0V/wHRo=
+github.com/blairham/stack-fragments v0.0.0 h1:zmn+meKDXJnQS8XLhvSriI65I+alsTJpYJGxUpfb8AU=
+github.com/blairham/stack-fragments v0.0.0/go.mod h1:eb+KpthyrL5rNct8gcyPS13SdmqTdxL5TP9mq+MuIm8=
+github.com/blairham/stack-spec v0.5.0 h1:ov8LMYvIWd0DbvOjnWOKpUneyugC4kcWtznsg1/z2eE=
+github.com/blairham/stack-spec v0.5.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
 github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM=
 github.com/blang/semver/v4 v4.0.0/go.mod h1:IbckMUScFkM3pff0VJDNKRiT6TG/YpiHIM2yvyW5YoQ=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=
