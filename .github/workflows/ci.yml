@@ -119,6 +119,25 @@ jobs:
           "$kc" down --volumes
           # A cluster the block does not own is never deleted.
           docker inspect kind-compose-basic-control-plane >/dev/null
+      - name: A kind-aws file that adopts a vcluster on that cluster (#144)
+        run: |
+          set -eux
+          # A remote target refuses bind mounts and builds nothing it can
+          # push without a registry, so the project is one plain image.
+          mkdir "$RUNNER_TEMP/adopt"
+          cd "$RUNNER_TEMP/adopt"
+          printf 'services:\n  web:\n    image: nginx:alpine\n' > docker-compose.yml
+          kc="$RUNNER_TEMP/kind-compose"
+          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name kind-compose-basic) > host.kubeconfig
+          printf 'context: vcluster-adopted\nvcluster:\n  name: adopted\n  hostContext: kind-kind-compose-basic\n  hostKubeconfig: host.kubeconfig\n  hostNamespace: vc-adopted\n' > kind-aws.yml
+          printf 'compose: docker-compose.yml\ntargets:\n  aws:\n    provider: kind-aws\n    config: kind-aws.yml\n' > kind-compose.yml
+          env -u CI "$kc" init
+          "$kc" up --detach --wait
+          "$kc" ps | grep web
+          "$kc" down --volumes
+          # The file adopted the vcluster: down -v leaves it on its host.
+          kubectl --kubeconfig host.kubeconfig get namespace vc-adopted
+          kubectl --kubeconfig host.kubeconfig delete namespace vc-adopted --wait
       - name: A kind-compose.yml target runs as the backend it translates to
         run: |
           set -eux

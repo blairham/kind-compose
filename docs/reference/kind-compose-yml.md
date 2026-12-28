@@ -150,7 +150,28 @@ cluster and services alone; `down -v` removes the project's data services and vo
 deletes the cluster.
 
 A kind-aws file that adopts a cluster by its context runs on the existing provider with the file's
-data services; one that adopts a vcluster is refused. Other `provider:` targets are refused: target
+data services. One that adopts a vcluster runs the project and its data services in the project's
+namespace inside that vcluster:
+
+```yaml
+# kind-aws.yml
+context: vcluster-shop
+vcluster:
+  name: shop                    # the vcluster, adopted when kind-compose did not make it
+  hostContext: kind-k8s         # its host, through the existing provider
+  hostKubeconfig: host.kubeconfig   # optional: against this file's directory; default kubectl's files
+  hostNamespace: team-shop      # where it runs on the host
+```
+
+kind-compose opens the vcluster plugin (`cluster/provider/vcluster`) on the host with `namespace:
+<hostNamespace>`. `up` adopts the vcluster by its name, which relabels it as kind-compose's and
+reinstalls it with the plugin's exposure, and creates it when it is missing. Every other command finds
+it without changing it. The project runs there as on a `context:` target, through the vcluster's
+session. `down -v` removes the project and its data services and never deletes the vcluster or its
+host. The plugin's default exposure is a port-forward, which lives only while a command runs, so
+published ports are not served between commands.
+
+Other `provider:` targets are refused: target
 provider plugins were removed in 0.18. A kind-aws target whose plugin set up what the project runs on
 is refused until it is torn down with kind-compose 0.17 (`kind-compose down -v`).
 
