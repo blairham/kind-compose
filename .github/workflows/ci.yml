@@ -304,12 +304,14 @@ jobs:
           set -eux
           cd "$RUNNER_TEMP/e2e"
           kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
-          kc up --backend vc --detach --wait
+          # An environment keeps the backend it was made on, so the vcluster
+          # one is its own environment (project basic-vc).
+          kc up -p basic-vc --backend vc --detach --wait
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
-          kc ps --backend vc | grep -E '^web-1'
-          kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic
-          kc down --backend vc --volumes
-          ! kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic 2>/dev/null
+          kc ps -p basic-vc --backend vc | grep -E '^web-1'
+          kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic-vc
+          kc down -p basic-vc --backend vc --volumes
+          ! kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic-vc 2>/dev/null
       - name: engine k8s-rigging runs a stack.yaml on the kind cluster
         run: |
           set -eux
