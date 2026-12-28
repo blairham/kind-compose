@@ -99,9 +99,15 @@ func (*StackEngine) Capabilities() engine.Capabilities {
 
 // Check refuses a stack the engine cannot run, changing nothing: what
 // stack-spec's shared check finds (an unclaimed block, a missing
-// capability), and what compose on a session cannot honor (a bind mount, a
+// capability), a session that is not a Kubernetes one, and what compose on
+// a session cannot honor (a bind mount, a
 // secret as a file, a compose block that does not decode).
-func (e *StackEngine) Check(_ context.Context, s *stack.Stack, _ engine.Session) error {
+func (e *StackEngine) Check(_ context.Context, s *stack.Stack, sess engine.Session) error {
+	// A docker session is refused first: nothing else about the stack
+	// matters on a session the engine cannot run on.
+	if err := engine.CheckSession(EngineName, e.Capabilities(), sess); err != nil {
+		return err
+	}
 	var problems []error
 	var ce *engine.CheckError
 	if err := engine.CheckStack(EngineName, e.Capabilities(), s); errors.As(err, &ce) {
