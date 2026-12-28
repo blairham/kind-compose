@@ -125,7 +125,7 @@ jobs:
           cp -R examples/basic "$RUNNER_TEMP/adopt"
           cd "$RUNNER_TEMP/adopt"
           kc="$RUNNER_TEMP/kind-compose"
-          go run sigs.k8s.io/kind get kubeconfig --name kind-compose-basic > host.kubeconfig
+          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name kind-compose-basic) > host.kubeconfig
           printf 'context: vcluster-adopted\nvcluster:\n  name: adopted\n  hostContext: kind-kind-compose-basic\n  hostKubeconfig: host.kubeconfig\n  hostNamespace: vc-adopted\n' > kind-aws.yml
           printf 'compose: docker-compose.yml\ntargets:\n  aws:\n    provider: kind-aws\n    config: kind-aws.yml\n' > kind-compose.yml
           env -u CI "$kc" init
