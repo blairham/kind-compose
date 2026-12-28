@@ -40,11 +40,6 @@ func registryCommands(meta Meta) map[string]cli.CommandFactory {
 		Name:  Name,
 		Group: providersGroup,
 		Host:  func() (*host.Host, error) { return meta.registryHost(path) },
-		// init and update pin the fragments kind-compose.yml uses, after its
-		// plugins, so a fragment's requires.plugins are checked against them.
-		Fragments: func() ([]host.FragmentUse, error) {
-			return kindcompose.FragmentUses(kindcompose.Options{ConfigFile: path, Version: Version})
-		},
 	})
 	for name, factory := range cmds {
 		cmds[name] = func() (cli.Command, error) {

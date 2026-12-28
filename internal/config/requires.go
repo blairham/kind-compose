@@ -36,26 +36,10 @@ type Requires struct {
 	// Providers maps a provider's address (kind-compose/provider/<name>, or
 	// with its namespace) to a version constraint.
 	Providers map[string]string `json:"providers,omitempty"`
-	// Sources maps a source plugin's address (kind-compose/source/<name>),
-	// which renders fragments, to a version constraint.
-	Sources map[string]string `json:"sources,omitempty"`
 	// FragmentResolver is a version range on the stack fragment resolver
 	// plugin that resolves use:. Empty means DefaultResolverConstraint.
+	// The removed sources: is refused (removed.go).
 	FragmentResolver string `json:"fragmentResolver,omitempty"`
-}
-
-// All is every required plugin, providers and sources, as the registry host
-// takes them.
-func (r Requires) All() map[string]string {
-	if len(r.Sources) == 0 {
-		return r.Providers
-	}
-	all := maps.Clone(r.Providers)
-	if all == nil {
-		all = map[string]string{}
-	}
-	maps.Copy(all, r.Sources)
-	return all
 }
 
 // Trust is one signer policy: plugins in Namespace must be signed by
@@ -74,26 +58,18 @@ type Trust struct {
 // provider, a constraint that does not parse, and an incomplete trust entry,
 // naming the entry: resolving would refuse them later, further from the typo.
 func (f *File) checkPlugins() error {
-	for _, g := range []struct {
-		req       map[string]string
-		key, kind string
-		what      string
-	}{
-		{f.Requires.Providers, "providers", ProviderKind, "provider"},
-		{f.Requires.Sources, "sources", SourceKind, "source plugin"},
-	} {
-		for _, k := range slices.Sorted(maps.Keys(g.req)) {
-			a, err := address.Parse(k, address.Defaults{Namespace: RegistryNamespace})
-			if err != nil {
-				return fmt.Errorf("requires.%s: %w", g.key, err)
-			}
-			if a.Host != Host || a.Kind != g.kind {
-				return fmt.Errorf("requires.%s: %s is not a %s %s (want %s/%s/<name>)",
-					g.key, k, Host, g.what, Host, g.kind)
-			}
-			if _, err := version.ParseConstraint(g.req[k]); err != nil {
-				return fmt.Errorf("requires.%s: %s: %w", g.key, k, err)
-			}
+	req := f.Requires.Providers
+	for _, k := range slices.Sorted(maps.Keys(req)) {
+		a, err := address.Parse(k, address.Defaults{Namespace: RegistryNamespace})
+		if err != nil {
+			return fmt.Errorf("requires.providers: %w", err)
+		}
+		if a.Host != Host || a.Kind != ProviderKind {
+			return fmt.Errorf("requires.providers: %s is not a %s provider (want %s/%s/<name>)",
+				k, Host, Host, ProviderKind)
+		}
+		if _, err := version.ParseConstraint(req[k]); err != nil {
+			return fmt.Errorf("requires.providers: %s: %w", k, err)
 		}
 	}
 	for i, t := range f.Trust {

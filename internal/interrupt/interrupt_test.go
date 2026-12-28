@@ -21,22 +21,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blairham/plugin-registry/launch"
+	"github.com/blairham/stack-fragments/resolver"
+	"github.com/blairham/stack-fragments/resolver/resolverv1"
 	goplugin "github.com/hashicorp/go-plugin"
 
 	"github.com/blairham/kind-compose/internal/interrupt"
-	"github.com/blairham/kind-compose/pkg/plugin"
-	"github.com/blairham/kind-compose/pkg/plugin/sourcev1"
 )
 
-// The test binary is three programs: the tests, a host that opens a source
-// plugin as kind-compose does (INTERRUPT_TEST=host), and that plugin.
+// The test binary is three programs: the tests, a host that opens the
+// fragment resolver plugin as kind-compose does (INTERRUPT_TEST=host), and
+// that plugin.
 func TestMain(m *testing.M) {
 	switch {
-	case plugin.LaunchedAsSource():
+	case resolver.Launched():
 		if err := os.WriteFile(os.Getenv("INTERRUPT_TEST_PID"), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 			os.Exit(3)
 		}
-		plugin.ServeSource(&source{})
+		resolver.Serve(&fakeResolver{})
 		os.Exit(0)
 	case os.Getenv("INTERRUPT_TEST") == "host":
 		host()
@@ -44,8 +46,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-type source struct {
-	sourcev1.UnimplementedSourcePluginServer
+type fakeResolver struct {
+	resolverv1.UnimplementedResolverServer
 }
 
 // host opens the plugin, installs the handler as command.Run does, says
@@ -61,12 +63,17 @@ func host() {
 	if err != nil {
 		os.Exit(3)
 	}
-	p, err := plugin.OpenSource(context.Background(), self, nil, os.Stderr)
+	m := launch.New(launch.Options{Host: "kind-compose", Stderr: os.Stderr})
+	p, err := m.Launch(context.Background(), resolver.Spec(resolver.Address, self, nil))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(3)
 	}
-	_ = p // open until the signal: its Close never runs, as in #104
+	if _, err = resolver.Open(p); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(3)
+	}
+	// Open until the signal: m.Close never runs, as in #104.
 	fmt.Println("ready")
 	if release != nil {
 		if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {

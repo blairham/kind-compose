@@ -157,33 +157,12 @@ func (e *Engine) Down(ctx context.Context, o DownOptions) error {
 			return err
 		}
 	}
-	// A project that uses fragments also acts on the names earlier ups
-	// recorded: an update since may have renamed what they created.
-	rec, err := e.readRecord()
-	if err != nil {
-		return err
-	}
-	images := e.rmiImages(o.RemoveImages, rec)
-	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: union(e.volumeNames(), rec.Volumes), Images: images}
+	images := e.currentImages(o.RemoveImages)
+	req := target.DownRequest{Volumes: o.Volumes, VolumeNames: e.volumeNames(), Images: images}
 	if err := e.Target.Down(ctx, e.Err, req); err != nil {
 		return err
 	}
-	if err := e.removeImages(ctx, images); err != nil {
-		return err
-	}
-	if o.Volumes {
-		return e.forgetModel()
-	}
-	return nil
-}
-
-// rmiImages are the images down's --rmi names (currentImages), with those
-// the record names for the same mode.
-func (e *Engine) rmiImages(mode string, rec modelRecord) []string {
-	if mode == "" {
-		return nil
-	}
-	return union(e.currentImages(mode), rec.Images[mode])
+	return e.removeImages(ctx, images)
 }
 
 // currentImages are the images down's --rmi names in the current model: "all"

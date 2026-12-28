@@ -4,7 +4,7 @@
 // Package interrupt ends kind-compose on Ctrl-C or SIGTERM the way the
 // default action did, with the same exit status, after a cleanup: the plugin
 // processes it started. Without it the signal killed kind-compose outright,
-// its deferred closes never ran, and every provider or source plugin it had
+// its deferred closes never ran, and every plugin it had
 // open was left running, reparented to init (#104). A command that answers
 // the signal itself (foreground up stops its services) holds it meanwhile.
 package interrupt

@@ -90,15 +90,3 @@ func TestNewRefusesUseItCannotResolve(t *testing.T) {
 		t.Fatalf("no resolver = %v", err)
 	}
 }
-
-func TestFragmentsWarnsItIsDeprecated(t *testing.T) {
-	dir := fragmentProject(t, "")
-	r := &fakeFragments{model: "services:\n  events-1:\n    image: kafka\n", dir: t.TempDir()}
-	var errw bytes.Buffer
-	if _, err := New(t.Context(), Options{ProjectDir: dir, Fragments: r}, &bytes.Buffer{}, &errw); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(errw.String(), "Warning: fragments: is deprecated") {
-		t.Fatalf("no deprecation warning: %q", errw.String())
-	}
-}

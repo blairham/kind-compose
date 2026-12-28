@@ -8,6 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"os"
+	"slices"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/blairham/kind-compose/internal/config"
 )
@@ -21,7 +26,7 @@ type StackResolver interface {
 
 // withUses resolves f's stack fragments and returns the compose files to
 // load: their document first, then the project's own files. A service both
-// define is an error, as with fragments:.
+// define is an error, never an override decided by file order.
 func withUses(ctx context.Context, r StackResolver, f *config.File, files []string, errw io.Writer) ([]string, error) {
 	if r == nil {
 		return nil, errors.New("kind-compose.yml uses stack fragments (use:), which this command cannot resolve")
@@ -57,7 +62,17 @@ func withUses(ctx context.Context, r StackResolver, f *config.File, files []stri
 	return append([]string{path}, files...), nil
 }
 
-// fragmentsDeprecated is the warning every run of a fragments: project
-// prints.
-const fragmentsDeprecated = "Warning: fragments: is deprecated and will be removed in a later release: " +
-	"use stack fragments (use:, github.com/blairham/stack-fragments) instead"
+// serviceNames are the services: keys of one compose file, as written.
+func serviceNames(file string) ([]string, error) {
+	b, err := os.ReadFile(file) //nolint:gosec // the project's own compose file
+	if err != nil {
+		return nil, err
+	}
+	var m struct {
+		Services map[string]any `json:"services"`
+	}
+	if err = yaml.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return slices.Sorted(maps.Keys(m.Services)), nil
+}

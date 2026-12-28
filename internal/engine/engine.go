@@ -28,7 +28,6 @@ import (
 	"github.com/blairham/kind-compose/internal/compose"
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/docker"
-	"github.com/blairham/kind-compose/internal/fragments"
 	"github.com/blairham/kind-compose/internal/manifests"
 	"github.com/blairham/kind-compose/internal/output"
 	"github.com/blairham/kind-compose/internal/render"
@@ -50,28 +49,12 @@ type Options struct {
 	// DryRun is docker compose's --dry-run: commands that change something
 	// say what they would do, and change nothing.
 	DryRun bool
-	// Fragments renders kind-compose.yml's fragments: through its source
-	// plugin; nil refuses a project that has any.
-	Fragments FragmentRenderer
 	// Stack resolves kind-compose.yml's use: (stack fragments); nil refuses
 	// a project that has any.
 	Stack StackResolver
-	// FragmentFlags are --preset, --set and --feature.
-	FragmentFlags fragments.CLI
 	// Backend are the backend flags: with one, or a backends.yaml beside
 	// kind-compose.yml and no Target, the project runs on a backend.
 	Backend clusters.Flags
-}
-
-// FragmentRenderer renders a project's fragments into a compose file
-// (docs/design-fragments.md).
-type FragmentRenderer interface {
-	RenderFragments(
-		ctx context.Context,
-		f *config.File,
-		cli fragments.CLI,
-		svc fragments.Services,
-	) (fragments.Result, error)
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -142,61 +125,22 @@ func project(o Options) (*config.File, compose.Options, error) {
 	}, nil
 }
 
-// projectTarget is the selected target for the loaded project: the one
-// built before rendering, if there was one, which must have been built for
-// the same project name, else a new one.
-func projectTarget(
-	ctx context.Context,
-	o Options,
-	f *config.File,
-	project string,
-	early *early,
-) (string, target.Target, error) {
-	if early != nil {
-		if early.project != project {
-			return "", nil, fmt.Errorf("the project's name read early, %s, is not the name it loaded with, %s",
-				early.project, project)
-		}
-		return early.name, early.target, nil
-	}
-	return selectTarget(ctx, o, f, project)
-}
-
 // New loads kind-compose.yml and the compose project, and picks the target.
 func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	f, co, err := project(o)
 	if err != nil {
 		return nil, err
 	}
-	svc, early, err := targetServices(ctx, o, f, co)
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case f.UsesFragments():
-		if !o.FragmentFlags.Empty() {
-			return nil, errors.New("the --preset, --set and --feature flags apply to fragments: only, not to use")
-		}
+	if f.UsesFragments() {
 		if co.Files, err = withUses(ctx, o.Stack, f, co.Files, errw); err != nil {
 			return nil, err
 		}
-	case len(f.Fragments) > 0:
-		if _, err = fmt.Fprintln(errw, fragmentsDeprecated); err != nil {
-			return nil, err
-		}
-		var outputs map[string]string
-		if co.Files, outputs, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, svc, co.Files, errw); err != nil {
-			return nil, err
-		}
-		co.Outputs = []compose.OutputSet{{From: "the fragments", Prefix: fragments.OutputPrefix, Values: outputs}}
-	case !o.FragmentFlags.Empty():
-		return nil, errors.New("--preset, --set and --feature apply to fragments, and kind-compose.yml uses none")
 	}
 	p, err := compose.Load(ctx, co)
 	if err != nil {
 		return nil, err
 	}
-	tname, t, err := projectTarget(ctx, o, f, p.Name, early)
+	tname, t, err := selectTarget(ctx, o, f, p.Name)
 	if err != nil {
 		return nil, err
 	}

@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blairham/cluster-providers/addon"
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
@@ -268,9 +267,9 @@ func TestBackendPathsAreTheProjects(t *testing.T) {
 	}
 }
 
-// A kind-aws cluster's data services are the project's: their outputs and
-// provided services come from kind-aws's services add-on, named for the
-// project's namespace, before any cluster exists.
+// A kind-aws cluster's data services are the project's: their outputs come
+// from kind-aws's services add-on, named for the project's namespace,
+// before any cluster exists.
 func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
 	dir := t.TempDir()
@@ -293,14 +292,6 @@ func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	}
 	if prefix != "KIND_AWS_" || out["KIND_AWS_RDS_ORDERS_DB_ENDPOINT"] != "orders-db.abc123.us-east-1.rds.amazonaws.com" {
 		t.Errorf("outputs %q %v", prefix, out)
-	}
-	provided, err := b.Provided(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pg, ok := provided["rds/orders-db"]
-	if !ok || pg.Secrets["password"].Namespace != "shop" {
-		t.Errorf("provided %v", provided)
 	}
 }
 
@@ -436,29 +427,5 @@ func TestBackendOffersAnAdoptedFilesServices(t *testing.T) {
 	}
 	if prefix != "KIND_AWS_" || out["KIND_AWS_RDS_ORDERS_DB_ENDPOINT"] == "" {
 		t.Errorf("outputs %q %v", prefix, out)
-	}
-}
-
-// A provided service fragments cannot use is refused before the render:
-// a capability naming an output or secret the service lacks, and a secret
-// that is not one key of a Secret in the project's namespace.
-func TestCheckProvided(t *testing.T) {
-	ok := map[string]addon.Service{"rds/a": {
-		Capabilities: map[string]addon.Capability{"postgres": {Outputs: []string{"host"}, Secrets: []string{"password"}}},
-		Outputs:      map[string]string{"host": "a"},
-		Secrets:      map[string]addon.SecretRef{"password": {Namespace: "shop", Name: "a", Keys: []string{"p"}}},
-	}}
-	if err := checkProvided(ok, "shop"); err != nil {
-		t.Fatal(err)
-	}
-	for name, s := range map[string]addon.Service{
-		"missing output": {Capabilities: map[string]addon.Capability{"postgres": {Outputs: []string{"host"}}}},
-		"missing secret": {Capabilities: map[string]addon.Capability{"postgres": {Secrets: []string{"password"}}}},
-		"two keys":       {Secrets: map[string]addon.SecretRef{"password": {Name: "a", Keys: []string{"p", "q"}}}},
-		"other ns":       {Secrets: map[string]addon.SecretRef{"password": {Namespace: "x", Name: "a", Keys: []string{"p"}}}},
-	} {
-		if err := checkProvided(map[string]addon.Service{"rds/a": s}, "shop"); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
 	}
 }

@@ -47,7 +47,7 @@ or object another tool made.
 | Targets | a kind cluster per project, a shared kind cluster (optionally a vcluster per project on it), or an existing cluster through a named kube context, with images pushed to a registry |
 | Backends | clusters from [cluster-providers](https://github.com/blairham/cluster-providers) (kind, k3s, kind-aws, eks, existing), chosen by a `backends.yaml` |
 | Extras | `manifests:` for objects compose cannot spell, `x-kind-compose:` per service, `--dry-run` judged by the cluster's own admission |
-| Plugins | fragments from source plugins of the [plugin registry](https://github.com/blairham/plugin-registry), pinned in `kind-compose.lock` |
+| Plugins | [stack fragments](https://github.com/blairham/stack-fragments) (`use:`), and provider plugins of the [plugin registry](https://github.com/blairham/plugin-registry), pinned in `kind-compose.lock` |
 | Library | the `kindcompose` package, and an engine for [stack-spec](https://github.com/blairham/stack-spec) stacks |
 
 ## Quick start
@@ -98,12 +98,11 @@ Kubernetes](docs/reference/compose-mapping.md), and every package in
 | | |
 |---|---|
 | [Getting started](docs/getting-started.md) | a compose project up on its own kind cluster, used, and torn down |
-| [kind-compose.yml reference](docs/reference/kind-compose-yml.md) | targets, shared clusters, vclusters, `context:` targets, `manifests:`, backends, plugins and fragments |
+| [kind-compose.yml reference](docs/reference/kind-compose-yml.md) | targets, shared clusters, vclusters, `context:` targets, `manifests:`, backends, stack fragments and plugins |
 | [Compose on Kubernetes](docs/reference/compose-mapping.md) | what each compose field becomes, restarts, and what is reported and ignored |
 | [Go API](docs/reference/go-api.md) | running a project from Go, and the stack-spec engine |
 | [CLI reference](docs/cli.md) | every command and option, generated from the commands' help |
 | [Packages](docs/architecture/packages.md) | what each package does, and the rule the tests enforce |
-| [Fragments design](docs/design-fragments.md) | the source plugin contract |
 | [Docs index](docs/README.md) | everything above, by kind |
 
 ### Known gaps

@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/blairham/cluster-providers/addon"
 	"k8s.io/client-go/rest"
 
 	"github.com/blairham/kind-compose/internal/config"
@@ -115,13 +114,6 @@ type ProviderDescriber interface {
 // the provider's file alone, so no cluster is needed.
 type Outputter interface {
 	Outputs(ctx context.Context) (prefix string, outputs map[string]string, err error)
-}
-
-// ServiceProvider is a target whose provider offers services a project's
-// fragments may use in place of a fragment (docs/design-fragments.md,
-// *Instances a target provides*). Like outputs, they need no cluster.
-type ServiceProvider interface {
-	Provided(ctx context.Context) (map[string]addon.Service, error)
 }
 
 type Target interface {

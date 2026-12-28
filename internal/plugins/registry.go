@@ -13,14 +13,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 
-	"github.com/blairham/plugin-registry/family"
 	"github.com/blairham/plugin-registry/host"
 	"github.com/blairham/stack-fragments/resolver"
 
 	"github.com/blairham/kind-compose/internal/config"
-	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
 )
 
 const (
@@ -59,8 +56,7 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		// A provider is resolved only for plugin exec, which runs its own
 		// command line: nothing speaks a protocol to it, so it has no family.
 		Protocols: map[string]int{config.ProviderKind: providerProtocol},
-		Families:  []family.Family{kcplugin.SourceFamily},
-		Requires:  f.Requires.All(),
+		Requires:  f.Requires.Providers,
 		Mirrors:   f.Mirrors,
 	}
 	if f.UsesFragments() {
@@ -82,26 +78,4 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		return nil, err
 	}
 	return h, nil
-}
-
-// FragmentUses are the fragment instances kind-compose.yml (path, or the one
-// found from the working directory) uses, as the registry host takes them.
-func FragmentUses(path string) ([]host.FragmentUse, error) {
-	wd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	f, err := config.Load(path, wd)
-	if err != nil {
-		return nil, err
-	}
-	uses := make([]host.FragmentUse, 0, len(f.Fragments))
-	for _, name := range slices.Sorted(maps.Keys(f.Fragments)) {
-		fr := f.Fragments[name]
-		if fr.Provided() {
-			continue // the target provides it: there is nothing to pin
-		}
-		uses = append(uses, host.FragmentUse{Name: name, From: fr.From, Version: fr.Version})
-	}
-	return uses, nil
 }

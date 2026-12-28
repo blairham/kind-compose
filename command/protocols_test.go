@@ -3,11 +3,6 @@
 
 package command
 
-// What the plugins the tests publish declare, and the variable that makes
-// a render re-run behind the cache. Written out here, not imported, so a
-// change to any of them on the engine's side fails these tests.
-const (
-	providerProtocol = 1
-	sourceProtocol   = 1
-	renderVerifyEnv  = "KIND_COMPOSE_RENDER_VERIFY"
-)
+// The protocol the provider plugins the tests publish declare. Written out
+// here, not imported, so a change on the engine's side fails these tests.
+const providerProtocol = 1
