@@ -30,6 +30,8 @@ type UpOptions struct {
 	NoLogPrefix   bool     `long:"no-log-prefix"`
 	Timestamps    bool     `long:"timestamps"`
 	CreateCluster string   `long:"create-cluster"           choice:"if-missing" choice:"never"`
+	// ExportKubeconfig merges the project's context into kubectl's file.
+	ExportKubeconfig bool `long:"export-kubeconfig"`
 }
 
 // Name is the command's name.
@@ -94,6 +96,13 @@ Up Options:
     overriding create: in kind-compose.yml (default if-missing). never fails
     instead, for CI or a cluster that must already be there.
 
+  -export-kubeconfig
+    Once the cluster is up, add the project's context to your kubeconfig
+    (the file kubectl writes to: KUBECONFIG's, or ~/.kube/config), for
+    kubectl and k9s. Your current context is never changed. Without it,
+    kind-compose writes no kubeconfig outside its state directory; see
+    'kind-compose kubeconfig'.
+
   -scale=<SERVICE=NUM>
     Run NUM containers of SERVICE, overriding scale: in the compose file.
     Repeatable.
@@ -115,19 +124,20 @@ func (c *UpCommand) Run(args []string) int {
 		return c.usage(c.Name(), err.Error())
 	}
 	return c.result(e.Up(ctx(), kindcompose.UpOptions{
-		Services:      services,
-		Detach:        opts.Detach || opts.Wait,
-		Build:         opts.Build,
-		NoBuild:       opts.NoBuild,
-		ForceRecreate: opts.ForceRecreate,
-		NoRecreate:    opts.NoRecreate,
-		NoDeps:        opts.NoDeps,
-		RemoveOrphans: opts.RemoveOrphans,
-		Wait:          opts.Wait,
-		WaitTimeout:   time.Duration(opts.WaitTimeout) * time.Second,
-		NoLogPrefix:   opts.NoLogPrefix,
-		Timestamps:    opts.Timestamps,
-		CreateCluster: opts.CreateCluster,
+		Services:         services,
+		Detach:           opts.Detach || opts.Wait,
+		Build:            opts.Build,
+		NoBuild:          opts.NoBuild,
+		ForceRecreate:    opts.ForceRecreate,
+		NoRecreate:       opts.NoRecreate,
+		NoDeps:           opts.NoDeps,
+		RemoveOrphans:    opts.RemoveOrphans,
+		Wait:             opts.Wait,
+		WaitTimeout:      time.Duration(opts.WaitTimeout) * time.Second,
+		NoLogPrefix:      opts.NoLogPrefix,
+		Timestamps:       opts.Timestamps,
+		CreateCluster:    opts.CreateCluster,
+		ExportKubeconfig: opts.ExportKubeconfig,
 	}))
 }
 

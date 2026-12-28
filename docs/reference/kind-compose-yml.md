@@ -54,9 +54,11 @@ that name with no kind-compose state is refused, never deleted or recreated.
 ### A shared kind cluster
 
 To run on a cluster you share with other projects and tools, such as `kind-k8s`, name it and mark it
-shared. The first `up` creates it if it does not exist, adds its context to your kubeconfig (without
-switching your current context), and mounts your home directory for bind mounts; every later `up`, from
-any project, uses it as it is. `down` never stops or deletes a shared cluster.
+shared. The first `up` creates it if it does not exist and mounts your home directory for bind mounts;
+every later `up`, from any project, uses it as it is. `down` never stops or deletes a shared cluster.
+Its context is added to your kubeconfig only when you ask, with `up -export-kubeconfig` or `kind-compose
+kubeconfig -export` (never switching your current context); earlier releases' first `up` added it
+unasked.
 
 ```yaml
 targets:

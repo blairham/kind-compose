@@ -346,6 +346,7 @@ func stackUpOptions(eng string, o UpOptions) error {
 		{"--remove-orphans", o.RemoveOrphans},
 		{"--no-log-prefix", o.NoLogPrefix},
 		{"--timestamps", o.Timestamps},
+		{"--export-kubeconfig", o.ExportKubeconfig},
 	} {
 		if f.set {
 			given = append(given, f.name)
@@ -519,6 +520,18 @@ func (p *Project) Kubeconfig(ctx context.Context) error {
 		return err
 	}
 	return p.e.Kubeconfig(ctx)
+}
+
+// ExportKubeconfig merges the project's context, with its cluster and
+// user, into the kubeconfig at dest (empty: kubectl's own file, as
+// KUBECONFIG or ~/.kube/config names it), never changing its current
+// context. Nothing else kind-compose does writes outside its state
+// directory.
+func (p *Project) ExportKubeconfig(ctx context.Context, dest string) error {
+	if err := p.refuse("kubeconfig --export"); err != nil {
+		return err
+	}
+	return p.e.ExportKubeconfig(ctx, dest)
 }
 
 // Describe is where the running project is and how to find each service's

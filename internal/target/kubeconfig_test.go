@@ -44,7 +44,7 @@ func TestExportKeepsEverythingAndTheCurrentContext(t *testing.T) {
 	if err := os.WriteFile(dest, []byte(userConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	name, err := exportContext([]byte(kindKubeconfig), dest)
+	name, err := exportContext([]byte(kindKubeconfig), "", dest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,15 +72,36 @@ func TestExportKeepsEverythingAndTheCurrentContext(t *testing.T) {
 
 func TestExportIntoNoKubeconfig(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "kube", "config")
-	if _, err := exportContext([]byte(kindKubeconfig), dest); err != nil {
+	if _, err := exportContext([]byte(kindKubeconfig), "", dest); err != nil {
 		t.Fatal(err)
 	}
 	got, err := clientcmd.LoadFromFile(dest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.CurrentContext != "kind-k8s" {
-		t.Fatalf("with no current context to keep, the new one becomes current; got %q", got.CurrentContext)
+	if got.Contexts["kind-k8s"] == nil || got.CurrentContext != "" {
+		t.Fatalf("contexts %v, current %q: the context is added and never made current, even in a new file",
+			got.Contexts, got.CurrentContext)
+	}
+}
+
+// ExportContext reads the project's kubeconfig file, merges the context it
+// names, and refuses to merge a file into itself.
+func TestExportContextFromAFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "project.kubeconfig")
+	if err := os.WriteFile(src, []byte(kindKubeconfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "config")
+	if name, err := ExportContext(src, "kind-k8s", dest); err != nil || name != "kind-k8s" {
+		t.Fatalf("export: %q, %v", name, err)
+	}
+	if _, err := ExportContext(src, "nope", dest); err == nil {
+		t.Error("a context the project's kubeconfig lacks was exported")
+	}
+	if _, err := ExportContext(src, "", src); err == nil {
+		t.Error("the project's kubeconfig was merged into itself")
 	}
 }
 
@@ -89,13 +110,13 @@ func TestUserKubeconfigFollowsKUBECONFIG(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 	t.Setenv("KUBECONFIG", a+string(os.PathListSeparator)+b)
-	if got := userKubeconfig(); got != b {
-		t.Fatalf("none exist: userKubeconfig = %s, want the last, %s", got, b)
+	if got := UserKubeconfig(); got != b {
+		t.Fatalf("none exist: UserKubeconfig = %s, want the last, %s", got, b)
 	}
 	if err := os.WriteFile(a, []byte(userConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := userKubeconfig(); got != a {
-		t.Fatalf("first exists: userKubeconfig = %s, want %s", got, a)
+	if got := UserKubeconfig(); got != a {
+		t.Fatalf("first exists: UserKubeconfig = %s, want %s", got, a)
 	}
 }
