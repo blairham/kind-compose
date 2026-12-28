@@ -7,6 +7,26 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.20.0](https://github.com/blairham/kind-compose/compare/v0.19.0...v0.20.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* up no longer adds a new shared kind cluster's context to your kubeconfig. Use up --export-kubeconfig or kind-compose kubeconfig --export, or point tools at the file kind-compose kubeconfig prints.
+* kind-compose.yml's `fragments:`, `presets:`, `patches:` and `requires.sources`, and `kind-compose.local.yml`, are refused. The `-preset`, `-set` and `-feature` options, the `FRAGMENT_<INSTANCE>_<OUTPUT>` variables, `kind-compose fragments list|show|why|diff`, `pkg/plugin` (the source plugin protocol) and the `kindcompose` fragment API are removed. To move a project: replace each `fragments:` instance with a `use:` entry for the same fragment's stack fragment, moving its inputs under `with:`; add a `registries:` entry for where it is published; delete `requires.sources`, `presets:`, `patches:` and `kind-compose.local.yml`; run `kind-compose init`, then any command, and commit `kind-compose.lock` and `stack-fragments.lock`. See docs/reference/kind-compose-yml.md, "Stack fragments: use".
+
+### Added
+
+* clusters and add-ons through the cluster-providers runtime; k3s, eks, the vcluster layer and chaosmesh are now signed plugins, so working offline needs one `kind-compose init` first ([#167](https://github.com/blairham/kind-compose/issues/167)) ([bc3f796](https://github.com/blairham/kind-compose/commit/bc3f7963364d714abefa97c5ef026b63997c6d0b))
+* engines are plugins ([#168](https://github.com/blairham/kind-compose/issues/168)) ([5fad489](https://github.com/blairham/kind-compose/commit/5fad489872aa0fdc558cf1c08564cbf945a2d98f))
+* never touch ~/.kube/config unless asked ([#170](https://github.com/blairham/kind-compose/issues/170)) ([abaae27](https://github.com/blairham/kind-compose/commit/abaae27ee126c564acaa313070d7dd96f624be51))
+* remove the source plugin kind and fragments: ([#162](https://github.com/blairham/kind-compose/issues/162)) ([d58e313](https://github.com/blairham/kind-compose/commit/d58e313c548b7edbe36600e7c4d97e8a41cb58aa)), closes [#161](https://github.com/blairham/kind-compose/issues/161)
+
+
+### Fixed
+
+* adopt a vcluster from a kind-aws file again ([#169](https://github.com/blairham/kind-compose/issues/169)) ([6476da3](https://github.com/blairham/kind-compose/commit/6476da3de85c4c60c89c480f35eb0be7a1cd563d))
+
 ## [0.19.0](https://github.com/blairham/kind-compose/compare/v0.18.0...v0.19.0) (2026-12-28)
 
 
