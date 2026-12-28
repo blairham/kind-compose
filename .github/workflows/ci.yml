@@ -311,7 +311,8 @@ jobs:
           kc ps -p basic-vc --backend vc | grep -E '^web-1'
           kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic-vc
           kc down -p basic-vc --backend vc --volumes
-          ! kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic-vc 2>/dev/null
+          # Its host namespace goes too (deletion finishes in the background).
+          kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" wait --for=delete namespace/vcluster-basic-vc --timeout=3m
       - name: engine k8s-rigging runs a stack.yaml on the kind cluster
         run: |
           set -eux
