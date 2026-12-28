@@ -211,7 +211,38 @@ on the existing provider, and a kind-aws target on the kind-aws provider. One be
 it: `down` no longer stops a project's own kind cluster. Its volumes survive as before, and `down -v`
 still deletes it. A cluster an earlier release made is adopted on the next `up`.
 
+## Stack fragments: use
+
+`use:` and `registries:` are [stack-fragments](https://github.com/blairham/stack-fragments)' consumer
+keys, with its meaning: reusable, versioned pieces of a stack, from git, an OCI registry or this
+repository (`self`). kind-compose resolves them through stack-fragments' resolver plugin,
+`blairham/stack/fragment-resolver/default`, which `init` pins in `kind-compose.lock` like any plugin
+(`requires.fragmentResolver` narrows its range; the default is any 0.x release). The resolver pins
+the fragments themselves in `stack-fragments.lock` beside kind-compose.yml, and every command that
+loads the project resolves them, merges the overlays, maps the stack onto compose and loads it
+ahead of the project's own compose files. A service both define is an error.
+
+```yaml
+registries:
+  kind-fragments:
+    template: oci://ghcr.io/blairham/fragments/{name}
+    issuer: https://token.actions.githubusercontent.com
+    identity: https://github.com/blairham/kind-fragments/.github/workflows/publish-stack-fragment.yml@refs/tags/stack/{name}/v{version}
+use:
+  - source: kind-fragments/kafka
+    version: ^0.1
+    with: {topics: [orders]}
+```
+
+Registry credentials come from `STACK_FRAGMENTS_REGISTRY_USERNAME` and
+`STACK_FRAGMENTS_REGISTRY_PASSWORD`, or docker's `config.json`. What kind-compose cannot run is
+refused, as for any stack: a host port, a bind mount, a secret as a file. `use:` and `fragments:`
+cannot be combined.
+
 ## Plugins and fragments
+
+> **`fragments:` and source plugins are deprecated** in favor of `use:` above. Every command that
+> renders them warns; they will be removed in a later release.
 
 kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),
 of two kinds:

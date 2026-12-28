@@ -146,6 +146,11 @@ func (o Options) sources() *plugins.Sources {
 	return &plugins.Sources{Host: o.pluginHost, Stderr: errw}
 }
 
+func (o Options) stack() *plugins.Stack {
+	_, errw := o.streams()
+	return &plugins.Stack{Host: o.pluginHost, Stderr: errw}
+}
+
 func (o Options) engine() engine.Options {
 	config.BuildVersion = o.version()
 	return engine.Options{
@@ -159,6 +164,7 @@ func (o Options) engine() engine.Options {
 		EnvFiles:      o.EnvFiles,
 		DryRun:        o.DryRun,
 		Fragments:     o.sources(),
+		Stack:         o.stack(),
 		FragmentFlags: o.Fragments.internal(),
 	}
 }

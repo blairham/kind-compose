@@ -53,6 +53,9 @@ type Options struct {
 	// Fragments renders kind-compose.yml's fragments: through its source
 	// plugin; nil refuses a project that has any.
 	Fragments FragmentRenderer
+	// Stack resolves kind-compose.yml's use: (stack fragments); nil refuses
+	// a project that has any.
+	Stack StackResolver
 	// FragmentFlags are --preset, --set and --feature.
 	FragmentFlags fragments.CLI
 	// Backend are the backend flags: with one, or a backends.yaml beside
@@ -170,7 +173,17 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 		return nil, err
 	}
 	switch {
+	case f.UsesFragments():
+		if !o.FragmentFlags.Empty() {
+			return nil, errors.New("the --preset, --set and --feature flags apply to fragments: only, not to use")
+		}
+		if co.Files, err = withUses(ctx, o.Stack, f, co.Files, errw); err != nil {
+			return nil, err
+		}
 	case len(f.Fragments) > 0:
+		if _, err = fmt.Fprintln(errw, fragmentsDeprecated); err != nil {
+			return nil, err
+		}
 		var outputs map[string]string
 		if co.Files, outputs, err = withFragments(ctx, o.Fragments, f, o.FragmentFlags, svc, co.Files, errw); err != nil {
 			return nil, err

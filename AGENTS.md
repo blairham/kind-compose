@@ -47,6 +47,17 @@ context.
   `fragments:`, `presets:`, `patches:` and `kind-compose.local.yml` (`fragments.go`), checked on load
   but never interpreted: what they mean is the source plugin's (`docs/design-fragments.md`).
   `manifests:` is made absolute against kind-compose.yml and checked to exist.
+  `use:` and `registries:` (`uses.go`) are stack-fragments' consumer keys, kept raw and never
+  interpreted here: the resolver plugin reads kind-compose.yml itself.
+- **Stack fragments (`use:`).** `plugins.Host` adds stack-fragments' resolver family and requires
+  `blairham/stack/fragment-resolver/default` (`requires.fragmentResolver`, default any 0.x) when the
+  file has `use:`. `internal/plugins/stack.go` launches it (Mode ENSURE, lock
+  `stack-fragments.lock` beside kind-compose.yml, cache `$XDG_CACHE_HOME/kind-compose/fragments`),
+  `stackmap.Overlays` merges and validates the overlays with stack-spec and writes their compose
+  document, and `engine.New` (`internal/engine/uses.go`) loads it ahead of the project's files.
+  **`fragments:` and the source plugin kind are deprecated**: `engine.New` warns on every run, and
+  they are removed in a later release (approved once the new fragments are published and one
+  release has carried the warning).
 - `internal/manifests/` — reads `manifests:` (files, directories, kustomizations built with
   kustomize's `krusty`) into objects in the project's namespace with its labels plus
   `kind-compose/manifest=true`. `engine.Render` fills `render.Output.Manifests` from it;

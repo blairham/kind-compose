@@ -39,6 +39,9 @@ type Requires struct {
 	// Sources maps a source plugin's address (kind-compose/source/<name>),
 	// which renders fragments, to a version constraint.
 	Sources map[string]string `json:"sources,omitempty"`
+	// FragmentResolver is a version range on the stack fragment resolver
+	// plugin that resolves use:. Empty means DefaultResolverConstraint.
+	FragmentResolver string `json:"fragmentResolver,omitempty"`
 }
 
 // All is every required plugin, providers and sources, as the registry host

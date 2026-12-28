@@ -45,6 +45,12 @@ type File struct {
 	// Fragments are the fragment instances the project uses, by instance
 	// name; a source plugin renders them (fragments.go).
 	Fragments map[string]Fragment `json:"fragments,omitempty"`
+	// Use are the stack fragments the project uses, and Registries the
+	// namespaces their sources name: stack-fragments' keys, read by the
+	// fragment resolver plugin (uses.go). Deprecated fragments: is the
+	// older form.
+	Use        rawUses       `json:"use,omitempty"`
+	Registries rawRegistries `json:"registries,omitempty"`
 	// Presets are named selections of fragments, features and inputs.
 	Presets map[string]Preset `json:"presets,omitempty"`
 	// Local is kind-compose.local.yml, when there is one.
@@ -272,6 +278,9 @@ func (f *File) normalize() error {
 		return err
 	}
 	if err := f.checkFragments(); err != nil {
+		return err
+	}
+	if err := f.checkUses(); err != nil {
 		return err
 	}
 	if f.Default != "" {

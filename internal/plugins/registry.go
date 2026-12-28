@@ -17,6 +17,7 @@ import (
 
 	"github.com/blairham/plugin-registry/family"
 	"github.com/blairham/plugin-registry/host"
+	"github.com/blairham/stack-fragments/resolver"
 
 	"github.com/blairham/kind-compose/internal/config"
 	kcplugin "github.com/blairham/kind-compose/pkg/plugin"
@@ -61,6 +62,16 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		Families:  []family.Family{kcplugin.SourceFamily},
 		Requires:  f.Requires.All(),
 		Mirrors:   f.Mirrors,
+	}
+	if f.UsesFragments() {
+		// use: resolves through stack-fragments' resolver plugin, pinned in
+		// kind-compose.lock like every other plugin.
+		h.Families = append(h.Families, resolver.Family)
+		h.Requires = maps.Clone(h.Requires)
+		if h.Requires == nil {
+			h.Requires = map[string]string{}
+		}
+		h.Requires[resolver.Address] = f.Requires.ResolverConstraint()
 	}
 	for _, t := range f.Trust {
 		h.Trust = append(h.Trust, host.Trust{

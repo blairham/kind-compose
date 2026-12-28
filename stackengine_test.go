@@ -153,3 +153,25 @@ func TestCapabilitiesClaimComposeOnly(t *testing.T) {
 		t.Error("Open took options of the wrong type")
 	}
 }
+
+// dockerSession is a session of kind docker, which kind-compose never runs on.
+type dockerSession struct{}
+
+func (dockerSession) Cluster() engine.Cluster { return engine.Cluster{Provider: "docker"} }
+func (dockerSession) Kubeconfig(context.Context) ([]byte, error) {
+	return nil, engine.ErrNotKubernetes
+}
+func (dockerSession) Kind() engine.SessionKind { return engine.SessionDocker }
+
+// A docker session is refused by Check, with stack-spec's SessionKindError.
+func TestCheckRefusesADockerSession(t *testing.T) {
+	eng, err := kindcompose.Driver().Open(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = eng.Check(t.Context(), decode(t, "services:\n  web:\n    image: nginx\n"), dockerSession{})
+	var se *engine.SessionKindError
+	if !errors.As(err, &se) || se.Engine != kindcompose.EngineName {
+		t.Fatalf("Check on a docker session = %v, want a *engine.SessionKindError", err)
+	}
+}
