@@ -84,8 +84,8 @@ github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiE
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/bgentry/speakeasy v0.1.0 h1:ByYyxL9InA1OWqxJqqp2A5pYHUrCiAL6K3J+LKSsQkY=
 github.com/bgentry/speakeasy v0.1.0/go.mod h1:+zsyZBPWlz7T6j88CTgSN5bM796AkVf0kBD4zp0CCIs=
-github.com/blairham/cluster-providers v0.8.0 h1:84nB3ayS4B6vg3/O9pr4eElmu/Zy+Xpph0RwEC/t0Mg=
-github.com/blairham/cluster-providers v0.8.0/go.mod h1:+rXwtNEY5xbCBuuvpkK8S7UNDIKy1IlQtYq4QDeuHuk=
+github.com/blairham/cluster-providers v0.9.0 h1:QjKTs/crrmjAoRY9RrI1wJoDHpM1B4IVnNiuWOYe9tk=
+github.com/blairham/cluster-providers v0.9.0/go.mod h1:+rXwtNEY5xbCBuuvpkK8S7UNDIKy1IlQtYq4QDeuHuk=
 github.com/blairham/cluster-providers/plugin v0.2.0 h1:crBsJGh9PqucLohij0JIGU5TinUI2eWo1mCCKLOgpLI=
 github.com/blairham/cluster-providers/plugin v0.2.0/go.mod h1:G7nOJLTG8MBIz94Hw8iaPnC/pGF5kzy6ajcdXWDNQP0=
 github.com/blairham/cluster-providers/runtime v0.3.0 h1:tkqu8NrzfVkaguYHLGQ77KZWQdD+qQGBpa+iVqss/gQ=
