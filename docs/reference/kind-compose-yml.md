@@ -19,7 +19,8 @@ upward; `-config` names another. The file is decoded strictly: an unknown key is
   [an existing cluster](#an-existing-cluster-context-targets), [kind-aws](#kind-aws)
 - [Extra Kubernetes objects](#extra-kubernetes-objects-manifests)
 - [Backends](#backends)
-- [Plugins and fragments](#plugins-and-fragments)
+- [Stack fragments](#stack-fragments-use), and [moving from fragments:](#moving-from-fragments-removed)
+- [Plugins](#plugins)
 
 ## requires.kindCompose
 
@@ -236,25 +237,25 @@ use:
 
 Registry credentials come from `STACK_FRAGMENTS_REGISTRY_USERNAME` and
 `STACK_FRAGMENTS_REGISTRY_PASSWORD`, or docker's `config.json`. What kind-compose cannot run is
-refused, as for any stack: a host port, a bind mount, a secret as a file. `use:` and `fragments:`
-cannot be combined.
+refused, as for any stack: a host port, a bind mount, a secret as a file.
 
-## Plugins and fragments
+### Moving from fragments: (removed)
 
-> **`fragments:` and source plugins are deprecated** in favor of `use:` above. Every command that
-> renders them warns; they will be removed in a later release.
+The earlier fragments, rendered by a source plugin, were removed. A kind-compose.yml that still has
+`fragments:`, `presets:`, `patches:` or `requires.sources`, and a project with a
+`kind-compose.local.yml`, is refused with an error naming the key or file; nothing is ignored. The
+general options `-preset`, `-set` and `-feature`, the `FRAGMENT_<INSTANCE>_<OUTPUT>` variables and
+`kind-compose fragments list|show|why|diff` went with them. To move a project:
 
-kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),
-of two kinds:
+- Replace each `fragments:` instance with a `use:` entry for the same fragment's stack fragment,
+  moving its `with:` inputs onto the entry, and add a `registries:` entry for where it is published
+  (above).
+- Delete `requires.sources`, `presets:`, `patches:` and `kind-compose.local.yml`. A stack fragment
+  takes its inputs from `with:` on its `use:` entry.
+- Run `kind-compose init` to pin the resolver plugin, then any command to pin the fragments in
+  `stack-fragments.lock`. Commit both locks.
 
-- **Provider plugins** are run with `kind-compose plugin exec <name>`. kind-compose runs no target
-  through a plugin.
-- **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
-  [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is
-  one, and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The
-  contract is [design-fragments.md](../design-fragments.md).
-
-Fragments are named under `fragments:`, each from a source plugin the project requires:
+Before (refused now):
 
 ```yaml
 requires:
@@ -267,11 +268,26 @@ fragments:
     with: {partitions: 3}
 ```
 
-Every command that loads the project renders them ahead of its own compose files; a fragment's outputs
-reach those files as `${FRAGMENT_<INSTANCE>_<OUTPUT>}`. `--preset`, `--set` and `--feature` change the
-inputs for one run, and `kind-compose fragments list|show|why|diff` shows what was rendered and why. A
-fragment instance can also name a service the target provides instead (`target:`, `service:`), such as
-kind-aws's MSK.
+After:
+
+```yaml
+registries:
+  kind-fragments:
+    template: oci://ghcr.io/blairham/fragments/{name}
+use:
+  - source: kind-fragments/kafka
+    version: ^0.1
+    with: {partitions: 3}
+```
+
+## Plugins
+
+kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry):
+
+- **Provider plugins** are run with `kind-compose plugin exec <name>`. kind-compose runs no target
+  through a plugin.
+- **The stack fragment resolver** resolves `use:` (above). kind-compose requires it only when the
+  file has `use:`.
 
 `kind-compose init` resolves each plugin to the newest version the range allows, verifies its
 signature, downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock.

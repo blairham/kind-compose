@@ -6,7 +6,6 @@ package kindcompose_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,17 +97,6 @@ func TestDescribeNeedsARunningProject(t *testing.T) {
 	d, err := p.Describe(context.Background())
 	if err == nil || d != nil {
 		t.Fatalf("Describe with no cluster = %+v, %v; want an error", d, err)
-	}
-}
-
-func TestFragmentsRefusesAProjectWithoutThem(t *testing.T) {
-	dir := project(t, "services:\n  web: {image: example.dev/web:1}\n")
-	if err := os.WriteFile(filepath.Join(dir, "kind-compose.yml"), []byte("compose: compose.yaml\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := kindcompose.Fragments(kindcompose.Options{ConfigFile: filepath.Join(dir, "kind-compose.yml")})
-	if !errors.Is(err, kindcompose.ErrNoFragments) {
-		t.Errorf("Fragments = %v, want ErrNoFragments", err)
 	}
 }
 

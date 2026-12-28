@@ -35,7 +35,6 @@ import (
 	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/engine"
-	"github.com/blairham/kind-compose/internal/fragments"
 	"github.com/blairham/kind-compose/internal/plugins"
 )
 
@@ -79,26 +78,9 @@ type Options struct {
 	Profiles []string
 	// EnvFiles are read instead of .env (--env-file).
 	EnvFiles []string
-	// Fragments are --preset, --set and --feature.
-	Fragments FragmentFlags
 	// DryRun is docker compose's --dry-run: operations that change something
 	// say what they would do, and change nothing.
 	DryRun bool
-}
-
-// FragmentFlags choose how kind-compose.yml's fragments render for one run.
-type FragmentFlags struct {
-	// Preset is the preset from kind-compose.yml's presets:, in place of the
-	// one kind-compose.local.yml selects.
-	Preset string
-	// Set are <instance>.<input>=<value> settings, above every other layer.
-	Set []string
-	// Feature are <instance>:+<name> or <instance>:-<name> turns.
-	Feature []string
-}
-
-func (f FragmentFlags) internal() fragments.CLI {
-	return fragments.CLI{Preset: f.Preset, Set: f.Set, Feature: f.Feature}
 }
 
 // modulePath is this module's import path, to find its version in a
@@ -141,11 +123,6 @@ func (o Options) pluginHost() (*host.Host, error) {
 	return plugins.Host(o.ConfigFile, o.version(), errw)
 }
 
-func (o Options) sources() *plugins.Sources {
-	_, errw := o.streams()
-	return &plugins.Sources{Host: o.pluginHost, Stderr: errw}
-}
-
 func (o Options) stack() *plugins.Stack {
 	_, errw := o.streams()
 	return &plugins.Stack{Host: o.pluginHost, Stderr: errw}
@@ -154,18 +131,16 @@ func (o Options) stack() *plugins.Stack {
 func (o Options) engine() engine.Options {
 	config.BuildVersion = o.version()
 	return engine.Options{
-		ConfigFile:    o.ConfigFile,
-		ComposeFiles:  o.ComposeFiles,
-		ProjectDir:    o.ProjectDir,
-		ProjectName:   o.ProjectName,
-		Target:        o.Target,
-		Backend:       clusters.Flags{Backend: o.Backend, Cluster: o.Cluster, VCluster: o.VCluster, NoVCluster: o.NoVCluster},
-		Profiles:      o.Profiles,
-		EnvFiles:      o.EnvFiles,
-		DryRun:        o.DryRun,
-		Fragments:     o.sources(),
-		Stack:         o.stack(),
-		FragmentFlags: o.Fragments.internal(),
+		ConfigFile:   o.ConfigFile,
+		ComposeFiles: o.ComposeFiles,
+		ProjectDir:   o.ProjectDir,
+		ProjectName:  o.ProjectName,
+		Target:       o.Target,
+		Backend:      clusters.Flags{Backend: o.Backend, Cluster: o.Cluster, VCluster: o.VCluster, NoVCluster: o.NoVCluster},
+		Profiles:     o.Profiles,
+		EnvFiles:     o.EnvFiles,
+		DryRun:       o.DryRun,
+		Stack:        o.stack(),
 	}
 }
 

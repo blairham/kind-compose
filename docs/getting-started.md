@@ -162,6 +162,6 @@ cluster. Only the image docker built, `gs-web`, is left: `docker rmi gs-web` rem
 
 - [kind-compose.yml reference](reference/kind-compose-yml.md): a shared cluster, a vcluster per
   project, an existing cluster through a `context:` target, extra Kubernetes objects, backends and
-  fragments.
+  stack fragments.
 - [Compose on Kubernetes](reference/compose-mapping.md): what each compose field becomes.
 - [CLI reference](cli.md): every command and option, including the global `--dry-run`.

@@ -13,7 +13,6 @@ import (
 
 	"github.com/blairham/plugin-registry/host"
 
-	"github.com/blairham/kind-compose/internal/config"
 	"github.com/blairham/kind-compose/internal/forward"
 	"github.com/blairham/kind-compose/internal/interrupt"
 	"github.com/blairham/kind-compose/internal/plugins"
@@ -29,14 +28,6 @@ const LockFile = plugins.LockFile
 // $XDG_DATA_HOME/plugin-registry/plugins.
 // The registry's shared commands (init, update, providers ...) take it.
 func PluginHost(o Options) (*host.Host, error) { return o.pluginHost() }
-
-// FragmentUses are the fragment instances the kind-compose.yml o names uses,
-// as the plugin registry host pins them; instances a target provides are
-// left out.
-func FragmentUses(o Options) ([]host.FragmentUse, error) {
-	config.BuildVersion = o.version()
-	return plugins.FragmentUses(o.ConfigFile)
-}
 
 // ForwarderCommand is the first argument up runs the program's own
 // executable with to start the background port-forwarder of a context

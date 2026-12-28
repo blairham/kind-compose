@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -347,6 +348,13 @@ func (e *Engine) readManifestRecord() ([]string, error) {
 	var r []string
 	err = json.Unmarshal(b, &r)
 	return r, err
+}
+
+// union is a and b, sorted, without repeats.
+func union(a, b []string) []string {
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // writeManifestRecord replaces the record; with no resources it removes it.

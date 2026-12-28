@@ -35,7 +35,7 @@ func TestUses(t *testing.T) {
 			name: "both generations",
 			file: "use:\n  - {source: self, path: x}\nrequires:\n  sources:\n    kind-compose/source/fragments: \"^0.1\"\n" +
 				"fragments:\n  db:\n    from: a/kind-compose/fragment/postgres\n    version: ^0.1\n",
-			err: "cannot be combined",
+			err: "fragments: was removed with the source plugin kind",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

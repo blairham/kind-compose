@@ -22,8 +22,7 @@ d, err := p.Describe(ctx) // the cluster, namespace and each service's pod selec
 ```
 
 `Project` has a method per command (`Up`, `Down`, `Start`, `Stop`, `Restart`, `Kill`, `Rm`, `Ps`,
-`Logs`, `Describe`, ...), and `Fragments`, `InspectFragment` and `RenderFragments` read a project's
-fragments.
+`Logs`, `Describe`, ...).
 
 A program that runs projects on `context:` targets calls
 `kindcompose.ServeForwarder(os.Args[1:], os.Stderr)` first in `main`: `up` starts the background

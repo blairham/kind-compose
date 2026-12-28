@@ -105,7 +105,6 @@ var groups = map[string]string{
 	"cache":        "Manage kind-compose's downloaded plugins",
 	"dev":          "Run local builds in place of plugins",
 	"plugin":       "Run a plugin's own command line",
-	fragmentsGroup: "Inspect the fragments kind-compose.yml composes and what they render",
 }
 
 // Synopsis implements cli.Command.

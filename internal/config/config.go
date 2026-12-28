@@ -42,21 +42,12 @@ type File struct {
 	// Requires names the plugins the project needs, pinned in
 	// kind-compose.lock beside this file.
 	Requires Requires `json:"requires,omitempty"`
-	// Fragments are the fragment instances the project uses, by instance
-	// name; a source plugin renders them (fragments.go).
-	Fragments map[string]Fragment `json:"fragments,omitempty"`
 	// Use are the stack fragments the project uses, and Registries the
 	// namespaces their sources name: stack-fragments' keys, read by the
-	// fragment resolver plugin (uses.go). Deprecated fragments: is the
-	// older form.
+	// fragment resolver plugin (uses.go). The removed fragments:, presets:
+	// and patches: are refused (removed.go).
 	Use        rawUses       `json:"use,omitempty"`
 	Registries rawRegistries `json:"registries,omitempty"`
-	// Presets are named selections of fragments, features and inputs.
-	Presets map[string]Preset `json:"presets,omitempty"`
-	// Local is kind-compose.local.yml, when there is one.
-	Local *Local `json:"-"`
-	// Patches edit the rendered model, in order.
-	Patches []Patch `json:"patches,omitempty"`
 	// Manifests are Kubernetes object files and directories (a directory
 	// with a kustomization is built) the project owns besides what its
 	// compose files render: up applies them into its namespace, down
@@ -230,6 +221,9 @@ func Load(path, workDir string) (*File, error) {
 	} else if err := f.readFile(path); err != nil {
 		return nil, err
 	}
+	if err := checkLocalFile(f.Dir); err != nil {
+		return nil, err
+	}
 	if err := f.normalize(); err != nil {
 		if f.Path != "" {
 			return nil, fmt.Errorf("%s: %w", f.Path, err)
@@ -248,6 +242,9 @@ func (f *File) readFile(path string) error {
 	}
 	if verr := checkRequiredVersion(b); verr != nil {
 		return fmt.Errorf("%s: %w", path, verr)
+	}
+	if rerr := checkRemoved(b); rerr != nil {
+		return fmt.Errorf("%s: %w", path, rerr)
 	}
 	if uerr := yaml.UnmarshalStrict(b, f); uerr != nil {
 		return fmt.Errorf("%s: %w", path, uerr)
@@ -275,9 +272,6 @@ func (f *File) normalize() error {
 		return err
 	}
 	if err := f.checkPlugins(); err != nil {
-		return err
-	}
-	if err := f.checkFragments(); err != nil {
 		return err
 	}
 	if err := f.checkUses(); err != nil {

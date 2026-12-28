@@ -43,16 +43,7 @@ type GeneralOptions struct {
 	NoVCluster  bool     `long:"no-vcluster"`
 	Profiles    []string `long:"profile"`
 	EnvFiles    []string `long:"env-file"`
-	// The fragments' CLI layer (docs/design-fragments.md).
-	Preset   string   `long:"preset"`
-	Sets     []string `long:"set"`
-	Features []string `long:"feature"`
-	DryRun   bool     `long:"dry-run"`
-}
-
-// fragmentFlags are the general options' fragment flags.
-func (g GeneralOptions) fragmentFlags() kindcompose.FragmentFlags {
-	return kindcompose.FragmentFlags{Preset: g.Preset, Set: g.Sets, Feature: g.Features}
+	DryRun      bool     `long:"dry-run"`
 }
 
 // dryRunCommands are the commands that honor -dry-run: up, down and the
@@ -62,7 +53,6 @@ var dryRunCommands = map[string]bool{
 	cmdUp: true, cmdDown: true, cmdStart: true, cmdStop: true, cmdKill: true,
 	cmdPs: true, cmdLogs: true, cmdPort: true, cmdConfig: true, cmdConvert: true,
 	cmdImages: true, cmdLs: true, cmdKubeconfig: true, cmdDescribe: true, cmdVersion: true,
-	cmdFragmentList: true, cmdFragmentShow: true, cmdFragmentWhy: true, cmdFragmentDiff: true,
 }
 
 // generalOptionsUsage is the help block for the general options.
@@ -108,17 +98,6 @@ func generalOptionsUsage() string {
 
   -env-file=<path>
     An environment file to read instead of .env. Repeatable.
-
-  -preset=<name>
-    The preset from kind-compose.yml's presets: to render fragments with,
-    in place of the one kind-compose.local.yml selects.
-
-  -set=<instance>.<input>=<value>
-    Set one fragment input for this run, above every other layer. The
-    value is read as YAML: 3 is a number, [a, b] a list. Repeatable.
-
-  -feature=<instance>:+<name>
-    Turn a fragment's feature on (+) or off (-) for this run. Repeatable.
 
   -dry-run
     Say what the command would do, and change nothing. up and down make
@@ -213,9 +192,6 @@ var valueFlags = map[string]bool{
 	"--cluster":           true,
 	"--profile":           true,
 	"--env-file":          true,
-	"--preset":            true,
-	"--set":               true,
-	"--feature":           true,
 	"-e":                  true,
 	"--env":               true,
 	"-u":                  true,
@@ -265,7 +241,6 @@ func (m *Meta) options() kindcompose.Options {
 		Profiles:     g.Profiles,
 		EnvFiles:     g.EnvFiles,
 		DryRun:       g.DryRun,
-		Fragments:    g.fragmentFlags(),
 		Version:      Version,
 	}
 }
