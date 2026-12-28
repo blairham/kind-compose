@@ -1,13 +1,17 @@
 # kind-compose
 
 [![CI](https://github.com/blairham/kind-compose/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/kind-compose/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/blairham/kind-compose?sort=semver)](https://github.com/blairham/kind-compose/releases/latest)
 [![CodeQL](https://github.com/blairham/kind-compose/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/kind-compose/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/blairham/kind-compose/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/kind-compose)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/blairham/kind-compose/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/kind-compose)
+[![Go Reference](https://pkg.go.dev/badge/github.com/blairham/kind-compose.svg)](https://pkg.go.dev/github.com/blairham/kind-compose)
 [![Go version](https://img.shields.io/github/go-mod/go-version/blairham/kind-compose)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Run an unchanged `docker-compose.yml` on Kubernetes, with docker compose's commands.
+**kind-compose** (alias `kcompose`) runs an unchanged `docker-compose.yml` on Kubernetes, with docker
+compose's commands and flags. By default each project gets its own [kind](https://kind.sigs.k8s.io)
+cluster, created on the first `up`; an optional `kind-compose.yml` can point it at a shared kind cluster
+or any existing cluster through an explicit kube context. It is a CLI and a Go library: the CLI uses
+only the public API, so a program that embeds the library can do anything the CLI does.
 
 ```sh
 kind-compose up -d        # or: kcompose up -d
@@ -17,313 +21,131 @@ kind-compose exec db psql -U postgres
 kind-compose down
 ```
 
-By default each project gets its own [kind](https://kind.sigs.k8s.io) cluster, created on the first
-`up`. Your compose file keeps working with `docker compose` too.
+## Why
 
-## kind-compose.yml
+A compose file is the shortest description of a multi-service development environment, and most
+projects already have one. Running it on Kubernetes usually means translating it once and keeping two
+descriptions in step. kind-compose reads the compose file itself, with `compose-go`, the loader docker
+compose uses, so interpolation, `.env`, profiles, `extends` and overrides behave identically, and the
+file keeps working with `docker compose` too.
 
-Optional. It names the compose files and the clusters the project can run on:
+Where Kubernetes and docker disagree, kind-compose follows docker: one pod per replica with the
+service's own restart policy, `IfNotPresent` pulls, a 10s stop grace period, and a healthcheck that
+gates readiness rather than restarting the container. A compose field Kubernetes cannot honor is
+reported as a warning, never dropped silently.
 
-```yaml
-compose: docker-compose.yml   # or a list, layered like repeated -f
-targets:
-  local:
-    kind: {}                  # a kind cluster kind-compose creates and owns
-```
+And it **never touches what it did not create**: it never writes `~/.kube/config` for a project's own
+cluster, never changes your current kube context, and never modifies or deletes a cluster, namespace
+or object another tool made.
 
-Without it, kind-compose reads `compose.yaml` / `docker-compose.yml` and uses a local kind cluster.
+## What works
 
-When the machines and CI runners that deploy a project may have different kind-compose releases, the
-file can name the releases it needs, as a version range:
+| | |
+|---|---|
+| Commands | docker compose's: `up`, `down`, `ps`, `logs`, `exec`, `run`, `build`, `config`, `start`, `stop`, `restart`, `kill`, `rm`, `pull`, `push`, `images`, `port`, `ls`, plus `convert`, `describe` and `kubeconfig` |
+| Compose | builds, bind mounts, named volumes filled from the image as docker fills them, `configs:` and `secrets:`, healthchecks, `depends_on` conditions, published ports, placement constraints, GPUs |
+| Targets | a kind cluster per project, a shared kind cluster (optionally a vcluster per project on it), or an existing cluster through a named kube context, with images pushed to a registry |
+| Backends | clusters from [cluster-providers](https://github.com/blairham/cluster-providers) (kind, k3s, kind-aws, eks, existing), chosen by a `backends.yaml` |
+| Extras | `manifests:` for objects compose cannot spell, `x-kind-compose:` per service, `--dry-run` judged by the cluster's own admission |
+| Plugins | fragments from source plugins of the [plugin registry](https://github.com/blairham/plugin-registry), pinned in `kind-compose.lock` |
+| Library | the `kindcompose` package, and an engine for [stack-spec](https://github.com/blairham/stack-spec) stacks |
 
-```yaml
-requires:
-  kindCompose: ">= 0.15"
-```
-
-It is checked before anything else in the file, so an older release refuses with the installed and the
-required versions rather than stumbling on a key it does not know. A development build (`dev`, or a
-`make build` that is not exactly a tag) skips the check. Releases from before `requires.kindCompose`
-existed cannot honor it: to them it is just an unknown key.
-
-To run on a cluster you share with other projects and tools, such as `kind-k8s`, name it and mark it
-shared. The first `up` creates it if it does not exist, adds its context to your kubeconfig (without
-switching your current context), and mounts your home directory for bind mounts; every later `up`, from
-any project, uses it as it is. `down` never stops or deletes a shared cluster.
-
-```yaml
-targets:
-  local:
-    kind:
-      name: k8s          # kind context kind-k8s
-      shared: true
-      # create: never    # fail instead of creating it (or: up -create-cluster=never)
-      # isolation: vcluster
-```
-
-On a shared cluster each project gets its own namespace. With `isolation: vcluster` it gets its own
-virtual cluster ([vcluster](https://www.vcluster.com), OSS, pinned) in that namespace instead: its own
-CRDs, cluster-scoped objects and operators (two projects can each install Chaos Mesh), with network
-policy keeping other projects' pods out of it. `up` installs it (about 45s the first time, and about
-300 MiB while it runs), and `kubectl`, `describe` and every command after that talk to the vcluster.
-Images, named volumes, bind mounts and published ports work as on any shared cluster. `down` keeps the
-vcluster; `down -v` removes it with the namespace. A pod the host cluster refuses (over the vcluster's
-quota, or against a pod security level) is reported by `up --wait` with the host's reason.
-
-Any existing cluster — EKS, GKE, a colleague's kind — is a `context:` target. kind-compose uses the
-context you name, never your current one, and never creates or deletes the cluster:
-
-```yaml
-default: local
-targets:
-  local:
-    kind: {}
-  dev:
-    context: arn:aws:eks:us-east-1:123456789012:cluster/dev   # as `kubectl config get-contexts` shows it
-    namespace: my-app                  # default: the project name
-    registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com    # where built images are pushed
-    # volumeSize: 5Gi                  # named volumes become PVCs (default 1Gi)
-    # storageClass: gp3
-    # publish:                         # serve published ports from a cloud load balancer instead
-    #   type: loadBalancer             # of forwarding them to this machine
-    #   loadBalancerClass: service.k8s.aws/nlb
-    #   annotations: {service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing}
-```
-
-`kind-compose -target dev up -d` builds images for the cluster's architecture, pushes them, and starts
-the project there; published ports are forwarded to this machine until `down`. Bind mounts cannot reach
-a remote cluster, so they are refused. For EKS, log in first (`aws sso login`), and log docker in to ECR
-(`aws ecr get-login-password | docker login …`); ECR repositories must exist before the first push.
-
-`kind-compose -target dev --dry-run up -d` is the same run with nothing changed: it reports what would
-be built, pushed, created, recreated, kept and removed, and sends every object and pod to the cluster as
-a server-side dry run, so the cluster's validation, admission (Pod Security, policy webhooks) and RBAC
-judge exactly what `up` would apply. Problems are collected and reported together, with exit status 1.
-`down --dry-run` lists what `down` would stop and remove.
-
-### Extra Kubernetes objects
-
-Some objects have no compose spelling: a Role and RoleBinding for a service account, an Ingress, a
-NetworkPolicy. List them under `manifests:`, as files or directories relative to kind-compose.yml:
-
-```yaml
-manifests:
-  - k8s/rbac.yaml     # YAML or JSON documents (a `kind: List` is expanded)
-  - k8s/policies/     # every *.yaml, *.yml and *.json directly inside, by name
-  - k8s/ingress/      # a directory with a kustomization.yaml is built, as `kubectl kustomize` does
-```
-
-`up` applies them into the project's namespace, with the project's labels, after the Services,
-ConfigMaps and Secrets the pods rely on and before any pod, so a pod's `x-kind-compose.serviceAccount`
-can name a ServiceAccount from them. An object dropped from the list is deleted by the next `up`, and
-`down` deletes them all. `convert` prints them and `--dry-run` checks them with the API server. They
-must belong in the namespace: a cluster-scoped object (ClusterRole, a CRD, a Namespace, ...), one in
-another namespace, and one compose also renders are refused, and so is an object of that name that
-already exists in the namespace without being this project's: kind-compose never takes over, or
-deletes, what it did not create.
-
-### Plugins
-
-kind-compose is a host for plugins from the [plugin registry](https://github.com/blairham/plugin-registry),
-of two kinds:
-
-- **Provider plugins** are run with `kind-compose plugin exec <name>`. Since 0.18 kind-compose runs no
-  target through a plugin: a `provider: kind-aws` target runs on cluster-providers' kind-aws provider
-  (see Backends below).
-
-### Backends
-
-A project can instead run on a cluster from [cluster-providers](https://github.com/blairham/cluster-providers)
-(kind, k3s, kind-aws, eks, or an existing cluster), chosen by a `backends.yaml` beside kind-compose.yml, by
-`kind-compose/backends.yaml` in your config directory, or by flags. The file is
-[stack-spec](https://github.com/blairham/stack-spec)'s, shared with the other tools that read it:
-
-```yaml
-default: aws
-backends:
-  aws:
-    cluster:
-      provider: kind-aws
-      options: {config: kind-aws.yml}
-    vcluster: true                 # a vcluster per project, on a kind or kind-aws cluster
-    engine: kind-compose
-    engineOptions: {volumeSize: 5Gi}
-    blocks:
-      kind-compose:
-        cluster: shared            # the cluster's name; default kind-compose-<project>
-        # create: never
-        # namespace, registry, publish: as on a context: target
-```
-
-With a backend flag (`--backend`, `--cluster`, `--vcluster`, `--no-vcluster`), or a `backends.yaml` and no
-`--target`, the project runs on the backend; `--target` with a backend flag is an error. The provider
-makes the cluster when it is missing. A kind or kind-aws cluster runs the project as a shared kind cluster
-does (images loaded, volumes on the node, the port proxy); any other is reached through the kubeconfig its
-provider gives, as a `context:` target is. A kind-aws file's data services are installed into the project's
-namespace, and their `KIND_AWS_...` outputs reach the compose file as a kind-aws target's always have. `down` never
-stops or deletes the cluster; `down -v` removes the project's volumes and its data services.
-
-kind-compose.yml targets run the same way: each runs as the backend it translates to (a `kind:` target on the
-kind provider, a `context:` target on the existing provider, a kind-aws provider target on the kind-aws
-provider, or, when its file adopts a cluster by `context:`, on the existing provider with the file's data
-services), so nothing in kind-compose.yml has to change. One behavior changed with it: `down` no longer stops
-a project's own kind cluster. Its volumes survive as before, and `down -v` still deletes it. A cluster an
-earlier release made is adopted on the next `up`. `-target` still works and prints a deprecation notice;
-name the backend in `backends.yaml` and use `-backend` instead. Other provider plugins are refused, and so
-is a kind-aws file that adopts a vcluster. A kind-aws target whose plugin set up what the project runs on
-is refused until it is torn down with kind-compose 0.17 (`kind-compose down -v`).
-- **Source plugins** render reusable, versioned pieces of compose into the project, called fragments.
-  [kind-fragments](https://github.com/blairham/kind-fragments) (`kind-compose/source/fragments`) is one,
-  and publishes fragments for kafka, zookeeper, kafka-ui, postgres and postgres-exporter. The contract is
-  [docs/design-fragments.md](docs/design-fragments.md).
-
-A kind-aws target needs no plugin:
-
-```yaml
-targets:
-  local:
-    provider: kind-aws
-    config: kind-aws.yml   # the provider's own file
-    isolation: vcluster    # optional
-```
-
-A kind-aws target's cluster and the services beside the project come from its file; kind-compose
-runs the project on that cluster as it would on a shared kind cluster or a `context:` target. When the
-provider gives a kind cluster (kind-aws does), `registry`, `volumeSize`, `storageClass` and
-`publish: {type: loadBalancer}` work as on a `context:` target: volumes become claims of that class, ports
-are published through one LoadBalancer Service the cluster's controller serves, and built images are pushed
-to `registry` (for kind-aws, its ECR stand-in at `localhost:<ecr.port>`) instead of loaded. Without them it
-loads images, keeps volumes on its node and publishes through the port proxy. Under `isolation: vcluster`
-they work the same way: the claims and the Service are the vcluster's, synced to the host, where the
-provider's storage and load balancer controller serve them. `down`
-leaves the cluster and services alone; `down -v` removes the project's data services and volumes, and
-never deletes the cluster.
-
-Fragments are named under `fragments:`, each from a source plugin the project requires:
-
-```yaml
-requires:
-  sources:
-    kind-compose/source/fragments: "~> 0.6"
-fragments:
-  kafka:
-    from: kind-compose/fragment/kafka
-    version: "~> 0.3"
-    with: {partitions: 3}
-```
-
-Every command that loads the project renders them ahead of its own compose files; a fragment's outputs
-reach those files as `${FRAGMENT_<INSTANCE>_<OUTPUT>}`. `--preset`, `--set` and `--feature` change the
-inputs for one run, and `kind-compose fragments list|show|why|diff` shows what was rendered and why. A
-fragment instance can also name a service the target provides instead (`target:`, `service:`), such as
-kind-aws's MSK. See [docs/design-fragments.md](docs/design-fragments.md).
-
-`kind-compose init` resolves each to the newest version the range allows, verifies its signature,
-downloads it and pins it in `kind-compose.lock` beside `kind-compose.yml`. Commit the lock. Then every
-run uses exactly the pinned build, and in CI (`CI` set) a provider the lock lacks is an error, not a
-download. Downloads live in `~/.local/share/plugin-registry/plugins/`, the store every plugin-registry tool shares (`$XDG_DATA_HOME` moves
-it), each at a path that names it, such as `blairham/kind-compose-provider/kind-aws/0.18.0/kind-aws-provider`.
-
-- `kind-compose update` moves pins to the newest versions their ranges allow.
-- `kind-compose providers list|search|path|mirror` shows, finds, locates and mirrors them.
-- `kind-compose plugin exec kind-aws -- s3 sync ...` runs a provider's own command line at its locked
-  version.
-- `kind-compose dev link <address> <path>` runs a local build instead; `cache prune` removes downloads
-  no lock on this machine pins.
-
-## How compose maps onto Kubernetes
-
-| compose | Kubernetes |
-| --- | --- |
-| a service's container | one Pod per replica, `<service>-<n>`, restart policy from `restart:` |
-| `restart: always`/`unless-stopped` on a remote target | a StatefulSet running those same pods, so a lost node's pods come back |
-| `deploy.mode: global` on a remote target | a DaemonSet (`OnDelete`), one pod per node; kind-compose shows them as `<service>-<n>`, numbered by node name (on a kind cluster, one node: one pod, and a warning) |
-| service name on the network | a headless Service of that name (plus one per alias) |
-| `ports:` | a NodePort Service, published on the host by a small proxy container |
-| `build:` | `docker build`, then loaded into the kind node. `build.secrets` are passed as `--secret` from their top-level `secrets:` entry's `environment:` or `file:`; an undeclared secret or an unset variable is an error, not an empty mount |
-| bind mounts | kind `extraMounts` at the same path, then `hostPath` |
-| named volumes | directories on the kind node; kept by `down`, removed by `down -v` |
-| `configs:` / `secrets:` | ConfigMaps / Secrets, mounted at compose's paths |
-| `external: true` volumes, configs, secrets | the existing claim / ConfigMap / Secret of that name, never created or deleted |
-| `deploy.placement.constraints` | a nodeSelector (`node.labels.<k> == <v>`, hostname, os/arch) |
-| `gpus:` / GPU device reservations | the device plugin's resource (`nvidia.com/gpu`, `amd.com/gpu`) |
-| `x-kind-compose: {serviceAccount, tolerations, secretEnv, readinessHTTP, readinessTCP}` | the pod's service account and tolerations; environment variables from a Secret's keys in the project's namespace (`secretEnv: {NAME: {secret: <name>, key: <key>}}`, or `{composeSecret: <key>}` for one of the project's own compose secrets, which kind-compose renders and puts in the pod's hash; a name also in `environment:` is an error); and an httpGet readiness probe (`readinessHTTP: {path: /ready, port: 8080, scheme: HTTP}`, scheme HTTP or HTTPS), for an image with no shell or HTTP client for a `healthcheck:` to run, which replaces the probe a healthcheck would give; or a tcpSocket one (`readinessTCP: {port: 5432}`), ready while the port accepts a connection (give one of the two). docker compose ignores it |
-| `healthcheck:` | a readiness probe (also read from the image's `HEALTHCHECK`) |
-| `depends_on:` conditions | `up` starts each service once its dependencies meet them |
-
-### Restarts and lost pods
-
-| `restart:` (or `deploy.restart_policy.condition`) | pod `restartPolicy` | a killed container |
-| --- | --- | --- |
-| unset or `"no"` (compose's default) | `Never` | stays dead |
-| `on-failure[:N]` (`on-failure`) | `OnFailure` | restarts after a non-zero exit, which includes a SIGKILL |
-| `always`, `unless-stopped` (`any`) | `Always` | restarts |
-
-A container killed by a chaos tool, the OOM killer or a crash comes back only under `on-failure` or
-`always`/`unless-stopped`. A service whose recovery you test needs one of those; the default leaves it down.
-
-On a **kind** target every service runs as bare pods with no controller behind them. A pod deleted
-by anything other than kind-compose (`kubectl delete`, a chaos tool, a lost node) is not recreated
-until the next `kind-compose up`. There is nothing for `kubectl scale` or `kubectl rollout` to act
-on, so tools that scale a workload or stop it gracefully through its controller need a remote
-(`context:`) target, where `always`/`unless-stopped` services run under a StatefulSet.
-
-`kind-compose convert` prints the objects without touching a cluster. Compose features with no
-Kubernetes equivalent (`ulimits`, `devices`, ...) are reported as warnings, never silently dropped.
-
-kind-compose never writes to `~/.kube/config` or changes your current context. Point kubectl at
-the project's cluster with `export KUBECONFIG=$(kind-compose kubeconfig)`.
-
-## Install
+## Quick start
 
 ```sh
 brew install blairham/tap/kind-compose   # kind-compose, plus kcompose as a link to it
 make install                             # from a checkout, into $(go env GOPATH)/bin
 ```
 
-Needs docker (colima, Docker Desktop, ...) and nothing else: kind is used as a library.
+Or download a signed archive from the [releases](https://github.com/blairham/kind-compose/releases).
+It needs docker (colima, Docker Desktop, ...) and nothing else: kind is used as a library.
 
-## Use it from Go
+Then, in a directory with a `docker-compose.yml`:
 
-The engine behind the command line is the `github.com/blairham/kind-compose` package, and the
-command line uses nothing else, so a program can run a project in process:
-
-```go
-p, err := kindcompose.Open(ctx, kindcompose.Options{ProjectDir: dir, Stderr: os.Stderr})
-if err != nil {
-	return err
-}
-if err := p.Up(ctx, kindcompose.UpOptions{Detach: true, Wait: true}); err != nil {
-	return err
-}
-d, err := p.Describe(ctx) // the cluster, namespace and each service's pod selector
+```sh
+kind-compose up -d        # create the project's kind cluster, build, load and start
+kind-compose ps           # the containers, their health and published ports
+kind-compose down         # stop and remove the containers; named volumes are kept
+kind-compose down -v      # remove the volumes too, which deletes the project's cluster
 ```
 
-A program that runs projects on `context:` targets calls `kindcompose.ServeForwarder(os.Args[1:], os.Stderr)`
-first in `main`: `up` starts the background port-forwarder by running the program again. The API is
-pre-1.0 and may change between minor releases.
+[Getting started](docs/getting-started.md) walks through it with a built service, a bind mount, a
+named volume and a published port.
 
-### As a stack-spec engine
+## How it runs
 
-kind-compose is also an engine for [stack-spec](https://github.com/blairham/stack-spec) stacks,
-registered as `kind-compose`. It maps a stack's services onto compose (ports become `expose`,
-readiness a healthcheck or a native probe, secrets a key of a Secret in the environment's namespace)
-and runs them on the cluster a session opens, keeping nothing on this machine:
+`up` loads the compose files (and `kind-compose.yml`, if there is one), picks the target, and then:
 
-```go
-reg := engine.NewRegistry()
-if err := reg.Register(kindcompose.Driver()); err != nil {
-	return err
-}
-eng, err := reg.Open(kindcompose.EngineName, &kindcompose.EngineOptions{VolumeSize: "2Gi"})
+1. **renders** the project into Kubernetes objects, a pure step that `convert` prints without a
+   cluster: one Pod per replica named `<service>-<n>`, a headless Service per service name so names
+   resolve as on a compose network, ConfigMaps and Secrets;
+2. **creates or reuses** the cluster: for the default target, a kind cluster named
+   `kind-compose-<project>` whose node mounts the bind mounts' directories at the same paths;
+3. **builds and loads** images, keyed on a record of what it loaded last, so an unchanged image is not
+   loaded twice, and **fills** empty named volumes from the image;
+4. **applies** the objects and starts the services in `depends_on` order, each once its dependencies
+   meet their condition, recreating only the pods whose configuration changed;
+5. **publishes** ports through a small proxy container on the `kind` network, so a port change never
+   recreates the cluster and docker does the host binding.
+
+The project's kubeconfig is written to its state directory (`kind-compose kubeconfig` prints the
+path), not to `~/.kube/config`. The whole mapping is in [Compose on
+Kubernetes](docs/reference/compose-mapping.md), and every package in
+[Packages](docs/architecture/packages.md).
+
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | a compose project up on its own kind cluster, used, and torn down |
+| [kind-compose.yml reference](docs/reference/kind-compose-yml.md) | targets, shared clusters, vclusters, `context:` targets, `manifests:`, backends, plugins and fragments |
+| [Compose on Kubernetes](docs/reference/compose-mapping.md) | what each compose field becomes, restarts, and what is reported and ignored |
+| [Go API](docs/reference/go-api.md) | running a project from Go, and the stack-spec engine |
+| [CLI reference](docs/cli.md) | every command and option, generated from the commands' help |
+| [Packages](docs/architecture/packages.md) | what each package does, and the rule the tests enforce |
+| [Fragments design](docs/design-fragments.md) | the source plugin contract |
+| [Docs index](docs/README.md) | everything above, by kind |
+
+### Known gaps
+
+- On a kind target every service runs as bare pods: a pod deleted by anything but kind-compose (a
+  chaos tool, `kubectl delete`) is not recreated until the next `up`, and there is nothing for
+  `kubectl scale` or `kubectl rollout` to act on. Controllers are used only on `context:` targets.
+- `isolation: vcluster` works only on a shared kind cluster (or a backend's kind or kind-aws cluster),
+  not on a `context:` target, and a kind-aws file that adopts a vcluster is refused
+  ([#144](https://github.com/blairham/kind-compose/issues/144)).
+- A `context:` target refuses bind mounts, and its port forwarding is TCP only.
+- Some compose fields have no Kubernetes equivalent and are reported and ignored: `ulimits`,
+  `devices`, `security_opt`, `volumes_from`, `stop_signal`, `mac_address`, `external_links`, fixed
+  IP addresses, placement `!=` constraints and preferences, `max_replicas_per_node`, and
+  `exec --user`.
+- Target provider plugins were removed in 0.18: a `provider:` target other than kind-aws is refused.
+- As a stack-spec engine it refuses a `kubernetes:` block, builds, host ports, bind mounts and
+  secrets mounted as files.
+
+## Tests
+
+```sh
+go test -race ./...
 ```
 
-A stack's `compose:` block carries what the neutral model has no spelling for (`project`, and per
-service `restart`, `user`, `workingDir`, `hostname`, `stopGracePeriod`, `labels`, `serviceAccount`).
-A `kubernetes:` block is refused before anything runs, as are a build, a host port, a bind mount and a
-secret mounted as a file: the engine's capabilities say it offers none of them. Services are reached
-by name inside the cluster; `Endpoints` gives each port's `tcp://<service>.<namespace>.svc:<port>`.
+No docker or cluster needed: rendering is pure and the command tests stop short of one.
+`architecture_test.go` fails when a `command/` or `cmd/` file imports `internal/`, and the command
+tests fail when an option is missing from its help or `docs/cli.md` is stale (`make docs` regenerates
+it). CI also runs stack-spec's engine conformance suite and `examples/basic` on a backend on real kind
+clusters.
 
-See [docs/cli.md](docs/cli.md) for every command and option, [CONTRIBUTING.md](CONTRIBUTING.md)
-before opening a pull request, and [SECURITY.md](SECURITY.md) for what kind-compose can touch and
-how to verify a release.
+## Contributing
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. Contributions require a
+signed [CLA](CLA.md), and this project follows a [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report vulnerabilities privately, never in a public issue: see [SECURITY.md](SECURITY.md), which
+also says what kind-compose can touch on your machine. Releases are signed with cosign; see
+[Verifying a release](SECURITY.md#verifying-a-release).
+
+## License
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).

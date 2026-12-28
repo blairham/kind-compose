@@ -14,7 +14,7 @@ the container's own status.
 | Command | What it does |
 | --- | --- |
 | [`up`](#up) | Create and start containers |
-| [`down`](#down) | Stop and remove containers, then stop the cluster |
+| [`down`](#down) | Stop and remove containers; the cluster keeps running |
 | [`ps`](#ps) | List containers |
 | [`logs`](#logs) | View output from containers |
 | [`exec`](#exec) | Execute a command in a running container |
@@ -182,14 +182,14 @@ Up Options:
 
 ## down
 
-Stop and remove containers, then stop the cluster.
+Stop and remove containers; the cluster keeps running.
 
 ```text
 Usage: kind-compose down [options]
 
-  Stop and remove the project's containers and Kubernetes objects, then stop
-  the kind cluster's node. Named volumes live on that node and are kept, as
-  docker compose keeps them; the next up starts the node again.
+  Stop and remove the project's containers and Kubernetes objects. The
+  cluster keeps running: named volumes live on a kind cluster's node and are
+  kept, as docker compose keeps them, and the next up uses them again.
 
 General Options:
 
@@ -256,7 +256,9 @@ General Options:
 Down Options:
 
   -v, -volumes
-    Remove named volumes too: this deletes the kind cluster.
+    Remove named volumes too: on the project's own kind cluster this
+    deletes the cluster; on a shared one it removes only the project's
+    volumes.
 
   -rmi=<local|all>
     Remove images used by services: local removes only those built from a
