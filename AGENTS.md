@@ -143,7 +143,13 @@ context.
   directory is unchanged), and a `provider: kind-aws` target is the kind-aws provider on the cluster
   its file names, never deleted. A kind-aws file that adopts a cluster by its context (`context:`, and
   `kubeconfig:` against the file's directory or kubectl's files) is the existing provider with the
-  file's data services (`Block.ServicesFile`); one that adopts a vcluster (`vcluster:`) is refused. A
+  file's data services (`Block.ServicesFile`). One that adopts a vcluster (`vcluster:`, #144) is the
+  existing provider on the vcluster's host (`hostContext`, `hostKubeconfig`) with the vcluster layer on
+  it (`VClusterOptions` `{namespace: <hostNamespace>}`, `Block.VCluster` its name, `Block.Adopt`, never
+  `own`): `Backend` runs the project as `Remote` on the kubeconfig of the vcluster's session
+  (`target/vcadopt.go`; `up` ensures with `Adopt`, every other command looks it up), held open for the
+  process since the plugin's default exposure is a port-forward, and installs the data services
+  there; `down -v` never deletes the vcluster. A
   `context:` target without `kubeconfig:` reads the KUBECONFIG file holding its context
   (`clusters.DefaultKubeconfig`). `-target` still selects the target,
   and prints a deprecation notice.

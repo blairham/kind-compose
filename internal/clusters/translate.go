@@ -130,8 +130,11 @@ func DefaultKubeconfig(kubeContext string) string {
 // with the file's data services installed in the project's namespace, as
 // kind-aws's target provider plugin installed them there. The cluster is never
 // kind-compose's or kind-aws's to delete. A file that adopts a vcluster
-// (vcluster:) is refused: its services go into a vcluster on a host the
-// existing provider does not layer.
+// (vcluster:) is the existing provider on the vcluster's host
+// (hostContext, and hostKubeconfig or kubectl's files) with the vcluster
+// layer on it, in the file's hostNamespace, adopting the vcluster by its
+// name; the project and its data services run inside it, and the vcluster
+// is never deleted.
 func adopted(name string, t config.Target, res *backends.Resolved, block *Block) error {
 	raw, err := os.ReadFile(t.ProviderConfig) //nolint:gosec // the project's own file
 	if err != nil {
@@ -141,21 +144,36 @@ func adopted(name string, t config.Target, res *backends.Resolved, block *Block)
 	if err = yaml.Unmarshal(raw, &f); err != nil {
 		return fmt.Errorf("target %s: kind-aws config: %w", name, err)
 	}
-	if f.AdoptVCluster != nil {
-		return fmt.Errorf("target %s: kind-aws config %s adopts vcluster %s, which kind-compose cannot run: "+
-			"tear it down with kind-compose 0.17, or name the shared kind cluster with isolation: vcluster instead",
-			name, t.ProviderConfig, f.AdoptVCluster.Name)
+	block.ServicesFile = t.ProviderConfig
+	res.Provider.Value = existing.Name()
+	if v := f.AdoptVCluster; v != nil {
+		if v.Name == "" || v.HostContext == "" || v.HostNamespace == "" {
+			return fmt.Errorf("target %s: kind-aws config %s: vcluster: needs name, hostContext and hostNamespace",
+				name, t.ProviderConfig)
+		}
+		res.ProviderOptions.Value = &existing.Options{
+			Kubeconfig: fileKubeconfig(t.ProviderConfig, v.HostKubeconfig, v.HostContext), Context: v.HostContext,
+		}
+		res.VCluster.Value = true
+		res.VClusterOptions.Value = map[string]any{"namespace": v.HostNamespace}
+		block.VCluster, block.Adopt = v.Name, true
+		return nil
 	}
-	kc := f.AdoptKubeconfig
+	res.ProviderOptions.Value = &existing.Options{
+		Kubeconfig: fileKubeconfig(t.ProviderConfig, f.AdoptKubeconfig, f.AdoptContext), Context: f.AdoptContext,
+	}
+	res.VCluster.Value = t.Isolation == config.IsolationVCluster
+	return nil
+}
+
+// fileKubeconfig is a kind-aws file's kubeconfig: kc against the file's
+// directory, or, when it names none, the kubectl file holding kubeContext.
+func fileKubeconfig(file, kc, kubeContext string) string {
 	switch {
 	case kc == "":
-		kc = DefaultKubeconfig(f.AdoptContext)
+		return DefaultKubeconfig(kubeContext)
 	case !filepath.IsAbs(kc):
-		kc = filepath.Join(filepath.Dir(t.ProviderConfig), kc)
+		return filepath.Join(filepath.Dir(file), kc)
 	}
-	res.Provider.Value = existing.Name()
-	res.ProviderOptions.Value = &existing.Options{Kubeconfig: kc, Context: f.AdoptContext}
-	res.VCluster.Value = t.Isolation == config.IsolationVCluster
-	block.ServicesFile = t.ProviderConfig
-	return nil
+	return kc
 }

@@ -80,6 +80,13 @@ type Block struct {
 	// kind-compose.yml kind-aws target whose file adopts a cluster by its
 	// context. Only FromTarget sets it; backends.yaml cannot.
 	ServicesFile string `yaml:"-"`
+	// VCluster names the vcluster a kind-aws file adopts (vcluster:), on
+	// the host the provider gives: the project runs inside it, on the
+	// vcluster layer opened over that host with the backend's vcluster
+	// options, and Adopt lets the layer take one it did not make. Only
+	// FromTarget sets them; backends.yaml cannot.
+	VCluster string `yaml:"-"`
+	Adopt    bool   `yaml:"-"`
 }
 
 // Publish is a backend's publish block, as kind-compose.yml's.

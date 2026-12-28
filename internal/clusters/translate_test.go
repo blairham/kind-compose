@@ -122,18 +122,40 @@ func TestFromTargetProviders(t *testing.T) {
 		t.Errorf("adopting block %+v", b)
 	}
 
-	// One that adopts a vcluster is refused, naming what to do.
+	// One that adopts a vcluster is the existing provider on the
+	// vcluster's host (its kubeconfig against the file's directory), with
+	// the vcluster layer in the file's host namespace, adopting the
+	// vcluster by its name and never owning it; the data services go into
+	// the project's namespace inside it.
 	vc := filepath.Join(dir, "adopt-vc.yml")
-	if err := os.WriteFile(
-		vc,
-		[]byte("context: vcluster-shop\nvcluster: {name: shop, hostContext: kind-k8s}\n"),
-		0o600,
-	); err != nil {
+	if err = os.WriteFile(vc, []byte("context: vcluster-shop\nvcluster: "+
+		"{name: shop, hostContext: kind-k8s, hostKubeconfig: host/config, hostNamespace: team-shop}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: vc}, home); err == nil ||
-		!strings.Contains(err.Error(), "0.17") {
-		t.Errorf("an adopting vcluster file gave %v, want a refusal naming 0.17", err)
+	tr, ok, err = FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: vc, Namespace: "shop"}, home)
+	if err != nil || !ok {
+		t.Fatalf("an adopting vcluster file: ok %v, %v", ok, err)
+	}
+	if o, isExisting := tr.Resolved.ProviderOptions.Value.(*existing.Options); !isExisting ||
+		o.Context != "kind-k8s" || o.Kubeconfig != filepath.Join(dir, "host", "config") {
+		t.Errorf("adopting vcluster options %+v", tr.Resolved.ProviderOptions.Value)
+	}
+	vo, _ := tr.Resolved.VClusterOptions.Value.(map[string]any)
+	if !tr.Resolved.VCluster.Value || vo["namespace"] != "team-shop" {
+		t.Errorf("vcluster %v, options %v", tr.Resolved.VCluster.Value, tr.Resolved.VClusterOptions.Value)
+	}
+	if b := block(t, tr); b.Own || !b.Adopt || b.VCluster != "shop" || b.ServicesFile != vc || b.Namespace != "shop" {
+		t.Errorf("adopting vcluster block %+v", b)
+	}
+	// One without its host is refused, naming what it needs.
+	bad := filepath.Join(dir, "adopt-vc-bad.yml")
+	if err = os.WriteFile(bad, []byte("context: vcluster-shop\nvcluster: {name: shop, hostContext: kind-k8s}\n"),
+		0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: bad}, home); err == nil ||
+		!strings.Contains(err.Error(), "hostNamespace") {
+		t.Errorf("a vcluster without its host namespace gave %v", err)
 	}
 	if _, ok, err := FromTarget("x", config.Target{Provider: "someone-else"}, home); ok || err != nil {
 		t.Errorf("another provider was translated: %v, %v", ok, err)

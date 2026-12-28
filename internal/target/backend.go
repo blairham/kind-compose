@@ -66,6 +66,9 @@ type Backend struct {
 	provider string
 	ref      cluster.Ref
 	nodes    bool
+	// vcSession is the session to an adopted vcluster, held open for the
+	// process: an exposure such as a port-forward lives as long as it does.
+	vcSession cluster.Session
 }
 
 // BackendOptions are what a Backend needs besides the resolved backend.
@@ -131,7 +134,7 @@ func NewBackend(project string, res *backends.Resolved, rt *clusters.Runtime, o 
 // innerTarget is how the project runs on the cluster: see Backend.
 func (b *Backend) innerTarget(t config.Target) (Target, error) {
 	if !b.nodes {
-		if b.res.VCluster.Value {
+		if b.res.VCluster.Value && !b.adoptsVCluster() {
 			return nil, fmt.Errorf(
 				"a vcluster needs a kind cluster kind-compose reaches the node of (%v), and the backend's provider is %s",
 				nodeProviders,
@@ -144,6 +147,9 @@ func (b *Backend) innerTarget(t config.Target) (Target, error) {
 			return nil, err
 		}
 		r.describe = b.provider + " cluster " + b.ref.Name
+		if b.adoptsVCluster() {
+			r.describe = "vcluster " + b.block.VCluster + " on " + b.provider + " cluster " + b.contextName()
+		}
 		return r, nil
 	}
 	k, err := NewKind(b.project, &config.KindTarget{Name: b.ref.Name, Shared: true, Create: config.CreateNever})
@@ -334,7 +340,14 @@ func (b *Backend) Publish(ctx context.Context, ports []Port) error {
 func (b *Backend) Bindings(ctx context.Context) ([]Binding, error) { return b.inner.Bindings(ctx) }
 
 // Connect implements Target.
-func (b *Backend) Connect(ctx context.Context) (*Cluster, error) { return b.inner.Connect(ctx) }
+func (b *Backend) Connect(ctx context.Context) (*Cluster, error) {
+	if b.adoptsVCluster() {
+		if err := b.openAdopted(ctx, nil, false); err != nil {
+			return nil, err
+		}
+	}
+	return b.inner.Connect(ctx)
+}
 
 // Up implements Target: the provider makes the cluster when it is missing
 // (unless create is never), then the project runs on it, then a kind-aws
@@ -380,7 +393,12 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 			return nil, xerr
 		}
 	}
-	if !b.nodes {
+	switch {
+	case b.adoptsVCluster():
+		if verr := b.openAdopted(ctx, p, !req.DryRun); verr != nil {
+			return nil, verr
+		}
+	case !b.nodes:
 		if kerr := b.writeKubeconfig(ctx, p); kerr != nil {
 			return nil, kerr
 		}
@@ -416,6 +434,11 @@ func (b *Backend) writeKubeconfig(ctx context.Context, p cluster.Provider) error
 		return err
 	}
 	defer s.Close() //nolint:errcheck // a session holds nothing to flush
+	return b.writeSessionKubeconfig(ctx, s)
+}
+
+// writeSessionKubeconfig writes s's kubeconfig as writeKubeconfig does.
+func (b *Backend) writeSessionKubeconfig(ctx context.Context, s cluster.Session) error {
 	raw, err := s.Kubeconfig(ctx)
 	if err != nil {
 		return err
@@ -468,6 +491,18 @@ func (b *Backend) install(ctx context.Context, w io.Writer, p cluster.Provider, 
 // session is the session the add-on installs on: the cluster's, or the
 // vcluster's, layered on it.
 func (b *Backend) session(ctx context.Context, p cluster.Provider, c *Cluster) (cluster.Session, error) {
+	if b.adoptsVCluster() {
+		vp, err := b.layer(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = vp.Lookup(ctx, b.vclusterRef()); errors.Is(err, cluster.ErrNotFound) {
+			return nil, ErrNotRunning
+		} else if err != nil {
+			return nil, err
+		}
+		return vp.Open(ctx, b.vclusterRef())
+	}
 	vc, ok := b.inner.(*VCluster)
 	if !ok {
 		return p.Open(ctx, b.ref)

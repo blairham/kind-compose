@@ -119,6 +119,22 @@ jobs:
           "$kc" down --volumes
           # A cluster the block does not own is never deleted.
           docker inspect kind-compose-basic-control-plane >/dev/null
+||||||| parent of dab6518 (fix: adopt a vcluster from a kind-aws file again)
+        run: |
+          set -eux
+          cp -R examples/basic "$RUNNER_TEMP/adopt"
+          cd "$RUNNER_TEMP/adopt"
+          kc="$RUNNER_TEMP/kind-compose"
+          go run sigs.k8s.io/kind get kubeconfig --name kind-compose-basic > host.kubeconfig
+          printf 'context: vcluster-adopted\nvcluster:\n  name: adopted\n  hostContext: kind-kind-compose-basic\n  hostKubeconfig: host.kubeconfig\n  hostNamespace: vc-adopted\n' > kind-aws.yml
+          printf 'compose: docker-compose.yml\ntargets:\n  aws:\n    provider: kind-aws\n    config: kind-aws.yml\n' > kind-compose.yml
+          env -u CI "$kc" init
+          "$kc" up --detach --wait
+          "$kc" ps | grep web
+          "$kc" down --volumes
+          # The file adopted the vcluster: down -v leaves it on its host.
+          kubectl --kubeconfig host.kubeconfig get namespace vc-adopted
+          kubectl --kubeconfig host.kubeconfig delete namespace vc-adopted --wait
       - name: A kind-compose.yml target runs as the backend it translates to
         run: |
           set -eux

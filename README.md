@@ -111,8 +111,9 @@ Kubernetes](docs/reference/compose-mapping.md), and every package in
   chaos tool, `kubectl delete`) is not recreated until the next `up`, and there is nothing for
   `kubectl scale` or `kubectl rollout` to act on. Controllers are used only on `context:` targets.
 - `isolation: vcluster` works only on a shared kind cluster (or a backend's kind or kind-aws cluster),
-  not on a `context:` target, and a kind-aws file that adopts a vcluster is refused
-  ([#144](https://github.com/blairham/kind-compose/issues/144)).
+  not on a `context:` target. A kind-aws file that adopts a vcluster runs in it, but with the vcluster
+  plugin's default port-forward exposure its API is reachable only while a command runs, so published
+  ports are not served between commands.
 - A `context:` target refuses bind mounts, and its port forwarding is TCP only.
 - Some compose fields have no Kubernetes equivalent and are reported and ignored: `ulimits`,
   `devices`, `security_opt`, `volumes_from`, `stop_signal`, `mac_address`, `external_links`, fixed
