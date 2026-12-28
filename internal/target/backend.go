@@ -19,6 +19,7 @@ import (
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
+	"github.com/blairham/cluster-providers/runtime"
 	kindawsaddons "github.com/blairham/kind-aws/addons"
 	kindawsconfig "github.com/blairham/kind-aws/addons/config"
 	kindaws "github.com/blairham/kind-aws/provider"
@@ -57,7 +58,7 @@ const backendContext = "kind-compose"
 type Backend struct {
 	block    clusters.Block
 	inner    Target
-	drivers  *cluster.Registry
+	rt       *clusters.Runtime
 	res      *backends.Resolved
 	services *kindawsconfig.File
 	project  string
@@ -81,14 +82,15 @@ type BackendOptions struct {
 // for their ref.
 var nodeProviders = []string{kind.Name(), kindaws.Name()}
 
-// NewBackend returns the target for a resolved backend.
-func NewBackend(project string, res *backends.Resolved, drivers *cluster.Registry, o BackendOptions) (*Backend, error) {
+// NewBackend returns the target for a resolved backend, on clusters from
+// rt.
+func NewBackend(project string, res *backends.Resolved, rt *clusters.Runtime, o BackendOptions) (*Backend, error) {
 	base, err := StateDir()
 	if err != nil {
 		return nil, err
 	}
 	b := &Backend{
-		drivers: drivers, res: res, project: project,
+		rt: rt, res: res, project: project,
 		dir:      filepath.Join(base, compose.DNSName(project)),
 		provider: res.Provider.Value,
 	}
@@ -153,7 +155,7 @@ func (b *Backend) innerTarget(t config.Target) (Target, error) {
 	if !b.res.VCluster.Value {
 		return k, nil
 	}
-	return NewVCluster(k)
+	return NewVCluster(k, b.rt, b.res.VClusterOptions.Value)
 }
 
 // absolutePaths makes the provider options' file paths absolute against
@@ -243,16 +245,17 @@ func ReadBackendRecord(project string) (*backends.Record, error) {
 // open opens the provider. Up passes the bind mounts' roots, which a kind
 // or kind-aws cluster mounts when it is made.
 func (b *Backend) open(ctx context.Context, roots []string) (cluster.Provider, error) {
-	opts := providerOptions(b.res.ProviderOptions.Value, roots)
-	settings := cluster.Settings{
-		Owner:    clusters.Owner,
-		StateDir: filepath.Join(b.dir, "..", ".clusters"),
-		Env:      os.Environ(),
+	return b.rt.Open(ctx, b.provider, providerOptions(b.res.ProviderOptions.Value, roots))
+}
+
+// RuntimeStateDir is where the providers kind-compose opens keep their
+// files: .clusters in the state directory.
+func RuntimeStateDir() (string, error) {
+	base, err := StateDir()
+	if err != nil {
+		return "", err
 	}
-	if abs, err := filepath.Abs(settings.StateDir); err == nil {
-		settings.StateDir = abs
-	}
-	return b.drivers.Open(ctx, b.provider, opts, settings)
+	return filepath.Abs(filepath.Join(base, ".clusters"))
 }
 
 // providerOptions are the backend's provider options with what kind-compose
@@ -389,6 +392,9 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 	if err := b.install(ctx, w, p, c, true); err != nil {
 		return nil, err
 	}
+	if err := b.addons(ctx, w, p, c, true); err != nil {
+		return nil, err
+	}
 	return c, b.writeRecord()
 }
 
@@ -477,17 +483,87 @@ func (b *Backend) session(ctx context.Context, p cluster.Provider, c *Cluster) (
 		}
 		host = hc
 	}
-	vp, err := vc.vcProvider(host, nil)
+	lp, err := vc.vcProvider(ctx, host, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = lp.Lookup(ctx, vc.ref()); errors.Is(err, cluster.ErrNotFound) {
+		return nil, ErrNotRunning
+	} else if err != nil {
+		return nil, err
+	}
+	exp, err := vc.expose(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	vp, err := vc.vcProvider(ctx, host, nil, exp)
 	if err != nil {
 		return nil, err
 	}
 	return vp.Open(ctx, vc.ref())
 }
 
+// addons installs (or, with up false, uninstalls, last first) the backend's
+// add-ons (its addons: lists, --addon and overrides) on the environment's
+// cluster: the provider's, or the vcluster's layered on it. Each comes from
+// the runtime: compiled in, or the plugin cluster/addon/<name>.
+//
+// The runtime's own Up is not used: it ensures the cluster itself, where
+// kind-compose has already looked it up, created it only as create allows,
+// claimed or recreated it and started its node, and it would refuse a
+// shared cluster kind-compose did not make.
+func (b *Backend) addons(ctx context.Context, w io.Writer, p cluster.Provider, c *Cluster, up bool) error {
+	choices := runtime.AddonChoices(b.res)
+	if len(choices) == 0 {
+		return nil
+	}
+	s, err := b.session(ctx, p, c)
+	if err != nil {
+		return err
+	}
+	defer s.Close() //nolint:errcheck // a session holds nothing to flush
+	opened := make([]addon.Addon, 0, len(choices))
+	for _, ch := range choices {
+		a, err := b.openAddon(ctx, ch)
+		if err != nil {
+			return err
+		}
+		opened = append(opened, a)
+	}
+	if !up {
+		for _, a := range slices.Backward(opened) {
+			output.Progress(w, "Uninstalling add-on %s", a.Name())
+			if err := a.Uninstall(ctx, s); err != nil {
+				return fmt.Errorf("uninstalling %s: %w", a.Name(), err)
+			}
+		}
+		return nil
+	}
+	for _, a := range opened {
+		output.Progress(w, "Installing add-on %s", a.Name())
+		if _, err := a.Install(ctx, s); err != nil {
+			return fmt.Errorf("installing %s: %w", a.Name(), err)
+		}
+	}
+	return nil
+}
+
+// openAddon opens one add-on with the options stack-spec decoded for it.
+func (b *Backend) openAddon(ctx context.Context, ch runtime.AddonChoice) (addon.Addon, error) {
+	if _, err := b.rt.Addon(ctx, ch.Name); err != nil {
+		return nil, err
+	}
+	a, err := b.rt.Addons.Open(ctx, ch.Name, ch.Value, b.rt.Settings())
+	if err != nil {
+		return nil, fmt.Errorf("opening add-on %s: %w", ch.Name, err)
+	}
+	return a, nil
+}
+
 // Down implements Target. With volumes it uninstalls the data services
 // first, and removes the record last.
 func (b *Backend) Down(ctx context.Context, w io.Writer, req DownRequest) error {
-	if req.Volumes && !req.DryRun && b.services != nil {
+	if req.Volumes && !req.DryRun && (b.services != nil || len(b.res.Addons) > 0) {
 		if err := b.uninstall(ctx, w); err != nil {
 			return err
 		}
@@ -513,7 +589,8 @@ func (b *Backend) Down(ctx context.Context, w io.Writer, req DownRequest) error 
 	return nil
 }
 
-// uninstall removes the data services from a cluster that is still there.
+// uninstall removes the add-ons, then the data services, from a cluster
+// that is still there.
 func (b *Backend) uninstall(ctx context.Context, w io.Writer) error {
 	p, err := b.open(ctx, nil)
 	if err != nil {
@@ -523,6 +600,11 @@ func (b *Backend) uninstall(ctx context.Context, w io.Writer) error {
 	case errors.Is(err, cluster.ErrNotFound):
 		return nil
 	case err != nil:
+		return err
+	}
+	if err := b.addons(ctx, w, p, nil, false); errors.Is(err, ErrNotRunning) {
+		return nil // a vcluster already gone took its add-ons with it
+	} else if err != nil {
 		return err
 	}
 	return b.install(ctx, w, p, nil, false)

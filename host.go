@@ -13,6 +13,7 @@ import (
 
 	"github.com/blairham/plugin-registry/host"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/forward"
 	"github.com/blairham/kind-compose/internal/interrupt"
 	"github.com/blairham/kind-compose/internal/plugins"
@@ -85,3 +86,7 @@ func HandleInterrupts(cleanup func()) { interrupt.Install(cleanup) }
 // ProviderAddress is the plugin registry address of the provider plugin
 // a provider: target names.
 func ProviderAddress(name string) string { return plugins.ProviderAddress(name) }
+
+// EnvSet is the environment variable a command line reads into
+// [Options.SetEnv]: ';'-separated -set assignments.
+const EnvSet = clusters.EnvSet

@@ -68,10 +68,17 @@ context.
   `Host` builds the `host.Host` for kind-compose.yml (lock `kind-compose.lock` beside it,
   plugins in the store every host shares, `$XDG_DATA_HOME/plugin-registry/plugins`), and the registry's shared commands
   (`init`, `update`, `providers ...`, `cache prune`, `dev ...`, wired in `command/registry.go`) come from
-  its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. kind-compose
-  runs no provider plugin itself: a `providers:` entry is there for `plugin exec`. The only plugin it
-  launches is stack-fragments' resolver (`internal/plugins/stack.go`); `internal/interrupt`'s test
-  binary serves a fake one to prove Ctrl-C stops it (#104).
+  its `hostcmd` package. `command/plugin.go` adds `plugin exec` and the group parents. A
+  `kind-compose/provider/<name>` entry is there for `plugin exec` only. The host speaks
+  cluster-providers' provider and add-on families and stack-spec's engine family, and requires
+  `clusters.DefaultPlugins` (k3s, eks, vcluster, chaosmesh, k8s-rigging, docker-compose, each with a
+  pinned range) on top of which the backends files' `plugins:` and then `requires.providers` replace
+  ranges plugin by plugin (`require`, comparing parsed addresses). So a project that names none of
+  them still resolves them, and `init` pins them all: offline use needs one `init` first.
+  `plugins.Source` is the runtime's `Source`, building the host on first use. stack-fragments'
+  resolver is launched by `internal/plugins/stack.go`; `internal/interrupt`'s test binary serves a
+  fake one to prove Ctrl-C stops it (#104). The runtime's plugins are go-plugin managed clients too,
+  so `goplugin.CleanupClients` in `command.Run` stops them the same way.
 - `internal/compose/` — loads compose files with `compose-go`, the loader docker compose uses, so
   interpolation, `.env`, profiles, extends and overrides behave identically.
 - `internal/render/` — compose project → Kubernetes objects. Pure: everything target-specific comes in
@@ -82,18 +89,31 @@ context.
   `target.New` refuses a `provider:` target no backend runs (`PluginTargetError`), and
   `engine.targetFor` refuses one an earlier release recorded in `provider-<target>/provider.json`
   (`ProviderRecordError`), since only that release can tear it down.
-- `internal/clusters/` and `internal/target/backend.go`: backends. `clusters` registers the
-  cluster providers (kind, existing, k3s, eks, kind-aws), kind-compose's engine entry and its
-  `kind-compose` block in stack-spec's `backends` registry, and resolves backends.yaml (the project's,
-  then `kind-compose/backends.yaml` in the user config dir), the flags and the last run's record
-  (`backend.json` in the state dir). `engine.selectTarget` uses a backend when a backend flag is given,
+- `internal/clusters/` and `internal/target/backend.go`: backends. Clusters come from the
+  **cluster-providers runtime** (`clusters.Runtime`, `NewRuntime`): kind, existing, docker and
+  kind-aws compiled in; k3s, eks and the vcluster layer are plugins (`cluster/provider/<name>`), as is
+  every add-on but prometheus and standins, so neither those providers' libraries nor the AWS SDK are
+  in go.mod. `Runtime.Registry` registers the runtime's providers and add-ons (`rt.AddTo`),
+  kind-compose's engine entry and its `kind-compose` block in stack-spec's `backends` registry;
+  `clusters.Resolve` resolves backends.yaml (the project's, then `kind-compose/backends.yaml` in the
+  user config dir), the flags and the last run's record (`backend.json` in the state dir), **launching
+  only the plugins the backend needs**: the files' `plugins:`, and a default plugin for each
+  `UnknownError` provider or add-on (and the vcluster layer when it is on) that `DefaultPlugins` has,
+  resolving again until nothing is missing. Then `backends.Override` applies `KIND_COMPOSE_SET` and
+  `--set` (also to a translated kind-compose.yml target, in `engine.targetFor`). `engine.selectTarget`
+  uses a backend when a backend flag is given (`--set` is not one),
   or a backends.yaml exists and `--target` is not. `Backend` makes the cluster through its provider
   (Settings owner `kind-compose`; never stopped, and deleted only by `down -v` under a block with `own`) and runs the project with
   the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
   `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
   services are kind-aws's `addons.Services` in the project's namespace, whose outputs the backend
   offers as a target's; the cluster itself is made with `clusterOnly`, so
-  they never also run in its own instance. A kind or kind-aws cluster the provider makes mounts the
+  they never also run in its own instance. A backend's `addons:` (`Resolved.Addons`) are installed
+  after the project is up, through the runtime's add-on drivers (compiled in or plugins), on the
+  environment's session (the provider's, or the vcluster's: `Backend.session`), and uninstalled by
+  `down -v`, last first. `rt.Up` is not used: it ensures the cluster itself, which would skip
+  kind-compose's lookup, `create: never`, claim and node start, and refuse a shared cluster kind-compose
+  did not make. A kind or kind-aws cluster the provider makes mounts the
   project's bind-mount roots (`providerOptions`), as `Kind` does for a cluster it creates. CI's `Backend (kind)` job runs
   `examples/basic` on a backend and in a vcluster on it.
   **kind-compose.yml targets run as the backends they translate to** (`clusters.FromTarget`,
@@ -185,12 +205,19 @@ context.
   by image ID: two projects that built the same content share one, and removing it would pull the
   image from under the other project's pods. It also drops them from `images.json`, so the next `up`
   loads them again.
-- **`isolation: vcluster` on a shared kind cluster** runs the project in its own vcluster (OSS, pinned
-  `VClusterVersion`, installed by cluster-providers' `vcluster` provider with a `nodeProxy` exposure) in the project's host namespace.
+- **`isolation: vcluster` on a shared kind cluster** runs the project in its own vcluster (OSS,
+  installed by the vcluster plugin, `cluster/provider/vcluster` through the runtime, opened with
+  `OpenOn` on the existing provider over the kind target's kubeconfig) in the host namespace
+  `vcluster-<project>`, or the backend's `vcluster.namespace`/`namespacePrefix`.
   `VCluster` wraps `Kind`: everything on the node (images, volumes, binds, the port proxy) is the kind
   target's, because synced pods run there and a NodePort Service inside the vcluster gets the host's
   node port; only the API is the vcluster's. That API is reached through a second proxy container
-  (`<cluster>-<project>-vc`) to the vcluster Service's https node port, not a port-forward, which drops.
+  (`<cluster>-<project>-vc`) to the vcluster Service's https node port, not a port-forward, which drops:
+  the plugin's **node-port exposure** with `nodePort` chosen by kind-compose (`VCluster.expose`: the
+  running Service's, else the one the proxy's label records if still free, else a free one hashed from
+  the project's name) and `address` the proxy's loopback port, started before `Ensure` since the
+  address's host goes in the certificate. A backend's `vcluster:` options pass through (`values`
+  merged over kind-compose's, `namespace`, `timeout`); its own `exposure` is refused.
   Its kubeconfig (`vcluster.kubeconfig` in the state dir) comes from the provider's session, re-pointed at
   that proxy, context `vcluster-<project>`. Values: network policy on, with ingress from the kind
   network's subnets (published ports arrive from the node's address) and egress to

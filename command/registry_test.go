@@ -19,7 +19,9 @@ import (
 	"github.com/blairham/plugin-registry/signature"
 	"github.com/blairham/plugin-registry/source"
 	"github.com/blairham/plugin-registry/version"
+	"github.com/sigstore/sigstore-go/pkg/sign"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
 )
 
@@ -99,6 +101,7 @@ func newRegistryProject(t *testing.T) registryProject {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publishDefaultPlugins(t, layout, kp)
 
 	cfg := "requires:\n  providers:\n    kind-compose/provider/fake: \"~> 0.1\"\n" +
 		"mirrors:\n  ghcr.io/blairham: " + source.LayoutScheme + layout + "\n"
@@ -108,6 +111,52 @@ func newRegistryProject(t *testing.T) registryProject {
 	t.Chdir(p.dir)
 	p.layout = layout
 	return p
+}
+
+// publishDefaultPlugins publishes a stand-in for each plugin kind-compose
+// requires by default (clusters.DefaultPlugins) to the layout, at a version
+// its range allows, so init and first use can pin them as they would from
+// ghcr.io. None of them is ever run.
+func publishDefaultPlugins(t *testing.T, layout string, kp sign.Keypair) {
+	t.Helper()
+	families := map[string]string{
+		"cluster/provider": "cluster-provider", "cluster/addon": "cluster-addon", "stack/engine": "stack-engine",
+	}
+	plat := artifact.Platform{OS: host.Platform().OS, Architecture: host.Platform().Architecture}
+	for short, constraint := range clusters.DefaultPlugins {
+		a, err := address.Parse(
+			short,
+			address.Defaults{Namespace: config.RegistryNamespace, Types: config.RuntimePluginTypes},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := version.ParseConstraint(constraint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v version.Version
+		for _, s := range []string{"0.0.0", "0.1.0"} {
+			if v, err = version.Parse(s); err == nil && c.Allows(v) {
+				break
+			}
+		}
+		dst, err := source.Open(t.Context(), source.LayoutScheme+layout, a.Repository(), source.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = publish.Publish(t.Context(), publish.Options{
+			Target:   dst,
+			Signer:   signature.KeySigner{Keypair: kp},
+			Address:  a,
+			Version:  v,
+			Family:   families[a.Type()],
+			Protocol: 1,
+			Binaries: []artifact.Binary{{Platform: plat, Data: []byte("#!/bin/sh\nexit 1\n")}},
+		}); err != nil {
+			t.Fatalf("publishing %s: %v", a, err)
+		}
+	}
 }
 
 func registryCLI(t *testing.T, want int, args ...string) (string, string) {
@@ -132,6 +181,13 @@ func TestInitPinsTheRequiredProvider(t *testing.T) {
 	}
 	if !strings.Contains(string(lock), "kind-compose/provider/fake") {
 		t.Fatalf("the lock does not name the provider:\n%s", lock)
+	}
+	// The plugins kind-compose requires by default are pinned beside it,
+	// so a later run needs no network.
+	for short := range clusters.DefaultPlugins {
+		if !strings.Contains(string(lock), "blairham/"+short) {
+			t.Errorf("the lock does not pin the default plugin %s:\n%s", short, lock)
+		}
 	}
 	// It runs from a path that names it, in the store every host shares.
 	out, _ := registryCLI(t, 0, "providers", "path", "kind-compose/provider/fake")

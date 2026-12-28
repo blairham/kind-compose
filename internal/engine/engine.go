@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/blairham/cluster-providers/runtime"
 	"github.com/compose-spec/compose-go/v2/types"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -55,6 +56,13 @@ type Options struct {
 	// Backend are the backend flags: with one, or a backends.yaml beside
 	// kind-compose.yml and no Target, the project runs on a backend.
 	Backend clusters.Flags
+	// SetEnv are KIND_COMPOSE_SET's assignments: applied to the backend's
+	// options before Backend.Sets, which win over them.
+	SetEnv []string
+	// Plugins finds the plugins the cluster-providers runtime launches:
+	// providers, add-ons and engines that are not compiled in. Nil means
+	// compiled-in only.
+	Plugins runtime.Source
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -140,7 +148,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	tname, t, err := selectTarget(ctx, o, f, p.Name)
+	tname, t, err := selectTarget(ctx, o, f, p.Name, errw)
 	if err != nil {
 		return nil, err
 	}

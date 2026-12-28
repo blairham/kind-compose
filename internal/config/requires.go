@@ -28,6 +28,11 @@ const (
 	ProviderKind = "provider"
 )
 
+// RuntimePluginTypes are the plugin types the cluster-providers runtime
+// launches for a backend, which requires.providers may also pin: cluster
+// providers, add-ons and stack engines.
+var RuntimePluginTypes = []string{"cluster/provider", "cluster/addon", "stack/engine"}
+
 // Requires is kind-compose.yml's requires: block.
 type Requires struct {
 	// KindCompose is a version constraint on kind-compose itself, checked
@@ -60,13 +65,13 @@ type Trust struct {
 func (f *File) checkPlugins() error {
 	req := f.Requires.Providers
 	for _, k := range slices.Sorted(maps.Keys(req)) {
-		a, err := address.Parse(k, address.Defaults{Namespace: RegistryNamespace})
+		a, err := address.Parse(k, address.Defaults{Namespace: RegistryNamespace, Types: RuntimePluginTypes})
 		if err != nil {
 			return fmt.Errorf("requires.providers: %w", err)
 		}
-		if a.Host != Host || a.Kind != ProviderKind {
-			return fmt.Errorf("requires.providers: %s is not a %s provider (want %s/%s/<name>)",
-				k, Host, Host, ProviderKind)
+		if (a.Host != Host || a.Kind != ProviderKind) && !slices.Contains(RuntimePluginTypes, a.Type()) {
+			return fmt.Errorf("requires.providers: %s is neither a %s provider (%s/%s/<name>) nor a %s plugin",
+				k, Host, Host, ProviderKind, strings.Join(RuntimePluginTypes, ", "))
 		}
 		if _, err := version.ParseConstraint(req[k]); err != nil {
 			return fmt.Errorf("requires.providers: %s: %w", k, err)

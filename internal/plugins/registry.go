@@ -9,14 +9,22 @@
 package plugins
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 
+	cpplugin "github.com/blairham/cluster-providers/plugin"
+	"github.com/blairham/plugin-registry/family"
 	"github.com/blairham/plugin-registry/host"
 	"github.com/blairham/stack-fragments/resolver"
+	engineplugin "github.com/blairham/stack-spec/plugin"
 
+	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/config"
 )
 
@@ -53,21 +61,35 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		Namespace: config.RegistryNamespace,
 		LockPath:  filepath.Join(f.Dir, LockFile),
 		Stderr:    stderr,
-		// A provider is resolved only for plugin exec, which runs its own
-		// command line: nothing speaks a protocol to it, so it has no family.
+		// A kind-compose provider is resolved only for plugin exec, which
+		// runs its own command line: nothing speaks a protocol to it, so it
+		// has no family.
 		Protocols: map[string]int{config.ProviderKind: providerProtocol},
-		Requires:  f.Requires.Providers,
-		Mirrors:   f.Mirrors,
+		// The cluster-providers runtime launches cluster providers,
+		// add-ons and stack engines.
+		Families: []family.Family{cpplugin.ProviderFamily(), cpplugin.AddonFamily(), engineplugin.Family()},
+		Requires: map[string]string{},
+		Mirrors:  f.Mirrors,
 	}
 	if f.UsesFragments() {
 		// use: resolves through stack-fragments' resolver plugin, pinned in
 		// kind-compose.lock like every other plugin.
 		h.Families = append(h.Families, resolver.Family)
-		h.Requires = maps.Clone(h.Requires)
-		if h.Requires == nil {
-			h.Requires = map[string]string{}
-		}
 		h.Requires[resolver.Address] = f.Requires.ResolverConstraint()
+	}
+	project, user, err := clusters.Files(context.Background(), f.Dir)
+	if err != nil {
+		return nil, err
+	}
+	// The default plugins first, then the backends files' plugins:, then
+	// kind-compose.yml's requires.providers: a later one replaces an
+	// earlier one for the same plugin, however its address is spelled.
+	for _, layer := range []map[string]string{
+		clusters.DefaultPlugins, clusters.FilePlugins(project, user), f.Requires.Providers,
+	} {
+		if err := require(h, layer); err != nil {
+			return nil, err
+		}
 	}
 	for _, t := range f.Trust {
 		h.Trust = append(h.Trust, host.Trust{
@@ -78,4 +100,46 @@ func Host(path, version string, stderr io.Writer) (*host.Host, error) {
 		return nil, err
 	}
 	return h, nil
+}
+
+// require adds layer's constraints to h's requires, each replacing any
+// entry that names the same plugin by another spelling (short or full).
+func require(h *host.Host, layer map[string]string) error {
+	for _, k := range slices.Sorted(maps.Keys(layer)) {
+		a, err := h.Parse(k)
+		if err != nil {
+			return fmt.Errorf("plugin %s: %w", k, err)
+		}
+		for have := range h.Requires {
+			if b, perr := h.Parse(have); perr == nil && b == a {
+				delete(h.Requires, have)
+			}
+		}
+		h.Requires[k] = layer[k]
+	}
+	return nil
+}
+
+// Source finds the plugins the cluster-providers runtime launches (its
+// runtime.Source): the host is built on first use, so a command that
+// launches no plugin never reads the lock.
+type Source struct {
+	Host func() (*host.Host, error)
+	h    *host.Host
+	mu   sync.Mutex
+}
+
+// Plugin returns the binary for address, pinning it in kind-compose.lock
+// first unless the lock is frozen.
+func (s *Source) Plugin(ctx context.Context, address string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.h == nil {
+		h, err := s.Host()
+		if err != nil {
+			return "", err
+		}
+		s.h = h
+	}
+	return s.h.Plugin(ctx, address)
 }

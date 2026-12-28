@@ -5,6 +5,7 @@ package engine
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,6 +54,13 @@ func TestTargetForTranslates(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", state)
 	dir := t.TempDir()
 	f := &config.File{Dir: dir}
+	rt, err := newRuntime(Options{}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetFor := func(project, tname string, tcfg config.Target, f *config.File) (string, target.Target, error) {
+		return targetFor(t.Context(), rt, Options{}, project, tname, tcfg, f)
+	}
 	if _, tg, err := targetFor("shop", "local", config.Target{Kind: &config.KindTarget{}}, f); err != nil {
 		t.Fatal(err)
 	} else if _, ok := tg.(*target.Backend); !ok {

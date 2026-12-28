@@ -93,3 +93,76 @@ func TestVClusterQuotaAllowsTheLoadBalancer(t *testing.T) {
 		t.Errorf("allowLoadBalancer changed the shared default to %v", got)
 	}
 }
+
+// The backend's vcluster values are merged over kind-compose's, map by map,
+// and neither input changes.
+func TestMergeValues(t *testing.T) {
+	base := map[string]any{"policies": map[string]any{"quota": 1, "limit": 2}, "sync": "x"}
+	over := map[string]any{"policies": map[string]any{"quota": 9}, "extra": true}
+	got := mergeValues(base, over)
+	if fmt.Sprint(got) != "map[extra:true policies:map[limit:2 quota:9] sync:x]" {
+		t.Errorf("merged %v", got)
+	}
+	if fmt.Sprint(base) != "map[policies:map[limit:2 quota:1] sync:x]" {
+		t.Errorf("base changed to %v", base)
+	}
+}
+
+// The API's node port is chosen from the project's key and skips the ones
+// in use, so it is stable and never collides.
+func TestFreeNodePort(t *testing.T) {
+	p, err := freeNodePort("app/k8s", nil)
+	if err != nil || p < minNodePort || p > maxNodePort {
+		t.Fatalf("port %d, %v", p, err)
+	}
+	if again, _ := freeNodePort("app/k8s", nil); again != p {
+		t.Errorf("not stable: %d then %d", p, again)
+	}
+	next, err := freeNodePort("app/k8s", map[int32]bool{p: true})
+	if err != nil || next == p {
+		t.Errorf("a used port was chosen: %d (%v)", next, err)
+	}
+	all := map[int32]bool{}
+	for i := int32(minNodePort); i <= maxNodePort; i++ {
+		all[i] = true
+	}
+	if _, err := freeNodePort("app/k8s", all); err == nil {
+		t.Error("a port was found where none is free")
+	}
+}
+
+// The backend's vcluster options name the host namespace, and kind-compose
+// refuses an exposure of their own: it fronts the API itself.
+func TestVClusterOptionsFromTheBackend(t *testing.T) {
+	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
+	k, err := NewKind("app", &config.KindTarget{Name: "k8s", Shared: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := NewVCluster(k, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.hostNamespace() != "vcluster-app" {
+		t.Errorf("default host namespace %q", v.hostNamespace())
+	}
+	v.options = map[string]any{"namespace": "team-a"}
+	if v.hostNamespace() != "team-a" {
+		t.Errorf("host namespace %q, want the backend's", v.hostNamespace())
+	}
+	v.options = map[string]any{"namespacePrefix": "vc-"}
+	if v.hostNamespace() != "vc-app" {
+		t.Errorf("host namespace %q, want the backend's prefix", v.hostNamespace())
+	}
+	v.rt = testRuntime(t, nil)
+	v.options = map[string]any{"exposure": map[string]any{"type": "port-forward"}}
+	if _, err := v.vcProvider(
+		t.Context(),
+		&Cluster{},
+		nil,
+		nil,
+	); err == nil ||
+		!strings.Contains(err.Error(), "exposure") {
+		t.Errorf("an exposure in the backend's options: %v, want a refusal", err)
+	}
+}
