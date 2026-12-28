@@ -141,7 +141,7 @@ var DefaultPlugins = map[string]string{
 	providerType + "eks":          zeroDotZero,
 	providerType + "vcluster":     ">= 0.1.0, < 0.2.0", // 0.1.0 brings the node-port exposure
 	addonType + "chaosmesh":       zeroDotZero,
-	engineType + "k8s-rigging":    ">= 0.0.1, < 0.1.0", // 0.0.1 brings image builds and projectDir
+	engineType + "k8s-rigging":    ">= 0.1.0, < 0.2.0", // 0.1.0 brings image builds and projectDir
 	engineType + "docker-compose": zeroDotZero,
 }
 
