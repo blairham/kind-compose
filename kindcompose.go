@@ -521,6 +521,15 @@ func (p *Project) Kubeconfig(ctx context.Context) error {
 	return p.e.Kubeconfig(ctx)
 }
 
+// ExportKubeconfig merges the project's context, with its cluster and
+// user, into the kubeconfig at dest (empty: kubectl's own file, as
+// KUBECONFIG or ~/.kube/config names it), never changing its current
+// context. Nothing else kind-compose does writes outside its state
+// directory.
+func (p *Project) ExportKubeconfig(ctx context.Context, dest string) error {
+	return p.e.ExportKubeconfig(ctx, dest)
+}
+
 // Describe is where the running project is and how to find each service's
 // pods, for programs that drive it through Kubernetes.
 func (p *Project) Describe(ctx context.Context) (*Description, error) {

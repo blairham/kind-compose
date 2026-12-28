@@ -83,9 +83,15 @@ jobs:
           cd "$RUNNER_TEMP/basic"
           printf 'backends:\n  local:\n    cluster: {provider: kind}\n' > backends.yaml
           kc="$RUNNER_TEMP/kind-compose"
+          export KUBECONFIG="$RUNNER_TEMP/user.kubeconfig"
           "$kc" up --detach --wait
+          # Nothing writes the user's kubeconfig unless asked (#166).
+          test ! -e "$KUBECONFIG"
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
           "$kc" ps
+          "$kc" kubeconfig --export
+          grep -q 'kind-compose-basic' "$KUBECONFIG"
+          ! grep -q 'current-context: [a-z]' "$KUBECONFIG"
           "$kc" down --volumes --rmi local
           # down never deletes a provider's cluster.
           docker inspect kind-compose-basic-control-plane >/dev/null

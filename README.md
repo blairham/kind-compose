@@ -34,9 +34,9 @@ service's own restart policy, `IfNotPresent` pulls, a 10s stop grace period, and
 gates readiness rather than restarting the container. A compose field Kubernetes cannot honor is
 reported as a warning, never dropped silently.
 
-And it **never touches what it did not create**: it never writes `~/.kube/config` for a project's own
-cluster, never changes your current kube context, and never modifies or deletes a cluster, namespace
-or object another tool made.
+And it **never touches what it did not create**: it never writes `~/.kube/config` unless asked (`up
+-export-kubeconfig`, `kind-compose kubeconfig -export`), never changes your current kube context, and
+never modifies or deletes a cluster, namespace or object another tool made.
 
 ## What works
 

@@ -138,7 +138,7 @@ context.
   block's `own`: `up` adopts one an earlier release made for the project, from its `state.json`, and
   recreates it through the provider for a bind it does not mount, carrying the named volumes with
   `Kind.saveVolumes`/`restoreVolumes`; `down -v` deletes it if kind-compose made it; a shared one mounts
-  the home directory and has its context added to the user's kubeconfig when kind-compose makes it),
+  the home directory when kind-compose makes it),
   a `context:` target is the existing provider (its context keeps its name, so its port-forwarder's
   directory is unchanged), and a `provider: kind-aws` target is the kind-aws provider on the cluster
   its file names, never deleted. A kind-aws file that adopts a cluster by its context (`context:`, and
@@ -263,9 +263,12 @@ context.
   `aws eks get-token`) run through client-go, in the forwarder too.
 - **Never touch what kind-compose did not create.** The kubeconfig is written to the state dir
   (`$XDG_DATA_HOME/kind-compose/<project>`, or `KIND_COMPOSE_STATE_DIR`), and the current context is
-  never changed. The one exception is creating a shared cluster: its `kind-<name>` context is merged into
-  the user's kubeconfig (kubectl's own choice of file), adding that context only, never switching the
-  current one, written through a rename. An owned-cluster name with no state file is refused, never
+  never changed. **No command writes the user's kubeconfig unless asked**: `up --export-kubeconfig`
+  (right after the target is up) and `kubeconfig --export [FILE]` merge the project's context (the
+  `Cluster`'s `Kubeconfig`/`Context`) into FILE or kubectl's own choice of file
+  (`target.ExportContext`), adding that context with its cluster and user only, never setting the
+  current one (not even in a new file), written through a rename. Until #166 creating a shared kind
+  cluster merged its `kind-<name>` context unasked; that was the one exception, and it is gone. An owned-cluster name with no state file is refused, never
   deleted or recreated; `down` deletes only namespaces kind-compose labeled as its own.
 - **Readiness after a restart:** a stopped node comes back with the API server first and stale pod
   statuses. `up` waits until every kube-system pod has become Ready *since the node container started*,

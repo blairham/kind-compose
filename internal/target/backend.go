@@ -388,11 +388,6 @@ func (b *Backend) Up(ctx context.Context, w io.Writer, req Requirements) (*Clust
 			return nil, cerr
 		}
 	}
-	if created && !b.block.Own && b.provider == kind.Name() {
-		if xerr := b.exportContext(ctx, w, p); xerr != nil {
-			return nil, xerr
-		}
-	}
 	switch {
 	case b.adoptsVCluster():
 		if verr := b.openAdopted(ctx, p, !req.DryRun); verr != nil {
@@ -807,29 +802,6 @@ func kindsOwnMount(path string) bool { return path == "/lib/modules" }
 func (b *Backend) madeByEarlierRelease() bool {
 	s, err := (&Kind{dir: b.dir}).readState()
 	return err == nil && s.Cluster == b.ref.Name && !s.Shared
-}
-
-// exportContext adds a kind cluster's context to the user's kubeconfig
-// when kind-compose made it to share, where kubectl and k9s look for it,
-// as kind-compose has always done for a shared cluster it made. The current
-// context is never changed.
-func (b *Backend) exportContext(ctx context.Context, w io.Writer, p cluster.Provider) error {
-	s, err := p.Open(ctx, b.ref)
-	if err != nil {
-		return err
-	}
-	defer s.Close() //nolint:errcheck // a session holds nothing to flush
-	raw, err := s.Kubeconfig(ctx)
-	if err != nil {
-		return err
-	}
-	dest := userKubeconfig()
-	name, err := exportContext(raw, dest)
-	if err != nil {
-		return fmt.Errorf("adding the %s context to %s: %w", b.ref.Name, dest, err)
-	}
-	output.Progress(w, "Added context %s to %s (current context unchanged)", name, dest)
-	return nil
 }
 
 // deleteOwn deletes the project's own cluster for down -v when kind-compose

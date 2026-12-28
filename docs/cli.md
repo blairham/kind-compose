@@ -174,6 +174,13 @@ Up Options:
     overriding create: in kind-compose.yml (default if-missing). never fails
     instead, for CI or a cluster that must already be there.
 
+  -export-kubeconfig
+    Once the cluster is up, add the project's context to your kubeconfig
+    (the file kubectl writes to: KUBECONFIG's, or ~/.kube/config), for
+    kubectl and k9s. Your current context is never changed. Without it,
+    kind-compose writes no kubeconfig outside its state directory; see
+    'kind-compose kubeconfig'.
+
   -scale=<SERVICE=NUM>
     Run NUM containers of SERVICE, overriding scale: in the compose file.
     Repeatable.
@@ -1325,12 +1332,21 @@ Print the path of the project's kubeconfig (for kubectl, k9s, ...).
 
 ```text
 Usage: kind-compose kubeconfig [options]
+       kind-compose kubeconfig -export [FILE]
 
   Print the path of the kubeconfig for the project's cluster. kind-compose
-  never writes to ~/.kube/config or changes your current context; point
-  tools at this file instead:
+  never writes to ~/.kube/config or changes your current context unless
+  asked; point tools at this file instead:
 
     export KUBECONFIG=$(kind-compose kubeconfig)
+
+Kubeconfig Options:
+
+  -export
+    Instead of printing the path, add the project's context (with its
+    cluster and user) to FILE, or without one to the file kubectl writes
+    to (KUBECONFIG's, or ~/.kube/config). Only entries of the same names
+    are replaced, and the current context is never changed.
 
 General Options:
 

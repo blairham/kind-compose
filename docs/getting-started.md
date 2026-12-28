@@ -121,6 +121,10 @@ export KUBECONFIG=$(kind-compose kubeconfig)
 kubectl get pods -n gs
 ```
 
+Or, to have the context in your own kubeconfig, ask for it: `kind-compose kubeconfig -export` (or
+`up -export-kubeconfig`) adds it to the file kubectl writes to, without changing your current
+context.
+
 The project runs in the namespace `gs`.
 
 ## 6. Down, and back up

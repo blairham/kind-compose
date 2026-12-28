@@ -12,33 +12,49 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-// userKubeconfig is the kubeconfig kubectl itself writes to: with
+// UserKubeconfig is the kubeconfig kubectl itself writes to: with
 // KUBECONFIG, its first file that exists, else its last; without it,
 // ~/.kube/config.
-func userKubeconfig() string {
+func UserKubeconfig() string {
 	return clientcmd.NewDefaultPathOptions().GetDefaultFilename()
 }
 
-// exportContext merges the current context of raw (a kind kubeconfig) into
-// the kubeconfig at dest, with its cluster and user, and returns the
-// context's name.
+// ExportContext merges the context name of the kubeconfig file src (its
+// current context when name is empty) into the kubeconfig at dest, with
+// its cluster and user, and returns the context's name. kind-compose calls
+// it only when asked to (up --export-kubeconfig, kubeconfig --export):
+// otherwise it never writes a kubeconfig outside its state directory.
 //
 // It adds that one context and replaces only entries of the same names;
 // every other context stays as it was, and so does the current context,
-// which is set only when dest had none. A shared cluster exists to be used
-// from kubectl and k9s, so its context belongs here; switching the user's
+// which is never set, even in a file that had none: switching the user's
 // current context would send their next command somewhere they did not
 // choose. The file is replaced through a rename, so a concurrent reader
 // never sees it half-written.
-func exportContext(raw []byte, dest string) (string, error) {
+func ExportContext(src, name, dest string) (string, error) {
+	srcAbs, serr := filepath.Abs(src)
+	destAbs, derr := filepath.Abs(dest)
+	if serr == nil && derr == nil && srcAbs == destAbs {
+		return "", fmt.Errorf("the project's kubeconfig is %s already", dest)
+	}
+	raw, err := os.ReadFile(src) //nolint:gosec // the project's own kubeconfig
+	if err != nil {
+		return "", err
+	}
+	return exportContext(raw, name, dest)
+}
+
+func exportContext(raw []byte, name, dest string) (string, error) {
 	in, err := clientcmd.Load(raw)
 	if err != nil {
 		return "", err
 	}
-	name := in.CurrentContext
+	if name == "" {
+		name = in.CurrentContext
+	}
 	kctx, ok := in.Contexts[name]
 	if !ok {
-		return "", fmt.Errorf("kind's kubeconfig has no current context")
+		return "", fmt.Errorf("the project's kubeconfig has no context %q", name)
 	}
 	cur := clientcmdapi.NewConfig()
 	if _, serr := os.Stat(dest); serr == nil {
@@ -51,9 +67,6 @@ func exportContext(raw []byte, dest string) (string, error) {
 	cur.Clusters[kctx.Cluster] = in.Clusters[kctx.Cluster]
 	cur.AuthInfos[kctx.AuthInfo] = in.AuthInfos[kctx.AuthInfo]
 	cur.Contexts[name] = kctx
-	if cur.CurrentContext == "" {
-		cur.CurrentContext = name
-	}
 	b, err := clientcmd.Write(*cur)
 	if err != nil {
 		return "", err

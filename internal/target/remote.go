@@ -129,7 +129,7 @@ func (r *Remote) Connect(ctx context.Context) (*Cluster, error) {
 	}
 	path := r.kubeconfig
 	if path == "" {
-		path = userKubeconfig()
+		path = UserKubeconfig()
 	}
 	return &Cluster{Config: cfg, Namespace: r.namespace, Kubeconfig: path, Context: r.kubeContext}, ctx.Err()
 }

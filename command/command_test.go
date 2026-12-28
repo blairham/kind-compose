@@ -37,6 +37,8 @@ var optionsOf = map[string]any{
 	"config":  ConfigOptions{},
 	"ls":      LsOptions{},
 
+	"kubeconfig": KubeconfigOptions{},
+
 	"port-forward-daemon": ForwardDaemonOptions{},
 }
 

@@ -507,6 +507,29 @@ func (e *Engine) Kubeconfig(ctx context.Context) error {
 	return err
 }
 
+// ExportKubeconfig is `kind-compose kubeconfig --export [FILE]`: the
+// project's context, with its cluster and user, merged into dest (empty:
+// kubectl's own file), the current context never changed.
+func (e *Engine) ExportKubeconfig(ctx context.Context, dest string) error {
+	c, err := e.Target.Connect(ctx)
+	if err != nil {
+		return e.noCluster(err)
+	}
+	return e.exportKubeconfig(c, dest)
+}
+
+func (e *Engine) exportKubeconfig(c *target.Cluster, dest string) error {
+	if dest == "" {
+		dest = target.UserKubeconfig()
+	}
+	name, err := target.ExportContext(c.Kubeconfig, c.Context, dest)
+	if err != nil {
+		return fmt.Errorf("adding the project's context to %s: %w", dest, err)
+	}
+	e.progress("Added context %s to %s (current context unchanged)", name, dest)
+	return nil
+}
+
 // Ls lists the projects kind-compose has state for, as an aligned table.
 func Ls(ctx context.Context, out io.Writer, all bool) error {
 	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)

@@ -47,6 +47,11 @@ type UpOptions struct {
 	// CreateCluster overrides the target's create setting:
 	// config.CreateIfMissing or config.CreateNever; "" keeps it.
 	CreateCluster string
+	// ExportKubeconfig merges the project's context into the user's
+	// kubeconfig (kubectl's own file) once its cluster is up, never
+	// changing the current context. Without it nothing outside the state
+	// directory is written.
+	ExportKubeconfig bool
 }
 
 // Up is `kind-compose up`.
@@ -68,6 +73,11 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	cl, err := e.Target.Up(ctx, e.Err, target.Requirements{Binds: out.Binds, Create: o.CreateCluster})
 	if err != nil {
 		return err
+	}
+	if o.ExportKubeconfig {
+		if xerr := e.exportKubeconfig(cl, ""); xerr != nil {
+			return xerr
+		}
 	}
 	cs, err := kubernetes.NewForConfig(cl.Config)
 	if err != nil {

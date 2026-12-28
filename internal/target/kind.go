@@ -244,8 +244,8 @@ func (k *Kind) planUp(ctx context.Context, w io.Writer, node *docker.Container, 
 
 // createCluster creates the missing cluster. A shared one also mounts the
 // home directory, so later projects' bind mounts work without a rebuild it
-// will never get, and its context is added to the user's kubeconfig, where
-// kubectl and k9s look for it.
+// will never get. Its context is not added to the user's kubeconfig: that
+// is up --export-kubeconfig's, or kubeconfig --export's, when asked.
 func (k *Kind) createCluster(ctx context.Context, w io.Writer, roots []string) error {
 	if !k.shared {
 		return k.create(w, roots)
@@ -257,20 +257,6 @@ func (k *Kind) createCluster(ctx context.Context, w io.Writer, roots []string) e
 	if err := k.create(w, mounts); err != nil {
 		return err
 	}
-	p, err := k.clusters()
-	if err != nil {
-		return err
-	}
-	raw, err := p.KubeConfig(k.name, false)
-	if err != nil {
-		return err
-	}
-	dest := userKubeconfig()
-	name, err := exportContext([]byte(raw), dest)
-	if err != nil {
-		return fmt.Errorf("adding the %s context to %s: %w", k.name, dest, err)
-	}
-	output.Progress(w, "Added context %s to %s (current context unchanged)", name, dest)
 	return ctx.Err()
 }
 
