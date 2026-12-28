@@ -119,7 +119,7 @@ jobs:
           "$kc" down --volumes
           # A cluster the block does not own is never deleted.
           docker inspect kind-compose-basic-control-plane >/dev/null
-||||||| parent of dab6518 (fix: adopt a vcluster from a kind-aws file again)
+      - name: A kind-aws file that adopts a vcluster on that cluster (#144)
         run: |
           set -eux
           # A remote target refuses bind mounts and builds nothing it can
