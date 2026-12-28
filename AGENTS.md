@@ -388,6 +388,17 @@ context.
 ## Testing
 
 - `go test -race ./...` needs no cluster: render is pure and the command tests stop short of one.
+- **CI's `E2E (kubernetes)` and `E2E (docker)` jobs are required checks** (#171). They run what a
+  user does against what is published:
+  - the plugins pulled from ghcr, with their signers checked (and a wrong `trust:` identity refused);
+  - a fragment through `use:`, and the chaosmesh add-on;
+  - a vcluster on the kind cluster, `engine: k8s-rigging` on it, and `engine: docker-compose` on the
+    docker provider.
+
+  Each job ends by checking that nothing is left behind and that a sentinel `~/.kube/config` is
+  byte-for-byte unchanged. A deliberate kubeconfig export made the kubernetes job fail at that check
+  (#173). They are the one place tests reach the network. Every cluster is made by kind-compose, so a
+  change to what `up` creates or `down -v` removes shows up there first.
 - An end-to-end check needs a real kind cluster: run `examples/basic` with `KIND_COMPOSE_STATE_DIR`
   pointed at a scratch directory, then `down -v`. It creates `kind-compose-basic` and nothing else.
 - A remote target is tested the same way with a scratch kind cluster standing in for EKS: create it with
