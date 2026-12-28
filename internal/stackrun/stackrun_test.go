@@ -17,6 +17,7 @@ import (
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
+	"github.com/blairham/stack-spec/plugin"
 	"github.com/blairham/stack-spec/stack"
 
 	"github.com/blairham/kind-compose/internal/clusters"
@@ -277,5 +278,45 @@ func TestName(t *testing.T) {
 		if got := Name(c.name, c.s, c.dir); got != c.want {
 			t.Errorf("%s: %q, want %q", c.label, got, c.want)
 		}
+	}
+}
+
+// An engine plugin that declares projectDir gets the stack's directory,
+// unless a backend or flag set it; one that does not declare it gets
+// nothing.
+func TestProjectDir(t *testing.T) {
+	schema := &plugin.Schema{Properties: map[string]*plugin.Schema{"projectDir": {}, "poll": {}}}
+	dir := t.TempDir()
+	for _, c := range []struct {
+		label  string
+		schema *plugin.Schema
+		set    string
+		layers map[string]backends.Layer
+		want   string
+	}{
+		{"declared and unset", schema, "", nil, "projectDir: " + dir + "\n"},
+		{"set by a backend", schema, "projectDir: /elsewhere\n", map[string]backends.Layer{"engine.projectDir": backends.LayerBackend}, "projectDir: /elsewhere\n"},
+		{"another option set", schema, "poll: 1s\n", map[string]backends.Layer{"engine.poll": backends.LayerBackend}, "poll: 1s\nprojectDir: " + dir + "\n"},
+		{"not declared", &plugin.Schema{Properties: map[string]*plugin.Schema{"poll": {}}}, "", nil, ""},
+	} {
+		raw := plugin.NewRawOptions(c.schema)
+		if err := raw.Set([]byte(c.set)); err != nil {
+			t.Fatalf("%s: %v", c.label, err)
+		}
+		e := &Env{dir: dir, res: &backends.Resolved{OptionLayers: c.layers}}
+		if err := e.projectDir(raw); err != nil {
+			t.Fatalf("%s: %v", c.label, err)
+		}
+		got, err := raw.YAML()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != c.want {
+			t.Errorf("%s: options are %q, want %q", c.label, got, c.want)
+		}
+	}
+	// Options that are not a plugin's are left alone.
+	if err := (&Env{dir: dir, res: &backends.Resolved{}}).projectDir(struct{}{}); err != nil {
+		t.Error(err)
 	}
 }
