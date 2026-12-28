@@ -173,3 +173,233 @@ jobs:
       - name: Delete the kind cluster
         if: always()
         run: go run sigs.k8s.io/kind delete cluster --name kind-compose-basic
+
+  # What a user does, end to end, against what is actually published: the
+  # plugins come from ghcr and are signature-checked, a fragment comes from
+  # ghcr through use:, and every cluster is made and removed by kind-compose.
+  # Both jobs finish by checking nothing is left behind and that a sentinel
+  # ~/.kube/config is byte-for-byte unchanged.
+  e2e-kubernetes:
+    name: E2E (kubernetes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLUSTER: kc-e2e
+    steps:
+      - name: Keep kind-compose's state, config, plugins and caches in scratch directories
+        run: |
+          {
+            echo "KIND_COMPOSE_STATE_DIR=$RUNNER_TEMP/state"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/config"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/data"
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/cache"
+          } >> "$GITHUB_ENV"
+      - name: Write a sentinel ~/.kube/config and record its hash
+        run: |
+          set -eux
+          mkdir -p ~/.kube
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- name: sentinel\n  cluster: {server: "https://127.0.0.1:1"}\ncontexts:\n- name: sentinel\n  context: {cluster: sentinel, user: sentinel}\ncurrent-context: sentinel\nusers:\n- name: sentinel\n  user: {}\n' > ~/.kube/config
+          sha256sum ~/.kube/config | tee "$RUNNER_TEMP/kubeconfig.before"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Build
+        run: go build -o "$RUNNER_TEMP/kind-compose" ./cmd/kind-compose
+      - name: Write the project
+        run: |
+          set -eux
+          cp -R examples/basic "$RUNNER_TEMP/e2e"
+          cd "$RUNNER_TEMP/e2e"
+          cat > backends.yaml <<EOF
+          default: e2e
+          backends:
+            e2e:
+              cluster: {provider: kind}
+              addons:
+                - name: chaosmesh
+              blocks:
+                kind-compose: {cluster: $CLUSTER, own: true}
+            vc:
+              cluster: {provider: kind}
+              vcluster: true
+              blocks:
+                kind-compose: {cluster: $CLUSTER}
+          EOF
+          cat > kind-compose.yml <<'EOF'
+          compose: docker-compose.yml
+          registries:
+            kind-fragments:
+              template: oci://ghcr.io/blairham/fragments/{name}
+              issuer: https://token.actions.githubusercontent.com
+              identity: https://github.com/blairham/kind-fragments/.github/workflows/publish-stack-fragment.yml@refs/tags/stack/{name}/v{version}
+          use:
+            - source: kind-fragments/zookeeper
+              version: ^0.1
+          EOF
+          mkdir "$RUNNER_TEMP/rig"
+          cat > "$RUNNER_TEMP/rig/backends.yaml" <<EOF
+          default: rig
+          backends:
+            rig:
+              cluster: {provider: kind}
+              engine: k8s-rigging
+              blocks:
+                kind-compose: {cluster: $CLUSTER}
+          EOF
+          cat > "$RUNNER_TEMP/rig/stack.yaml" <<'EOF'
+          apiVersion: v1alpha1
+          name: shop
+          services:
+            web:
+              image: nginx:alpine
+              ports: [{name: http, container: 80}]
+          EOF
+      - name: A signer kind-compose does not trust is refused
+        run: |
+          set -eux
+          mkdir "$RUNNER_TEMP/untrusted"
+          cd "$RUNNER_TEMP/untrusted"
+          printf 'services:\n  web:\n    image: nginx:alpine\n' > docker-compose.yml
+          printf 'trust:\n  - namespace: blairham\n    issuer: https://token.actions.githubusercontent.com\n    identity: https://github.com/blairham/nobody/.github/workflows/publish.yml@refs/tags/v0.0.0\n' > kind-compose.yml
+          ! env -u CI "$RUNNER_TEMP/kind-compose" init 2> err.txt
+          cat err.txt
+          grep 'no trusted signature' err.txt
+      - name: init pins the plugins from ghcr, each with its verified signer
+        run: |
+          set -eux
+          for d in e2e rig; do
+            cd "$RUNNER_TEMP/$d"
+            # CI freezes kind-compose.lock, and these projects have none yet.
+            env -u CI "$RUNNER_TEMP/kind-compose" init
+          done
+          cd "$RUNNER_TEMP/e2e"
+          for p in cluster/addon/chaosmesh cluster/provider/vcluster stack/engine/k8s-rigging; do
+            grep -A8 "ghcr.io/blairham/$p:" kind-compose.lock | grep -E 'identity: https://github.com/blairham/[a-z-]+/.github/workflows/publish-plugin.yml@refs/tags/plugins/'
+          done
+      - name: up, ps and down on a kind cluster, with a fragment from ghcr and the chaosmesh add-on
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP/e2e"
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          kc up --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          kc ps | tee ps.txt
+          grep -E '^web-1' ps.txt
+          # The fragment's service, from ghcr through use:.
+          grep -E '^zookeeper-1' ps.txt
+          test -s stack-fragments.lock
+          # The add-on, installed generically on the backend's cluster.
+          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name "$CLUSTER") > "$RUNNER_TEMP/host.kubeconfig"
+          kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get crd podchaos.chaos-mesh.org
+          kc down
+          # down keeps the cluster; only down -v under own deletes it.
+          docker inspect "$CLUSTER-control-plane" >/dev/null
+      - name: A vcluster layered on the kind cluster
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP/e2e"
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          kc up --backend vc --detach --wait
+          curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
+          kc ps --backend vc | grep -E '^web-1'
+          kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic
+          kc down --backend vc --volumes
+          ! kubectl --kubeconfig "$RUNNER_TEMP/host.kubeconfig" get namespace vcluster-basic 2>/dev/null
+      - name: engine k8s-rigging runs a stack.yaml on the kind cluster
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP/rig"
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          kc up --detach --wait
+          kc ps | tee ps.txt
+          grep web ps.txt
+          kc down --volumes
+      - name: down -v removes the add-on and deletes the cluster, and nothing is left
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP/e2e"
+          env -u CI "$RUNNER_TEMP/kind-compose" down --volumes --rmi local
+          ! docker inspect "$CLUSTER-control-plane" >/dev/null 2>&1
+          test -z "$(cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get clusters 2>/dev/null)"
+          test -z "$(docker ps -aq --filter "name=$CLUSTER")"
+          sha256sum --check "$RUNNER_TEMP/kubeconfig.before"
+          # No kind-compose plugin process outlives its command.
+          ! pgrep -fa "$RUNNER_TEMP/data/plugin-registry"
+      - name: Delete the kind cluster
+        if: failure()
+        run: go run sigs.k8s.io/kind delete cluster --name "$CLUSTER"
+
+  e2e-docker:
+    name: E2E (docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Keep kind-compose's state, config, plugins and caches in scratch directories
+        run: |
+          {
+            echo "KIND_COMPOSE_STATE_DIR=$RUNNER_TEMP/state"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/config"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/data"
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/cache"
+          } >> "$GITHUB_ENV"
+      - name: Write a sentinel ~/.kube/config and record its hash
+        run: |
+          set -eux
+          mkdir -p ~/.kube
+          printf 'apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\ncurrent-context: ""\nusers: []\n' > ~/.kube/config
+          sha256sum ~/.kube/config | tee "$RUNNER_TEMP/kubeconfig.before"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Build
+        run: go build -o "$RUNNER_TEMP/kind-compose" ./cmd/kind-compose
+      - name: engine docker-compose runs a stack.yaml on the docker provider, with no cluster
+        run: |
+          set -eux
+          mkdir "$RUNNER_TEMP/shop"
+          cd "$RUNNER_TEMP/shop"
+          cat > backends.yaml <<'EOF'
+          default: local
+          backends:
+            local:
+              cluster: {provider: docker}
+              engine: docker-compose
+          EOF
+          cat > stack.yaml <<'EOF'
+          apiVersion: v1alpha1
+          name: shop
+          services:
+            web:
+              image: nginx:alpine
+              ports: [{name: http, container: 80}]
+          EOF
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          kc init
+          grep -A8 'ghcr.io/blairham/stack/engine/docker-compose:' kind-compose.lock | grep 'identity: https://github.com/blairham/compose-rigging/.github/workflows/publish-plugin.yml@refs/tags/plugins/docker-compose/'
+          kc up --detach --wait
+          kc ps | tee ps.txt
+          grep web ps.txt
+          # The runner starts with no containers, so any running one is the stack's.
+          docker ps
+          test -n "$(docker ps -q)"
+          kc down --volumes
+      - name: Nothing is left
+        run: |
+          set -eux
+          docker ps -a
+          test -z "$(docker ps -aq)"
+          test -z "$(docker volume ls -q)"
+          # Only docker's own bridge, host and none networks remain.
+          test "$(docker network ls -q | wc -l)" -eq 3
+          test -z "$(cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get clusters 2>/dev/null)"
+          sha256sum --check "$RUNNER_TEMP/kubeconfig.before"
