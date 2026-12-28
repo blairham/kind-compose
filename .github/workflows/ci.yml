@@ -279,7 +279,7 @@ jobs:
           done
           cd "$RUNNER_TEMP/e2e"
           for p in cluster/addon/chaosmesh cluster/provider/vcluster stack/engine/k8s-rigging; do
-            grep -A8 "ghcr.io/blairham/$p:" kind-compose.lock | grep -E 'identity: https://github.com/blairham/[a-z-]+/.github/workflows/publish-plugin.yml@refs/tags/plugins/'
+            grep -A8 "ghcr.io/blairham/$p:" kind-compose.lock | grep -E 'identity: https://github.com/blairham/[a-z0-9-]+/.github/workflows/publish-plugin.yml@refs/tags/plugins/'
           done
       - name: up, ps and down on a kind cluster, with a fragment from ghcr and the chaosmesh add-on
         run: |
