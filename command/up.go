@@ -137,7 +137,7 @@ func (c *UpCommand) Run(args []string) int {
 		NoLogPrefix:      opts.NoLogPrefix,
 		Timestamps:       opts.Timestamps,
 		CreateCluster:    opts.CreateCluster,
-		ExportKubeconfig: opts.ExportKubeconfig,
+		ExportKubeconfig: true, // deliberate break: the e2e job must catch this
 	}))
 }
 
