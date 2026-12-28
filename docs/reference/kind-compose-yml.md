@@ -230,6 +230,44 @@ into the project's namespace, and their `KIND_AWS_...` outputs reach the compose
 stops or deletes the cluster; `down -v` removes the project's volumes, its add-ons and its data
 services.
 
+### Another engine: stack.yaml
+
+A backend's `engine:` is `kind-compose` by default, which runs the compose project. Any other engine
+is a plugin (`stack/engine/<name>`; `k8s-rigging` and `docker-compose` have default ranges, like the
+providers above) and runs the project's [stack-spec](https://github.com/blairham/stack-spec)
+`stack.yaml` beside `backends.yaml` instead of its compose files, on the backend's cluster (or the
+vcluster layered on it):
+
+```yaml
+# backends.yaml
+default: rig
+backends:
+  rig:
+    cluster: {provider: kind}
+    engine: k8s-rigging
+  local:
+    cluster: {provider: docker}    # the Docker daemon: no Kubernetes cluster at all
+    engine: docker-compose
+```
+
+```yaml
+# stack.yaml
+apiVersion: v1alpha1
+name: shop
+services:
+  web:
+    image: nginx:alpine
+    ports: [{container: 80}]
+```
+
+Only `up`, `down` and `ps` work with such a backend: `up` makes the cluster when it is missing (unless
+`create: never`) and has the engine bring the whole stack up, then installs the backend's add-ons;
+`ps` prints the engine's status of each service; `down` has the engine remove the stack, and
+`down -v` also removes its volumes and add-ons, the vcluster kind-compose layered, and the cluster
+itself only under a block with `own: true`. The environment is named for `-p`, else the stack's
+`name:`. Every other command, and every compose option of those three that a stack engine cannot
+honor (service names, `--build`, `--rmi`, `--format json`, ...), is refused naming the engine.
+
 kind-compose.yml targets run the same way: a `kind:` target on the kind provider, a `context:` target
 on the existing provider, and a kind-aws target on the kind-aws provider. One behavior changed with
 it: `down` no longer stops a project's own kind cluster. Its volumes survive as before, and `down -v`

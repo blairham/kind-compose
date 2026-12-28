@@ -103,6 +103,22 @@ jobs:
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:18473/ | grep -i .
           "$kc" --vcluster ps
           "$kc" --vcluster down --volumes --rmi local
+      - name: A stack.yaml run by the k8s-rigging engine plugin on that cluster
+        run: |
+          set -eux
+          mkdir "$RUNNER_TEMP/rig"
+          cd "$RUNNER_TEMP/rig"
+          kc="$RUNNER_TEMP/kind-compose"
+          printf 'backends:\n  rig:\n    cluster: {provider: kind}\n    engine: k8s-rigging\n    blocks:\n      kind-compose: {cluster: kind-compose-basic}\n' > backends.yaml
+          printf 'apiVersion: v1alpha1\nname: rig\nservices:\n  web:\n    image: nginx:alpine\n' > stack.yaml
+          env -u CI "$kc" init
+          "$kc" up
+          "$kc" ps | grep web
+          # Only up, down and ps run a stack; the rest are refused.
+          ! "$kc" logs
+          "$kc" down --volumes
+          # A cluster the block does not own is never deleted.
+          docker inspect kind-compose-basic-control-plane >/dev/null
       - name: A kind-compose.yml target runs as the backend it translates to
         run: |
           set -eux

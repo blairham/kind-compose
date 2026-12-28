@@ -6,8 +6,10 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/blairham/stack-spec/backends"
 
@@ -34,6 +36,10 @@ func usesBackend(o Options, f *config.File) (bool, error) {
 	return o.Target == "" && clusters.ProjectFile(f.Dir), nil
 }
 
+// StateDir is kind-compose's state directory: $XDG_DATA_HOME/kind-compose,
+// or KIND_COMPOSE_STATE_DIR.
+func StateDir() (string, error) { return target.StateDir() }
+
 // newRuntime is the cluster-providers runtime the project's clusters come
 // from, finding plugins through o.Plugins.
 func newRuntime(o Options, errw io.Writer) (*clusters.Runtime, error) {
@@ -43,41 +49,133 @@ func newRuntime(o Options, errw io.Writer) (*clusters.Runtime, error) {
 	}
 	return clusters.NewRuntime(clusters.RuntimeOptions{
 		Plugins:  o.Plugins,
+		Engines:  o.Engines,
 		Stderr:   errw,
 		StateDir: dir,
 		Env:      os.Environ(),
 	})
 }
 
-// selectTarget builds the project's target: the backend, or the
-// kind-compose.yml target --target selects. The name is the target's or the
-// backend's.
-func selectTarget(
-	ctx context.Context, o Options, f *config.File, project string, errw io.Writer,
-) (string, target.Target, error) {
+// Plan is what a project runs on, decided before its compose files are
+// loaded: kind-compose.yml, the runtime, and, when the project runs on a
+// backend, the backend resolved under the record of the environment named
+// Name. A backend whose engine is not kind-compose runs stack.yaml, not
+// the compose files (Plan.StackEngine).
+type Plan struct {
+	File     *config.File
+	Runtime  *clusters.Runtime
+	Resolved *backends.Resolved
+	// Name is the environment whose record Resolved was resolved under.
+	Name string
+}
+
+// Prepare loads kind-compose.yml and, when the project runs on a backend,
+// resolves it, launching the plugins it needs.
+//
+// The record is read for name (the stack's name, for a stack engine), else
+// -p, kind-compose.yml's name: or the directory's name; a compose project
+// whose files name it otherwise is resolved again under its own record by
+// [New], on the same runtime.
+func Prepare(ctx context.Context, o Options, name string, errw io.Writer) (*Plan, error) {
+	f, err := loadFile(o)
+	if err != nil {
+		return nil, err
+	}
 	backend, err := usesBackend(o, f)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	rt, err := newRuntime(o, errw)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
+	p := &Plan{File: f, Runtime: rt}
 	if !backend {
+		return p, nil
+	}
+	p.Name = planName(o, f, name)
+	if p.Resolved, err = resolve(ctx, rt, o, f, p.Name); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Again resolves the plan's backend under the record of the environment
+// named name, if it is not the one it was resolved for: the stack's name
+// is known only once stack.yaml is read.
+func (p *Plan) Again(ctx context.Context, o Options, name string) error {
+	if p.Resolved == nil || name == p.Name {
+		return nil
+	}
+	res, err := resolve(ctx, p.Runtime, o, p.File, name)
+	if err != nil {
+		return err
+	}
+	p.Resolved, p.Name = res, name
+	return nil
+}
+
+// StackEngine is the backend's engine when it is not kind-compose: the
+// project is then stack.yaml, run by that engine. Empty for a compose
+// project.
+func (p *Plan) StackEngine() string {
+	if p.Resolved == nil {
+		return ""
+	}
+	if e := p.Resolved.Engine.Value; e != "" && e != clusters.Engine {
+		return e
+	}
+	return ""
+}
+
+// planName is name, else -p, else kind-compose.yml's name:, else the
+// project directory's name.
+func planName(o Options, f *config.File, name string) string {
+	switch {
+	case name != "":
+		return name
+	case o.ProjectName != "":
+		return o.ProjectName
+	case f.Name != "":
+		return f.Name
+	}
+	return filepath.Base(f.Dir)
+}
+
+func resolve(
+	ctx context.Context,
+	rt *clusters.Runtime,
+	o Options,
+	f *config.File,
+	name string,
+) (*backends.Resolved, error) {
+	record, err := target.ReadBackendRecord(name)
+	if err != nil {
+		return nil, err
+	}
+	res, _, err := clusters.Resolve(ctx, rt, f.Dir, o.Backend, record, o.SetEnv)
+	return res, err
+}
+
+// selectTarget builds the project's target: the backend, or the
+// kind-compose.yml target --target selects. The name is the target's or the
+// backend's.
+func selectTarget(ctx context.Context, o Options, plan *Plan, project string) (string, target.Target, error) {
+	f, rt := plan.File, plan.Runtime
+	if plan.Resolved == nil {
 		tname, tcfg, serr := f.Select(o.Target)
 		if serr != nil {
 			return "", nil, serr
 		}
 		return targetFor(ctx, rt, o, project, tname, tcfg, f)
 	}
-	record, err := target.ReadBackendRecord(project)
-	if err != nil {
+	if err := plan.Again(ctx, o, project); err != nil {
 		return "", nil, err
 	}
-	res, _, err := clusters.Resolve(ctx, rt, f.Dir, o.Backend, record, o.SetEnv)
-	if err != nil {
-		return "", nil, err
+	if e := plan.StackEngine(); e != "" {
+		return "", nil, fmt.Errorf("the backend's engine is %s: the project's compose files do not run with it", e)
 	}
+	res := plan.Resolved
 	var eo clusters.EngineOptions
 	if v, ok := res.EngineOptions.Value.(*clusters.EngineOptions); ok && v != nil {
 		eo = *v

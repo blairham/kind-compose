@@ -93,14 +93,31 @@ context.
   **cluster-providers runtime** (`clusters.Runtime`, `NewRuntime`): kind, existing, docker and
   kind-aws compiled in; k3s, eks and the vcluster layer are plugins (`cluster/provider/<name>`), as is
   every add-on but prometheus and standins, so neither those providers' libraries nor the AWS SDK are
-  in go.mod. `Runtime.Registry` registers the runtime's providers and add-ons (`rt.AddTo`),
-  kind-compose's engine entry and its `kind-compose` block in stack-spec's `backends` registry;
+  in go.mod. kind-compose's own engine is compiled in (`Options.Engines`, `kindcompose.compiledEngines`
+  registers `Driver()`); every other engine is a plugin (`stack/engine/<name>`).
+  `Runtime.Registry` registers the runtime's providers, add-ons and engines (`rt.AddTo`, each engine
+  with the session kinds it runs on) and kind-compose's `kind-compose` block in stack-spec's
+  `backends` registry;
   `clusters.Resolve` resolves backends.yaml (the project's, then `kind-compose/backends.yaml` in the
   user config dir), the flags and the last run's record (`backend.json` in the state dir), **launching
   only the plugins the backend needs**: the files' `plugins:`, and a default plugin for each
-  `UnknownError` provider or add-on (and the vcluster layer when it is on) that `DefaultPlugins` has,
+  `UnknownError` provider, add-on or engine (and the vcluster layer when it is on) that `DefaultPlugins` has,
   resolving again until nothing is missing. Then `backends.Override` applies `KIND_COMPOSE_SET` and
-  `--set` (also to a translated kind-compose.yml target, in `engine.targetFor`). `engine.selectTarget`
+  `--set` (also to a translated kind-compose.yml target, in `engine.targetFor`).
+  **The backend is resolved before the compose files load** (`engine.Prepare`, a `Plan`), under the
+  record of `-p`, kind-compose.yml's `name:` or the directory's name; `engine.New` resolves again on
+  the same runtime (cheap: the plugins are running) when the compose project's name differs.
+  **A backend whose engine is not kind-compose runs `stack.yaml`, not the compose files**
+  (`internal/stackrun`, chosen in `kindcompose.Open`): the stack beside backends.yaml, named for `-p`
+  or its `name:`, run by the engine plugin on a session to the provider's cluster (or the vcluster
+  layer, opened with `OpenOn` and its own options: no kind-compose proxy). `up` looks the cluster up,
+  makes it if missing unless `create: never`, never claims one, runs the engine and installs the
+  add-ons; `ps` is the engine's `Status`; `down` is its `Down`, and `down -v` also removes volumes and
+  add-ons, deletes the vcluster, and the cluster only under `own`. Every other `Project` method
+  returns `stackrun.RefusedError` naming the engine, and so do compose options a stack cannot honor.
+  `rt.Up` is not used there either: it needs a non-empty cluster name, which the existing and docker
+  providers spell as empty, and it refuses a cluster without kind-compose's owner mark (or, with
+  `Adopt`, marks it as kind-compose's), where kind-compose uses such a cluster as it is. `engine.selectTarget`
   uses a backend when a backend flag is given (`--set` is not one),
   or a backends.yaml exists and `--target` is not. `Backend` makes the cluster through its provider
   (Settings owner `kind-compose`; never stopped, and deleted only by `down -v` under a block with `own`) and runs the project with
