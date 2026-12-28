@@ -122,8 +122,11 @@ jobs:
 ||||||| parent of dab6518 (fix: adopt a vcluster from a kind-aws file again)
         run: |
           set -eux
-          cp -R examples/basic "$RUNNER_TEMP/adopt"
+          # A remote target refuses bind mounts and builds nothing it can
+          # push without a registry, so the project is one plain image.
+          mkdir "$RUNNER_TEMP/adopt"
           cd "$RUNNER_TEMP/adopt"
+          printf 'services:\n  web:\n    image: nginx:alpine\n' > docker-compose.yml
           kc="$RUNNER_TEMP/kind-compose"
           (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name kind-compose-basic) > host.kubeconfig
           printf 'context: vcluster-adopted\nvcluster:\n  name: adopted\n  hostContext: kind-kind-compose-basic\n  hostKubeconfig: host.kubeconfig\n  hostNamespace: vc-adopted\n' > kind-aws.yml
