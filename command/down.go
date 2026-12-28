@@ -20,23 +20,27 @@ type DownOptions struct {
 func (c *DownCommand) Name() string { return cmdDown }
 
 // Synopsis implements cli.Command.
-func (c *DownCommand) Synopsis() string { return "Stop and remove containers, then stop the cluster" }
+func (c *DownCommand) Synopsis() string {
+	return "Stop and remove containers; the cluster keeps running"
+}
 
 // Help implements cli.Command.
 func (c *DownCommand) Help() string {
 	return helpText(`
 Usage: kind-compose down [options]
 
-  Stop and remove the project's containers and Kubernetes objects, then stop
-  the kind cluster's node. Named volumes live on that node and are kept, as
-  docker compose keeps them; the next up starts the node again.
+  Stop and remove the project's containers and Kubernetes objects. The
+  cluster keeps running: named volumes live on a kind cluster's node and are
+  kept, as docker compose keeps them, and the next up uses them again.
 
 {{general}}
 
 Down Options:
 
   -v, -volumes
-    Remove named volumes too: this deletes the kind cluster.
+    Remove named volumes too: on the project's own kind cluster this
+    deletes the cluster; on a shared one it removes only the project's
+    volumes.
 
   -rmi=<local|all>
     Remove images used by services: local removes only those built from a
