@@ -55,7 +55,7 @@ func TestNewMergesStackFragments(t *testing.T) {
 		dir:      t.TempDir(),
 	}
 	var errw bytes.Buffer
-	e, err := New(t.Context(), Options{ProjectDir: dir, Stack: s}, &bytes.Buffer{}, &errw)
+	e, err := New(t.Context(), nil, Options{ProjectDir: dir, Stack: s}, &bytes.Buffer{}, &errw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestNewRefusesAServiceAStackFragmentAlsoDefines(t *testing.T) {
 		services: []string{"zookeeper"},
 		dir:      t.TempDir(),
 	}
-	_, err := New(t.Context(), Options{ProjectDir: dir, Stack: s}, &bytes.Buffer{}, &bytes.Buffer{})
+	_, err := New(t.Context(), nil, Options{ProjectDir: dir, Stack: s}, &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "zookeeper is defined both by a stack fragment") {
 		t.Fatalf("a service defined twice = %v", err)
 	}
@@ -85,7 +85,7 @@ func TestNewRefusesAServiceAStackFragmentAlsoDefines(t *testing.T) {
 
 func TestNewRefusesUseItCannotResolve(t *testing.T) {
 	dir := useProject(t, "")
-	_, err := New(t.Context(), Options{ProjectDir: dir}, &bytes.Buffer{}, &bytes.Buffer{})
+	_, err := New(t.Context(), nil, Options{ProjectDir: dir}, &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "cannot resolve") {
 		t.Fatalf("no resolver = %v", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/blairham/cluster-providers/kind"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
+	"github.com/blairham/stack-spec/engine"
 )
 
 // fakeSource is a plugin source that finds nothing and records what it was
@@ -206,12 +207,51 @@ func TestResolveAppliesOverrides(t *testing.T) {
 }
 
 // kind-compose's commands run only its own engine.
-func TestResolveRefusesAnotherEngine(t *testing.T) {
+// A backend naming an engine that is not compiled in launches that
+// engine's default plugin, and nothing else.
+func TestResolveLaunchesAnEnginePlugin(t *testing.T) {
 	dir := project(t, "backends:\n  x:\n    engine: k8s-rigging\n")
-	var ee *EngineError
-	if _, _, err := Resolve(t.Context(), testRuntime(t, nil), dir, Flags{Backend: "x"}, nil, nil); !errors.As(err, &ee) ||
-		ee.Engine != "k8s-rigging" {
-		t.Errorf("got %v, want an *EngineError", err)
+	src := &fakeSource{}
+	_, _, err := Resolve(t.Context(), testRuntime(t, src), dir, Flags{Backend: "x"}, nil, nil)
+	if !errors.Is(err, errNoPlugin) {
+		t.Errorf("got %v, want the source's error", err)
+	}
+	if want := []string{"stack/engine/k8s-rigging"}; !slices.Equal(src.asked, want) {
+		t.Errorf("asked for %v, want %v", src.asked, want)
+	}
+}
+
+// fakeEngine is a compiled-in stand-in for an engine plugin: it runs on
+// docker sessions, as docker-compose does.
+type fakeEngine struct{ name string }
+
+func (d fakeEngine) Name() string                  { return d.name }
+func (fakeEngine) Options() any                    { return nil }
+func (fakeEngine) Sessions() []engine.SessionKind  { return []engine.SessionKind{engine.SessionDocker} }
+func (fakeEngine) Open(any) (engine.Engine, error) { return nil, errors.New("not in this test") }
+
+var _ engine.KindedDriver = fakeEngine{}
+
+// A backend whose engine is another one resolves with it, on a provider
+// whose sessions that engine runs on; kind-compose's commands then run
+// the project's stack.yaml with it.
+func TestResolveAStackEngine(t *testing.T) {
+	dir := project(t, "backends:\n  x:\n    cluster: {provider: docker}\n    engine: docker-compose\n")
+	engines := engine.NewRegistry()
+	if err := engines.Register(fakeEngine{name: "docker-compose"}); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := NewRuntime(RuntimeOptions{StateDir: t.TempDir(), Engines: engines})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rt.Close() }) //nolint:errcheck // nothing to report in a test's cleanup
+	res, _, err := Resolve(t.Context(), rt, dir, Flags{Backend: "x"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Engine.Value != "docker-compose" || res.Provider.Value != "docker" {
+		t.Errorf("engine %q on %q, want docker-compose on docker", res.Engine.Value, res.Provider.Value)
 	}
 }
 

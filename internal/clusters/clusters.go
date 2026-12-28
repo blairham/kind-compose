@@ -29,6 +29,7 @@ import (
 	"github.com/blairham/cluster-providers/runtime"
 	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
+	"github.com/blairham/stack-spec/engine"
 )
 
 // Owner is the owner mark on every cluster kind-compose creates through a
@@ -148,6 +149,9 @@ type Runtime struct {
 	// the runtime has launched.
 	Providers *cluster.Registry
 	Addons    *addon.Registry
+	// Engines hold the compiled-in stack engines (kind-compose's, when the
+	// caller gave it) and every engine plugin the runtime has launched.
+	Engines *engine.Registry
 }
 
 // RuntimeOptions configure [NewRuntime].
@@ -155,8 +159,12 @@ type RuntimeOptions struct {
 	Plugins   runtime.Source
 	Stderr    io.Writer
 	Providers *cluster.Registry
-	StateDir  string
-	Env       []string
+	// Engines are the compiled-in stack engines: kind-compose's own, which
+	// the module root registers (kindcompose.Driver). Nil means none, and
+	// the backends registry then gets kind-compose's entry alone.
+	Engines  *engine.Registry
+	StateDir string
+	Env      []string
 }
 
 // NewRuntime returns the runtime: the compiled-in providers and add-ons,
@@ -179,9 +187,14 @@ func NewRuntime(o RuntimeOptions) (*Runtime, error) {
 			stateDir = abs
 		}
 	}
+	engines := o.Engines
+	if engines == nil {
+		engines = engine.NewRegistry()
+	}
 	rt, err := runtime.New(runtime.Options{
 		Providers: providers,
 		Addons:    addons,
+		Engines:   engines,
 		Plugins:   o.Plugins,
 		Stderr:    o.Stderr,
 		Tool:      Engine,
@@ -192,7 +205,7 @@ func NewRuntime(o RuntimeOptions) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Runtime{Runtime: rt, Providers: providers, Addons: addons}, nil
+	return &Runtime{Runtime: rt, Providers: providers, Addons: addons, Engines: engines}, nil
 }
 
 // Open opens the named provider with options: compiled in, or the plugin
@@ -204,16 +217,18 @@ func (r *Runtime) Open(ctx context.Context, name string, options any) (cluster.P
 	return r.Providers.Open(ctx, name, options, r.Settings())
 }
 
-// Registry returns a stack-spec backends registry with every provider and
-// add-on the runtime has (compiled in, launched, and the plugins named:
-// addresses, or provider names), kind-compose's engine and its block.
+// Registry returns a stack-spec backends registry with every provider,
+// add-on and engine the runtime has (compiled in, launched, and the plugins
+// named: addresses, or provider names), kind-compose's engine and its block.
 func (r *Runtime) Registry(ctx context.Context, plugins ...string) (*backends.Registry, error) {
 	b := backends.NewRegistry()
 	if err := r.AddTo(ctx, b, plugins...); err != nil {
 		return nil, err
 	}
-	if err := b.AddEngine(EngineEntry()); err != nil {
-		return nil, err
+	if !slices.Contains(r.Engines.Names(), Engine) {
+		if err := b.AddEngine(EngineEntry()); err != nil {
+			return nil, err
+		}
 	}
 	if err := b.AddBlock(backends.BlockDecoder{Name: BlockName, New: func() any { return &Block{} }}); err != nil {
 		return nil, err
@@ -347,21 +362,10 @@ func Resolve(
 		plugins = append(plugins, need...)
 	}
 	if err != nil {
-		for _, e := range leafErrors(err) {
-			var ue *backends.UnknownError
-			if errors.As(e, &ue) && ue.Kind == backends.KindEngine {
-				if _, ok := DefaultPlugins[engineType+ue.Name]; ok {
-					return nil, nil, &EngineError{Engine: ue.Name, Layer: ue.Layer}
-				}
-			}
-		}
 		return nil, nil, err
 	}
 	if err := backends.Override(res, reg, env, f.Sets); err != nil {
 		return nil, nil, err
-	}
-	if res.Engine.Value != "" && res.Engine.Value != Engine {
-		return nil, nil, &EngineError{Engine: res.Engine.Value, Layer: res.Engine.Layer}
 	}
 	return res, reg, nil
 }
@@ -388,6 +392,8 @@ func missingPlugins(reg *backends.Registry, res *backends.Resolved, err error) [
 				add(providerType + ue.Name)
 			case backends.KindAddon:
 				add(addonType + ue.Name)
+			case backends.KindEngine:
+				add(engineType + ue.Name)
 			}
 		case errors.As(e, &oe) && oe.Kind == backends.KindVCluster && !hasVCluster:
 			add(providerType + cluster.VClusterLayer())
@@ -418,16 +424,4 @@ func leafErrors(err error) []error {
 // load reads dir/name; a missing file is an empty one.
 func load(ctx context.Context, dir, name string) (*backends.File, error) {
 	return backends.Load(ctx, os.DirFS(dir), name)
-}
-
-// EngineError is a backend naming another engine: kind-compose's commands
-// run kind-compose only.
-type EngineError struct {
-	Engine string
-	Layer  backends.Layer
-}
-
-func (e *EngineError) Error() string {
-	return "the backend's engine is " + e.Engine + " (from the " + string(e.Layer) +
-		"), and kind-compose's commands run only the " + Engine + " engine"
 }

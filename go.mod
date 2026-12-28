@@ -3,9 +3,9 @@ module github.com/blairham/kind-compose
 go 1.27.5
 
 require (
-	github.com/blairham/cluster-providers v0.7.0
+	github.com/blairham/cluster-providers v0.8.0
 	github.com/blairham/cluster-providers/plugin v0.2.0
-	github.com/blairham/cluster-providers/runtime v0.2.0
+	github.com/blairham/cluster-providers/runtime v0.3.0
 	github.com/blairham/kind-aws v0.23.0
 	github.com/blairham/kind-aws/addons v0.0.0
 	github.com/blairham/plugin-registry v0.7.0

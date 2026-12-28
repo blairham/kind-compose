@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/blairham/cluster-providers/runtime"
+	stackengine "github.com/blairham/stack-spec/engine"
 	"github.com/compose-spec/compose-go/v2/types"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -63,6 +64,10 @@ type Options struct {
 	// providers, add-ons and engines that are not compiled in. Nil means
 	// compiled-in only.
 	Plugins runtime.Source
+	// Engines are the compiled-in stack engines the runtime offers beside
+	// the engine plugins: kind-compose's own (kindcompose.Driver). Nil
+	// means none, and kind-compose's engine is known by its entry alone.
+	Engines *stackengine.Registry
 }
 
 // anyAddress is how docker shows a port published on every interface.
@@ -91,33 +96,34 @@ type Engine struct {
 	Hermetic bool
 }
 
-// project is what New reads before it loads anything: kind-compose.yml,
-// the project's own compose files, and the options compose loads them with.
-func project(o Options) (*config.File, compose.Options, error) {
+// loadFile loads kind-compose.yml, found from -c or the project directory.
+func loadFile(o Options) (*config.File, error) {
 	wd := o.ProjectDir
 	if wd == "" {
 		var err error
 		if wd, err = os.Getwd(); err != nil {
-			return nil, compose.Options{}, err
+			return nil, err
 		}
 	}
-	f, err := config.Load(o.ConfigFile, wd)
-	if err != nil {
-		return nil, compose.Options{}, err
-	}
+	return config.Load(o.ConfigFile, wd)
+}
+
+// project is what New reads before it loads anything: the project's own
+// compose files, and the options compose loads them with.
+func project(o Options, f *config.File) (compose.Options, error) {
 	files := f.Compose
 	if len(o.ComposeFiles) > 0 {
 		files = nil
 		for _, c := range o.ComposeFiles {
 			abs, aerr := filepath.Abs(c)
 			if aerr != nil {
-				return nil, compose.Options{}, aerr
+				return compose.Options{}, aerr
 			}
 			files = append(files, abs)
 		}
 	}
 	if len(files) == 0 {
-		return nil, compose.Options{}, fmt.Errorf("no compose file found in %s (looked for %v); name one with -f",
+		return compose.Options{}, fmt.Errorf("no compose file found in %s (looked for %v); name one with -f",
 			f.Dir, config.ComposeFileNames)
 	}
 	name := o.ProjectName
@@ -128,14 +134,22 @@ func project(o Options) (*config.File, compose.Options, error) {
 	if workDir == "" {
 		workDir = filepath.Dir(files[0])
 	}
-	return f, compose.Options{
+	return compose.Options{
 		Files: files, WorkingDir: workDir, Name: name, Profiles: o.Profiles, EnvFiles: o.EnvFiles,
 	}, nil
 }
 
-// New loads kind-compose.yml and the compose project, and picks the target.
-func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
-	f, co, err := project(o)
+// New loads the compose project the plan (Prepare) found, and picks the
+// target. A nil plan is prepared here.
+func New(ctx context.Context, plan *Plan, o Options, out, errw io.Writer) (*Engine, error) {
+	if plan == nil {
+		var err error
+		if plan, err = Prepare(ctx, o, "", errw); err != nil {
+			return nil, err
+		}
+	}
+	f := plan.File
+	co, err := project(o, f)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +162,7 @@ func New(ctx context.Context, o Options, out, errw io.Writer) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	tname, t, err := selectTarget(ctx, o, f, p.Name, errw)
+	tname, t, err := selectTarget(ctx, o, plan, p.Name)
 	if err != nil {
 		return nil, err
 	}
