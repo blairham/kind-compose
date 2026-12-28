@@ -346,6 +346,7 @@ func stackUpOptions(eng string, o UpOptions) error {
 		{"--remove-orphans", o.RemoveOrphans},
 		{"--no-log-prefix", o.NoLogPrefix},
 		{"--timestamps", o.Timestamps},
+		{"--export-kubeconfig", o.ExportKubeconfig},
 	} {
 		if f.set {
 			given = append(given, f.name)
@@ -527,6 +528,9 @@ func (p *Project) Kubeconfig(ctx context.Context) error {
 // context. Nothing else kind-compose does writes outside its state
 // directory.
 func (p *Project) ExportKubeconfig(ctx context.Context, dest string) error {
+	if err := p.refuse("kubeconfig --export"); err != nil {
+		return err
+	}
 	return p.e.ExportKubeconfig(ctx, dest)
 }
 

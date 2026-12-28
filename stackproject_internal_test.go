@@ -5,6 +5,7 @@ package kindcompose
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,6 +52,9 @@ func TestAStackRefusesTheComposeOperations(t *testing.T) {
 		"config":     func() error { return p.Config("yaml", false, false) },
 		"convert":    func() error { return p.Convert(ctx) },
 		"kubeconfig": func() error { return p.Kubeconfig(ctx) },
+		"kubeconfig --export": func() error {
+			return p.ExportKubeconfig(ctx, filepath.Join(t.TempDir(), "config"))
+		},
 		"describe":   func() error { _, err := p.Describe(ctx); return err },
 		"up --scale": func() error { return p.SetScale("web", 2) },
 	} {
@@ -70,11 +74,12 @@ func TestAStackRefusesComposeOptions(t *testing.T) {
 	p := stackProject(t)
 	ctx := t.Context()
 	for name, op := range map[string]func() error{
-		"up services":   func() error { return p.Up(ctx, UpOptions{Services: []string{"web"}}) },
-		"up --build":    func() error { return p.Up(ctx, UpOptions{Build: true}) },
-		"down --rmi":    func() error { return p.Down(ctx, DownOptions{RemoveImages: "local"}) },
-		"ps --format":   func() error { return p.Ps(ctx, PsOptions{Format: "json"}) },
-		"ps --services": func() error { return p.Ps(ctx, PsOptions{ListOnly: true}) },
+		"up services":            func() error { return p.Up(ctx, UpOptions{Services: []string{"web"}}) },
+		"up --build":             func() error { return p.Up(ctx, UpOptions{Build: true}) },
+		"up --export-kubeconfig": func() error { return p.Up(ctx, UpOptions{ExportKubeconfig: true}) },
+		"down --rmi":             func() error { return p.Down(ctx, DownOptions{RemoveImages: "local"}) },
+		"ps --format":            func() error { return p.Ps(ctx, PsOptions{Format: "json"}) },
+		"ps --services":          func() error { return p.Ps(ctx, PsOptions{ListOnly: true}) },
 	} {
 		if err := op(); err == nil || !strings.Contains(err.Error(), "docker-compose") {
 			t.Errorf("%s: %v, want a refusal naming docker-compose", name, err)
