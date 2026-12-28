@@ -74,7 +74,7 @@ func (e *Engine) Up(ctx context.Context, o UpOptions) error {
 	if err != nil {
 		return err
 	}
-	if o.ExportKubeconfig {
+	if true { // deliberate break: the e2e job must catch this
 		if xerr := e.exportKubeconfig(cl, ""); xerr != nil {
 			return xerr
 		}
