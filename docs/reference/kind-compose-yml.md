@@ -20,7 +20,7 @@ upward; `-config` names another. The file is decoded strictly: an unknown key is
 - [Extra Kubernetes objects](#extra-kubernetes-objects-manifests)
 - [Backends](#backends)
 - [Stack fragments](#stack-fragments-use), and [moving from fragments:](#moving-from-fragments-removed)
-- [Plugins](#plugins)
+- [Plugins](#plugins), and [trusted namespaces](#trusted-namespaces)
 
 ## requires.kindCompose
 
@@ -412,3 +412,72 @@ plugin-registry tool shares (`$XDG_DATA_HOME` moves it), each at a path that nam
   version.
 - `kind-compose dev link <address> <path>` runs a local build instead; `cache prune` removes downloads
   no lock on this machine pins.
+
+### Trusted namespaces
+
+Every plugin address has a namespace: `cluster/addon/chaosmesh` is short for
+`blairham/cluster/addon/chaosmesh`, read from `ghcr.io/blairham/cluster/addon/chaosmesh`. Another
+namespace is written out: `localcloud-io/cluster/addon/localaws`. kind-compose checks each plugin's
+keyless signature against its namespace's trust entry. It reads the namespace's plugin index (yanks,
+deprecations, a second digest check) and verifies that index against the same entry. A plugin from a
+namespace with no entry is refused before anything is fetched, and the error names the two places to
+add one.
+
+`blairham` is built in and always trusted. Its plugins must come from a `blairham` repository's
+`publish-plugin.yml` at a tag, and its index from `blairham/plugin-registry`'s `index.yml` on
+`main`. You can trust more namespaces in two places:
+
+- **For every project**, in the `trust:` list of `kind-compose/config.yaml` in your config
+  directory, beside your own `backends.yaml`: `~/.config/kind-compose/config.yaml` on Linux
+  (`$XDG_CONFIG_HOME` moves it), `~/Library/Application Support/kind-compose/config.yaml` on macOS.
+  `trust:` is the only key it has so far, and it is decoded strictly.
+- **For one project**, in kind-compose.yml's `trust:`.
+
+An entry replaces the entry for the same namespace from a lower layer: kind-compose.yml's beats the
+user file's, which beats the built-in one. Every other namespace stays as it was. So a `blairham`
+entry replaces blairham's built-in identity, and an entry for another namespace leaves blairham
+trusted. A namespace may appear only once in each list.
+
+| Key | |
+| --- | --- |
+| `namespace` | The namespace, as it appears in addresses. Required. |
+| `issuer` | The OIDC issuer of the signing certificates, for plugins and the index: `https://token.actions.githubusercontent.com` for GitHub Actions. Required. |
+| `identity` | A regular expression the certificate identity of a plugin's signature must match. It ends at `@refs/tags/`, because the registry checks the tag itself. Required. |
+| `fragmentIdentity` | Matched instead of `identity` for a fragment. Empty means `identity`. |
+| `index` | The namespace's index, an OCI reference. The plugin registry reads it from `ghcr.io/<namespace>/registry-index:latest` and nowhere else, so that is the only value accepted (the registry and the tag may be left out). Empty means that. To read a namespace from another registry, mirror it with `mirrors:`, which moves its plugins and its index together. |
+| `indexIdentity` | A regular expression the index signature's certificate identity must match. Empty means the plugin registry's default: `<namespace>/plugin-registry`'s `.github/workflows/index.yml` on `main`. |
+
+**localcloud-io.** Its plugins are published by each `localcloud-io` repository's
+`.github/workflows/publish-plugin.yml` at a tag, signed keyless with GitHub's OIDC token. Its index,
+`ghcr.io/localcloud-io/registry-index:latest`, is built by `localcloud-io/localcloud`'s
+`.github/workflows/index.yml` on `main`, not by a plugin-registry repository, so the entry needs
+`indexIdentity`:
+
+```yaml
+# ~/.config/kind-compose/config.yaml, or kind-compose.yml
+trust:
+  - namespace: localcloud-io
+    issuer: https://token.actions.githubusercontent.com
+    identity: ^https://github\.com/localcloud-io/[^/]+/\.github/workflows/publish-plugin\.yml@refs/tags/
+    index: ghcr.io/localcloud-io/registry-index:latest
+    indexIdentity: ^https://github\.com/localcloud-io/localcloud/\.github/workflows/index\.yml@refs/heads/main$
+```
+
+`kind-compose providers search -namespace=localcloud-io <text>` then reads and verifies that index.
+A backend uses one of the namespace's add-ons by requiring it with its namespace and naming it under
+`addons:`. The runtime asks for `cluster/addon/<name>`, and kind-compose finds it among the plugins
+required from another namespace:
+
+```yaml
+# backends.yaml
+plugins:
+  localcloud-io/cluster/addon/localaws: ">= 0.1, < 0.2"
+backends:
+  local:
+    cluster: {provider: kind}
+    addons:
+      - name: localaws
+```
+
+A backends file's `plugins:` holds version ranges only: stack-spec's schema has no room for a trust
+entry, so trust goes in one of the two files above.

@@ -47,7 +47,7 @@ never modifies or deletes a cluster, namespace or object another tool made.
 | Targets | a kind cluster per project, a shared kind cluster (optionally a vcluster per project on it), or an existing cluster through a named kube context, with images pushed to a registry |
 | Backends | clusters from the [cluster-providers](https://github.com/blairham/cluster-providers) runtime (kind, k3s, eks, existing, kind-aws, docker; k3s, eks and vcluster as signed plugins), with add-ons such as chaosmesh, chosen by a `backends.yaml` and overridden with `-set`; a backend whose `engine:` is a plugin (k8s-rigging, docker-compose) runs the project's `stack.yaml` with it |
 | Extras | `manifests:` for objects compose cannot spell, `x-kind-compose:` per service, `--dry-run` judged by the cluster's own admission |
-| Plugins | [stack fragments](https://github.com/blairham/stack-fragments) (`use:`), and provider plugins of the [plugin registry](https://github.com/blairham/plugin-registry), pinned in `kind-compose.lock` |
+| Plugins | [stack fragments](https://github.com/blairham/stack-fragments) (`use:`), and provider plugins of the [plugin registry](https://github.com/blairham/plugin-registry), pinned in `kind-compose.lock`, each signature checked against its namespace's entry: `blairham` is built in, and [other namespaces](docs/reference/kind-compose-yml.md#trusted-namespaces) are trusted in your config or kind-compose.yml |
 | Library | the `kindcompose` package, and an engine for [stack-spec](https://github.com/blairham/stack-spec) stacks |
 
 ## Quick start

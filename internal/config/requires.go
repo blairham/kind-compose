@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -47,21 +46,9 @@ type Requires struct {
 	FragmentResolver string `json:"fragmentResolver,omitempty"`
 }
 
-// Trust is one signer policy: plugins in Namespace must be signed by
-// Identity (a regular expression) through Issuer.
-type Trust struct {
-	Namespace string `json:"namespace"`
-	Issuer    string `json:"issuer"`
-	Identity  string `json:"identity"`
-	// FragmentIdentity is matched instead of Identity for a fragment, which
-	// may also be signed by publish-fragment.yml at its own <name>/v<version>
-	// tag; empty holds fragments to Identity.
-	FragmentIdentity string `json:"fragmentIdentity,omitempty"`
-}
-
 // checkPlugins refuses a required address that is not a kind-compose
-// provider, a constraint that does not parse, and an incomplete trust entry,
-// naming the entry: resolving would refuse them later, further from the typo.
+// provider, a constraint that does not parse, and an invalid trust entry
+// (checkTrust), naming the entry: resolving would refuse them later, further from the typo.
 func (f *File) checkPlugins() error {
 	req := f.Requires.Providers
 	for _, k := range slices.Sorted(maps.Keys(req)) {
@@ -77,15 +64,8 @@ func (f *File) checkPlugins() error {
 			return fmt.Errorf("requires.providers: %s: %w", k, err)
 		}
 	}
-	for i, t := range f.Trust {
-		if t.Namespace == "" || t.Issuer == "" || t.Identity == "" {
-			return fmt.Errorf("trust entry %d: %w", i+1, errIncompleteTrust)
-		}
-	}
-	return nil
+	return checkTrust(f.Trust)
 }
-
-var errIncompleteTrust = errors.New("namespace, issuer and identity are all required")
 
 // normalizeProvider checks a provider: target. The provider decides the
 // cluster, so kind: and context: beside it are errors; kind-compose's own
