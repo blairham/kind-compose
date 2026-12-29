@@ -322,6 +322,51 @@ jobs:
           kc ps | tee ps.txt
           grep web ps.txt
           kc down --volumes
+      - name: engine k8s-rigging builds a stack.yaml service, pushes it to the kind registry and runs it
+        run: |
+          set -eux
+          mkdir -p "$RUNNER_TEMP/built/hello"
+          cd "$RUNNER_TEMP/built"
+          # Its own cluster: the local registry is chosen when a cluster is
+          # made, and the shared one was made without it.
+          cat > backends.yaml <<EOF
+          default: built
+          backends:
+            built:
+              cluster: {provider: kind, options: {registry: true}}
+              engine: k8s-rigging
+              blocks:
+                kind-compose: {cluster: $CLUSTER-build, own: true}
+          EOF
+          cat > stack.yaml <<'EOF'
+          apiVersion: v1alpha1
+          name: built
+          services:
+            hello:
+              build: {context: hello}
+              ports: [{name: http, container: 8080}]
+          EOF
+          printf 'FROM busybox:1.37\nCOPY index.html /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > hello/Dockerfile
+          echo "built by kind-compose e2e" > hello/index.html
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          env -u CI "$RUNNER_TEMP/kind-compose" init
+          # Run from elsewhere, so the build context comes from the
+          # stack's directory, not the working directory.
+          (cd / && kc --project-directory "$RUNNER_TEMP/built" up --detach --wait) 2>&1 | tee up.txt
+          grep -E 'Service hello +build: pushed localhost:[0-9]+/built/hello:h-[0-9a-f]{20}' up.txt
+          kc ps | tee ps.txt
+          grep -E '^hello' ps.txt
+          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name "$CLUSTER-build") > "$RUNNER_TEMP/build.kubeconfig"
+          kubectl --kubeconfig "$RUNNER_TEMP/build.kubeconfig" get pods -A -o jsonpath='{.items[*].spec.containers[*].image}' | tee images.txt
+          grep -E 'localhost:[0-9]+/built/hello:h-[0-9a-f]{20}' images.txt
+          # The same content is not built again.
+          kc up --detach --wait 2>&1 | tee up2.txt
+          grep 'is already pushed' up2.txt
+          ! grep 'build: building' up2.txt
+          # The cluster is owned: down -v deletes it and its registry.
+          kc down --volumes
+          ! docker inspect "$CLUSTER-build-control-plane" >/dev/null 2>&1
+          ! docker inspect "$CLUSTER-build-registry" >/dev/null 2>&1
       - name: down -v removes the add-on and deletes the cluster, and nothing is left
         run: |
           set -eux
@@ -333,9 +378,12 @@ jobs:
           sha256sum --check "$RUNNER_TEMP/kubeconfig.before"
           # No kind-compose plugin process outlives its command.
           ! pgrep -fa "$RUNNER_TEMP/data/plugin-registry"
-      - name: Delete the kind cluster
+      - name: Delete the kind clusters
         if: failure()
-        run: go run sigs.k8s.io/kind delete cluster --name "$CLUSTER"
+        run: |
+          go run sigs.k8s.io/kind delete cluster --name "$CLUSTER"
+          go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-build"
+          docker rm -f "$CLUSTER-build-registry" || true
 
   e2e-docker:
     name: E2E (docker)

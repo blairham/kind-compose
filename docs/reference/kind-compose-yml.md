@@ -291,6 +291,25 @@ itself only under a block with `own: true`. The environment is named for `-p`, e
 `name:`. Every other command, and every compose option of those three that a stack engine cannot
 honor (service names, `--build`, `--rmi`, `--format json`, ...), is refused naming the engine.
 
+**Building images.** A stack service with `build:` is built by the engine when it supports builds
+(k8s-rigging does; docker-compose builds with compose). k8s-rigging tags each image by its build
+context's content, builds only a tag its registry lacks, and pushes it to the cluster's registry, so
+`--build` is not needed: an unchanged context is never rebuilt. kind-compose gives the plugin the
+stack's directory as `projectDir`, so build contexts are relative to `stack.yaml` wherever
+kind-compose runs. A kind cluster gets a local registry with the kind provider's `registry: true`
+option, chosen when the cluster is made (a cluster made without it is refused, not changed):
+
+```yaml
+# backends.yaml
+backends:
+  rig:
+    cluster: {provider: kind, options: {registry: true}}
+    engine: k8s-rigging
+```
+
+Any OCI registry works too, with docker's own credentials: `engineOptions: {registry: {push:
+registry.example.com/team}}`, or `inClusterRegistry: true` to run one in the cluster.
+
 kind-compose.yml targets run the same way: a `kind:` target on the kind provider, a `context:` target
 on the existing provider, and a kind-aws target on the kind-aws provider. One behavior changed with
 it: `down` no longer stops a project's own kind cluster. Its volumes survive as before, and `down -v`

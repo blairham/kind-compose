@@ -84,8 +84,8 @@ github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiE
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/bgentry/speakeasy v0.1.0 h1:ByYyxL9InA1OWqxJqqp2A5pYHUrCiAL6K3J+LKSsQkY=
 github.com/bgentry/speakeasy v0.1.0/go.mod h1:+zsyZBPWlz7T6j88CTgSN5bM796AkVf0kBD4zp0CCIs=
-github.com/blairham/cluster-providers v0.9.0 h1:QjKTs/crrmjAoRY9RrI1wJoDHpM1B4IVnNiuWOYe9tk=
-github.com/blairham/cluster-providers v0.9.0/go.mod h1:+rXwtNEY5xbCBuuvpkK8S7UNDIKy1IlQtYq4QDeuHuk=
+github.com/blairham/cluster-providers v0.10.0 h1:pnewZFuHfxu06CvdWYE8xooHbT6Rp2aqPqve6Oj9A7o=
+github.com/blairham/cluster-providers v0.10.0/go.mod h1:z/hVSFVrSHPgDnDkYuVm3/CEIntl23JoKq9v4OBAzK0=
 github.com/blairham/cluster-providers/plugin v0.2.0 h1:crBsJGh9PqucLohij0JIGU5TinUI2eWo1mCCKLOgpLI=
 github.com/blairham/cluster-providers/plugin v0.2.0/go.mod h1:G7nOJLTG8MBIz94Hw8iaPnC/pGF5kzy6ajcdXWDNQP0=
 github.com/blairham/cluster-providers/runtime v0.3.0 h1:tkqu8NrzfVkaguYHLGQ77KZWQdD+qQGBpa+iVqss/gQ=
@@ -98,8 +98,8 @@ github.com/blairham/plugin-registry v0.7.0 h1:EIBj1Aj6uAiX2NEZalLSnizgOvt3fgQxJA
 github.com/blairham/plugin-registry v0.7.0/go.mod h1:xPUQWfMaa52oDuMQU3VxshkFVyhJHHGCbARS0V/wHRo=
 github.com/blairham/stack-fragments v0.0.0 h1:zmn+meKDXJnQS8XLhvSriI65I+alsTJpYJGxUpfb8AU=
 github.com/blairham/stack-fragments v0.0.0/go.mod h1:eb+KpthyrL5rNct8gcyPS13SdmqTdxL5TP9mq+MuIm8=
-github.com/blairham/stack-spec v0.8.0 h1:oHXHHm+Xro04XXATDp9BRkofa523M5No5m069LCnk1w=
-github.com/blairham/stack-spec v0.8.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
+github.com/blairham/stack-spec v0.9.0 h1:XVD1/pm6e6d+Y/BnaKLyY3KWKjBFwWedin19jXPyIzs=
+github.com/blairham/stack-spec v0.9.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
 github.com/blairham/stack-spec/plugin v0.1.0 h1:6NpN264jZUygq2l2TlLMK8u22vxSRjCFGShBSpiqdiU=
 github.com/blairham/stack-spec/plugin v0.1.0/go.mod h1:p4FQBPKV7JxRgpq5rtWkscKCNNlI4MCpM5DJ+D859p0=
 github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM=

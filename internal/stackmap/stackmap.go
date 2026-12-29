@@ -204,11 +204,13 @@ func service(name string, svc stack.Service, completes bool, volumes map[string]
 		return nil, fmt.Errorf("service %s: %w", name, err)
 	}
 	out := map[string]any{"image": svc.Image}
-	if len(svc.Entrypoint) > 0 {
-		out["entrypoint"] = svc.Entrypoint
+	// A shell-string command runs under /bin/sh -c, as the model says;
+	// compose would split it into words instead.
+	if argv := svc.Entrypoint.Argv(); len(argv) > 0 {
+		out["entrypoint"] = argv
 	}
-	if len(svc.Command) > 0 {
-		out["command"] = svc.Command
+	if argv := svc.Command.Argv(); len(argv) > 0 {
+		out["command"] = argv
 	}
 	if len(svc.Environment) > 0 {
 		out["environment"] = svc.Environment

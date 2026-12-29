@@ -43,15 +43,23 @@ func ProviderAddress(name string) string {
 }
 
 // Host is the plugin registry host for kind-compose.yml (path, or the one
-// found from the working directory), as kind-compose version is. With no
-// file it requires nothing, but dev overrides still apply. The lock sits
-// beside the file, or in the working directory when there is none.
-func Host(path, version string, stderr io.Writer) (*host.Host, error) {
-	wd, err := os.Getwd()
+// found from dir, the project directory, else the working directory), as
+// kind-compose version is. With no file it requires nothing, but dev
+// overrides still apply. The lock sits beside the file, or in that
+// directory when there is none.
+func Host(path, dir, version string, stderr io.Writer) (*host.Host, error) {
+	if dir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		dir = wd
+	}
+	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	f, err := config.Load(path, wd)
+	f, err := config.Load(path, dir)
 	if err != nil {
 		return nil, err
 	}

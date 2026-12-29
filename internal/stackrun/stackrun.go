@@ -27,7 +27,9 @@ import (
 	"github.com/blairham/cluster-providers/runtime"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
+	"github.com/blairham/stack-spec/plugin"
 	"github.com/blairham/stack-spec/stack"
+	"sigs.k8s.io/yaml"
 
 	"github.com/blairham/kind-compose/internal/clusters"
 	"github.com/blairham/kind-compose/internal/compose"
@@ -317,7 +319,38 @@ func (e *Env) engine(ctx context.Context) (engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return d.Open(e.res.EngineOptions.Value)
+	opts := e.res.EngineOptions.Value
+	if err := e.projectDir(opts); err != nil {
+		return nil, err
+	}
+	return d.Open(opts)
+}
+
+// projectDirOption is the engine option naming the directory a stack's
+// build contexts are relative to, for an engine whose options declare it.
+const projectDirOption = "projectDir"
+
+// projectDir sets an engine plugin's projectDir option to the stack's
+// directory when the engine declares the option and no backend or flag set
+// it: a plugin process runs in kind-compose's working directory, which need
+// not be the stack's.
+func (e *Env) projectDir(opts any) error {
+	raw, ok := opts.(*plugin.RawOptions)
+	if !ok || raw.Schema() == nil || raw.Schema().Properties[projectDirOption] == nil {
+		return nil
+	}
+	if _, set := e.res.OptionLayers["engine."+projectDirOption]; set {
+		return nil
+	}
+	dir, err := filepath.Abs(e.dir)
+	if err != nil {
+		return err
+	}
+	b, err := yaml.Marshal(map[string]string{projectDirOption: dir})
+	if err != nil {
+		return err
+	}
+	return raw.Set(b)
 }
 
 // provider opens the environment's provider and finds its cluster: the

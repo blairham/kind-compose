@@ -31,7 +31,7 @@ context.
   kubeconfig bytes that runs no docker and keeps no state here (`engine.Engine.Hermetic`). Each
   environment's record is the `kind-compose-stack` ConfigMap in its namespace: the compose document,
   the endpoints, scale overrides, and the cluster ID it was made on, so `Status`, `Scale` and the rest
-  work without the stack. A `kubernetes:` block, a build, a host port, a bind mount and a secret as a
+  work without the stack. A `kubernetes:` block, a build (an engine plugin such as k8s-rigging builds; kind-compose's own engine does not), a host port, a bind mount and a secret as a
   file are refused by `Check` before anything runs. `TestConformance` runs stack-spec's engine suite
   when `KIND_COMPOSE_CONFORMANCE_KUBECONFIG` names a scratch cluster's kubeconfig; CI's `Engine
   conformance (kind)` job does.

@@ -3,14 +3,14 @@ module github.com/blairham/kind-compose
 go 1.27.5
 
 require (
-	github.com/blairham/cluster-providers v0.9.0
+	github.com/blairham/cluster-providers v0.10.0
 	github.com/blairham/cluster-providers/plugin v0.2.0
 	github.com/blairham/cluster-providers/runtime v0.3.0
 	github.com/blairham/kind-aws v0.23.0
 	github.com/blairham/kind-aws/addons v0.0.0
 	github.com/blairham/plugin-registry v0.7.0
 	github.com/blairham/stack-fragments v0.0.0
-	github.com/blairham/stack-spec v0.8.0
+	github.com/blairham/stack-spec v0.9.0
 	github.com/blairham/stack-spec/plugin v0.1.0
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/compose-spec/compose-go/v2 v2.18.0

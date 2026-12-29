@@ -134,7 +134,7 @@ func (o Options) streams() (io.Writer, io.Writer) {
 func (o Options) pluginHost() (*host.Host, error) {
 	_, errw := o.streams()
 	config.BuildVersion = o.version()
-	return plugins.Host(o.ConfigFile, o.version(), errw)
+	return plugins.Host(o.ConfigFile, o.ProjectDir, o.version(), errw)
 }
 
 func (o Options) stack() *plugins.Stack {
