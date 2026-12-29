@@ -99,12 +99,16 @@ func Host(path, dir, version string, stderr io.Writer) (*host.Host, error) {
 			return nil, err
 		}
 	}
-	for _, t := range f.Trust {
-		h.Trust = append(h.Trust, host.Trust{
-			Namespace: t.Namespace, Issuer: t.Issuer, Identity: t.Identity, FragmentIdentity: t.FragmentIdentity,
-		})
+	uc, err := config.LoadUser()
+	if err != nil {
+		return nil, err
 	}
+	trusted := Trusted(uc.Trust, f.Trust)
+	applyTrust(h, trusted)
 	if err := h.LoadDev(); err != nil {
+		return nil, err
+	}
+	if err := checkTrusted(h, trusted, uc.Path); err != nil {
 		return nil, err
 	}
 	return h, nil
@@ -138,7 +142,8 @@ type Source struct {
 }
 
 // Plugin returns the binary for address, pinning it in kind-compose.lock
-// first unless the lock is frozen.
+// first unless the lock is frozen. A short address finds a plugin required
+// from another namespace (qualify).
 func (s *Source) Plugin(ctx context.Context, address string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,5 +154,9 @@ func (s *Source) Plugin(ctx context.Context, address string) (string, error) {
 		}
 		s.h = h
 	}
-	return s.h.Plugin(ctx, address)
+	full, err := qualify(s.h, address)
+	if err != nil {
+		return "", err
+	}
+	return s.h.Plugin(ctx, full)
 }

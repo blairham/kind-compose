@@ -275,7 +275,9 @@ func TestRegistryHostFragmentIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(h.Trust) != 1 || !strings.Contains(h.Trust[0].FragmentIdentity, "publish-fragment") ||
+	// acme beside the built-in blairham, which stays trusted.
+	if len(h.Trust) != 2 || h.Trust[0].Namespace != "acme" || h.Trust[1].Namespace != "blairham" ||
+		!strings.Contains(h.Trust[0].FragmentIdentity, "publish-fragment") ||
 		!strings.Contains(h.Trust[0].Identity, "publish-plugin") {
 		t.Fatalf("trust = %+v", h.Trust)
 	}

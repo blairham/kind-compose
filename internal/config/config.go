@@ -53,7 +53,9 @@ type File struct {
 	// compose files render: up applies them into its namespace, down
 	// deletes them. Made absolute against kind-compose.yml's directory.
 	Manifests StringList `json:"manifests,omitempty"`
-	// Trust replaces the default signer policy for plugins.
+	// Trust lists trusted namespaces. An entry replaces the user's config
+	// file's entry and the built-in one (blairham) for its namespace; the
+	// rest stay trusted.
 	Trust   []Trust    `json:"trust,omitempty"`
 	Name    string     `json:"name,omitempty"`
 	Default string     `json:"default,omitempty"`

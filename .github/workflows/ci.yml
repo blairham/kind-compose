@@ -269,6 +269,43 @@ jobs:
           ! env -u CI "$RUNNER_TEMP/kind-compose" init 2> err.txt
           cat err.txt
           grep 'no trusted signature' err.txt
+      - name: A namespace the user trusts is honored beside blairham, with its own index identity
+        run: |
+          set -eux
+          mkdir -p "$RUNNER_TEMP/trust/config/kind-compose" "$RUNNER_TEMP/trust/project"
+          cd "$RUNNER_TEMP/trust/project"
+          kc() { env -u CI XDG_CONFIG_HOME="$RUNNER_TEMP/trust/config" "$RUNNER_TEMP/kind-compose" "$@"; }
+          user="$RUNNER_TEMP/trust/config/kind-compose/config.yaml"
+          # Not trusted: localcloud-io's index is refused, and so is a plugin
+          # from it, naming the config to add.
+          ! kc providers search -namespace=localcloud-io pack 2> err.txt
+          cat err.txt
+          grep 'nothing is trusted for namespace "localcloud-io"' err.txt
+          printf 'requires:\n  providers:\n    localcloud-io/cluster/addon/x: "0.x"\n' > kind-compose.yml
+          ! kc init 2> err.txt
+          cat err.txt
+          grep "namespace \"localcloud-io\" is not trusted.*trust: in $user" err.txt
+          rm kind-compose.yml
+          # The documented entry: localcloud-io's index, signed by localcloud's
+          # index workflow, is read and verified. blairham stays trusted.
+          cat > "$user" <<'EOF'
+          trust:
+            - namespace: localcloud-io
+              issuer: https://token.actions.githubusercontent.com
+              identity: ^https://github\.com/localcloud-io/[^/]+/\.github/workflows/publish-plugin\.yml@refs/tags/
+              index: ghcr.io/localcloud-io/registry-index:latest
+              indexIdentity: ^https://github\.com/localcloud-io/localcloud/\.github/workflows/index\.yml@refs/heads/main$
+          EOF
+          kc providers search -namespace=localcloud-io pack | tee out.txt
+          grep '^localcloud-io/cloud/aws/pack ' out.txt
+          kc providers search chaosmesh | tee out.txt
+          grep '^blairham/cluster/addon/chaosmesh ' out.txt
+          # Without indexIdentity the index is held to the plugin registry's
+          # default identity, which did not sign it.
+          head -4 "$user" > "$user.new" && mv "$user.new" "$user"
+          ! kc providers search -namespace=localcloud-io pack 2> err.txt
+          cat err.txt
+          grep 'no trusted signature' err.txt
       - name: init pins the plugins from ghcr, each with its verified signer
         run: |
           set -eux
