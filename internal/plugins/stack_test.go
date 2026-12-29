@@ -130,7 +130,7 @@ func TestHostRequiresTheResolverOnlyForUse(t *testing.T) {
 	if err := os.WriteFile(file, []byte("targets:\n  local: {kind: {}}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := Host(file, "dev", nil)
+	h, err := Host(file, "", "dev", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,10 +141,40 @@ func TestHostRequiresTheResolverOnlyForUse(t *testing.T) {
 	if err = os.WriteFile(file, []byte(use), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if h, err = Host(file, "dev", nil); err != nil {
+	if h, err = Host(file, "", "dev", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.Requires["blairham/stack/fragment-resolver/default"]; got != "~0.1" {
 		t.Errorf("resolver constraint %q", got)
+	}
+}
+
+// The lock sits in the project directory when one is given, not the
+// working directory: --project-directory run from elsewhere (#177).
+func TestHostLockFollowsTheProjectDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	project := t.TempDir()
+	h, err := Host("", project, "dev", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(project, LockFile); h.LockPath != want {
+		t.Errorf("lock at %s, want %s", h.LockPath, want)
+	}
+	// A project's kind-compose.yml is found from the project directory.
+	if err = os.WriteFile(
+		filepath.Join(project, "kind-compose.yml"),
+		[]byte("requires:\n  providers:\n    blairham/kind-compose/provider/x: \"~0.1\"\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if h, err = Host("", project, "dev", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Requires["blairham/kind-compose/provider/x"]; got != "~0.1" {
+		t.Errorf("requires from the project's file: %q (all: %v)", got, h.Requires)
 	}
 }
