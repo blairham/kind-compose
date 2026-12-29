@@ -7,6 +7,13 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.21.0](https://github.com/blairham/kind-compose/compare/v0.20.1...v0.21.0) (2026-12-29)
+
+
+### Added
+
+* build stack.yaml images through the engine plugin, covered by E2E ([#178](https://github.com/blairham/kind-compose/issues/178)) ([882a7a4](https://github.com/blairham/kind-compose/commit/882a7a4c1a2ab0477b51a4fb25987482e7720bef))
+
 ## [0.20.1](https://github.com/blairham/kind-compose/compare/v0.20.0...v0.20.1) (2026-12-28)
 
 
