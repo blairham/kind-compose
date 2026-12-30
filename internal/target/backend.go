@@ -498,8 +498,29 @@ func (b *Backend) install(ctx context.Context, w io.Writer, p cluster.Provider, 
 		return a.Uninstall(ctx, s)
 	}
 	output.Progress(w, "Installing kind-aws data services into %s", b.inner.Namespace())
-	_, err = a.Install(ctx, s)
-	return err
+	if _, err = a.Install(ctx, s); err != nil {
+		return b.servicesError(err)
+	}
+	return nil
+}
+
+// servicesError is err from installing the data services, with what to do
+// when the eks add-on refused the cluster (*cluster.UnsupportedError,
+// before it changed anything): it installs nothing cluster-wide, so on a
+// cluster or vcluster a kind-aws file adopts, what it names missing (such
+// as cert-manager, for a data service that serves TLS) is the user's to
+// install there. The add-on's error is kept whole and still matches.
+func (b *Backend) servicesError(err error) error {
+	var ue *cluster.UnsupportedError
+	if !errors.As(err, &ue) {
+		return fmt.Errorf("installing the kind-aws data services into %s: %w", b.inner.Namespace(), err)
+	}
+	return fmt.Errorf(
+		"the kind-aws data services cannot be installed into %s on %s: %w; "+
+			"kind-compose installs them alone and nothing cluster-wide, so install what is missing "+
+			"(cert-manager, for a data service that serves TLS) on that cluster, then run up again",
+		b.inner.Namespace(), b.Describe(), err,
+	)
 }
 
 // session is the session the add-on installs on: the cluster's, or the

@@ -5,6 +5,11 @@ package target
 
 import (
 	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/blairham/cluster-providers/addon"
@@ -29,8 +34,10 @@ func kindAWSOptions(t *testing.T, o clusters.KindAWSOptions) *cpplugin.RawOption
 // plugin's raw ones, and each add-on it opens records them and what was
 // done with it.
 type fakeEKS struct {
-	opened []eksOptions
-	calls  []string
+	// installErr is what Install returns, as the plugin's refusal would.
+	installErr error
+	opened     []eksOptions
+	calls      []string
 }
 
 // eksOptions are the eks add-on's options as kind-compose sets them.
@@ -68,6 +75,9 @@ type fakeEKSAddon struct {
 func (*fakeEKSAddon) Name() string { return clusters.EKSAddon }
 
 func (a *fakeEKSAddon) Install(context.Context, cluster.Session) (*addon.Status, error) {
+	if a.f.installErr != nil {
+		return nil, a.f.installErr
+	}
 	a.f.calls = append(a.f.calls, "install "+a.o.Namespace)
 	return &addon.Status{Installed: true, Ready: true}, nil
 }
@@ -94,4 +104,40 @@ func withEKS(t *testing.T, rt *clusters.Runtime) *fakeEKS {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// The eks add-on refuses an adopted cluster without cert-manager for a data
+// service that serves TLS (servicesOnly installs nothing cluster-wide): up
+// fails with the add-on's refusal intact, still a *cluster.UnsupportedError,
+// naming the namespace, the cluster and what to install.
+func TestBackendSurfacesTheServicesRefusal(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "kind-aws.yml")
+	if err := os.WriteFile(file, []byte("context: c\nrds:\n- endpoint: db.abc123.us-east-1.rds.amazonaws.com\n"+
+		"  engine: postgres\n  version: \"16\"\n  masterUsername: app\n  masterPassword: x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := backendFixture(t, clusters.Block{Cluster: "c", Namespace: "shop", ServicesFile: file})
+	eks := withEKS(t, b.rt)
+	refusal := &cluster.UnsupportedError{
+		Provider: clusters.EKSAddon,
+		Op:       "cert-manager (a data service here serves TLS, from a CA cert-manager issues) missing",
+	}
+	eks.installErr = refusal
+	_, err := b.Up(t.Context(), io.Discard, Requirements{})
+	var ue *cluster.UnsupportedError
+	if !errors.As(err, &ue) || *ue != *refusal {
+		t.Fatalf("up error %v, want the add-on's refusal intact", err)
+	}
+	for _, want := range []string{refusal.Error(), "into shop", "fake cluster c", "install what is missing", "run up again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	// Any other failure is wrapped plainly.
+	eks.installErr = errors.New("boom")
+	if _, err = b.Up(t.Context(), io.Discard, Requirements{}); err == nil ||
+		err.Error() != "installing the kind-aws data services into shop: boom" {
+		t.Errorf("another install error: %v", err)
+	}
 }

@@ -162,7 +162,11 @@ them for the other projects on the cluster. kind-compose pins both plugins to th
 release range (`>= 0.2.0, < 0.3.0`); `requires.providers` may name another.
 
 A kind-aws file that adopts a cluster by its context runs on the existing provider with the file's
-data services. One that adopts a vcluster runs the project and its data services in the project's
+data services. The eks add-on installs only them, never anything cluster-wide: a data service that
+serves TLS (RDS for PostgreSQL, IAM database authentication, ElastiCache transit encryption, an MSK
+TLS listener) needs cert-manager already installed on the adopted cluster or vcluster, and `up`
+refuses, naming what is missing, before the add-on changes anything. A cluster the kind-aws provider
+makes has what they need. One that adopts a vcluster runs the project and its data services in the project's
 namespace inside that vcluster:
 
 ```yaml
