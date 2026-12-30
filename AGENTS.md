@@ -428,7 +428,10 @@ context.
     refusal of a plugin from an untrusted namespace;
   - a fragment through `use:`, and the chaosmesh add-on;
   - a vcluster on the kind cluster, `engine: k8s-rigging` on it, and `engine: docker-compose` on the
-    docker provider.
+    docker provider;
+  - `provider: kind-aws` through localcloud-io's published provider and eks add-on, with no
+    `trust:` entry, its data service installed and removed by the add-on (`servicesOnly`), and an
+    untrusted namespace refused.
 
   Each job ends by checking that nothing is left behind and that a sentinel `~/.kube/config` is
   byte-for-byte unchanged. A deliberate kubeconfig export made the kubernetes job fail at that check
