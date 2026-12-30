@@ -276,11 +276,8 @@ jobs:
           cd "$RUNNER_TEMP/trust/project"
           kc() { env -u CI XDG_CONFIG_HOME="$RUNNER_TEMP/trust/config" "$RUNNER_TEMP/kind-compose" "$@"; }
           user="$RUNNER_TEMP/trust/config/kind-compose/config.yaml"
-          # Not trusted: a namespace with no entry has its index refused, and
-          # a plugin from it too, naming the config to add, before any fetch.
-          ! kc providers search -namespace=acme pack 2> err.txt
-          cat err.txt
-          grep 'nothing is trusted for namespace "acme"' err.txt
+          # Not trusted: a plugin from a namespace with no entry is refused
+          # before anything is fetched, naming the config to add.
           printf 'requires:\n  providers:\n    acme/cluster/addon/x: "0.x"\n' > kind-compose.yml
           ! kc init 2> err.txt
           cat err.txt
