@@ -275,8 +275,10 @@ func TestRegistryHostFragmentIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// acme beside the built-in blairham, which stays trusted.
-	if len(h.Trust) != 2 || h.Trust[0].Namespace != "acme" || h.Trust[1].Namespace != "blairham" ||
+	// acme beside the built-in blairham and localcloud-io, which stay
+	// trusted.
+	if len(h.Trust) != 3 || h.Trust[0].Namespace != "acme" || h.Trust[1].Namespace != "blairham" ||
+		h.Trust[2].Namespace != "localcloud-io" ||
 		!strings.Contains(h.Trust[0].FragmentIdentity, "publish-fragment") ||
 		!strings.Contains(h.Trust[0].Identity, "publish-plugin") {
 		t.Fatalf("trust = %+v", h.Trust)
