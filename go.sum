@@ -90,10 +90,6 @@ github.com/blairham/cluster-providers/plugin v0.2.0 h1:crBsJGh9PqucLohij0JIGU5Ti
 github.com/blairham/cluster-providers/plugin v0.2.0/go.mod h1:G7nOJLTG8MBIz94Hw8iaPnC/pGF5kzy6ajcdXWDNQP0=
 github.com/blairham/cluster-providers/runtime v0.3.0 h1:tkqu8NrzfVkaguYHLGQ77KZWQdD+qQGBpa+iVqss/gQ=
 github.com/blairham/cluster-providers/runtime v0.3.0/go.mod h1:rb9+noO2NpjF6vLineYm4lkxYyACqxYuT9OuJ0IjOwc=
-github.com/blairham/kind-aws v0.23.0 h1:1Q6z60MjLigrL9fVVCg3bkLfURkQLDiOre4mkcwVF6g=
-github.com/blairham/kind-aws v0.23.0/go.mod h1:8dS6BAN7kGcM9lffwYgmLZ4eXLFVsZgI5mnzGdVfUzk=
-github.com/blairham/kind-aws/addons v0.0.0 h1:aqnNB8+UxRu2bhA7S4ZLDJWPYKNm7Zok2KLxLTC2+pE=
-github.com/blairham/kind-aws/addons v0.0.0/go.mod h1:Q7/Gq5KEFL8eRwkacso5K2iincD6rNIoidD213JZBac=
 github.com/blairham/plugin-registry v0.7.0 h1:EIBj1Aj6uAiX2NEZalLSnizgOvt3fgQxJALmr6Fndfc=
 github.com/blairham/plugin-registry v0.7.0/go.mod h1:xPUQWfMaa52oDuMQU3VxshkFVyhJHHGCbARS0V/wHRo=
 github.com/blairham/stack-fragments v0.0.0 h1:zmn+meKDXJnQS8XLhvSriI65I+alsTJpYJGxUpfb8AU=
@@ -439,10 +435,6 @@ github.com/transparency-dev/formats v0.1.1 h1:4bVHJc+KdBgpA1OJD1yjI+g0i5Z1graCpp
 github.com/transparency-dev/formats v0.1.1/go.mod h1:qtZ8goRuJ8FTBG9c9+Bj0rn2rUG7eG/AUTkr+Aw3jFw=
 github.com/transparency-dev/merkle v0.0.2 h1:Q9nBoQcZcgPamMkGn7ghV8XiTZ/kRxn1yCG81+twTK4=
 github.com/transparency-dev/merkle v0.0.2/go.mod h1:pqSy+OXefQ1EDUVmAJ8MUhHB9TXGuzVAT58PqBoHz1A=
-github.com/vishvananda/netlink v1.3.1 h1:3AEMt62VKqz90r0tmNhog0r/PpWKmrEShJU0wJW6bV0=
-github.com/vishvananda/netlink v1.3.1/go.mod h1:ARtKouGSTGchR8aMwmkzC0qiNPrrWO5JS/XMVl45+b4=
-github.com/vishvananda/netns v0.0.5 h1:DfiHV+j8bA32MFM7bfEunvT8IAqQ/NzSJHtcmW5zdEY=
-github.com/vishvananda/netns v0.0.5/go.mod h1:SpkAiCQRtJ6TvvxPnOSyH3BMl6unz3xZlaprSwhNNJM=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/xhit/go-str2duration/v2 v2.1.0 h1:lxklc02Drh6ynqX+DdPyp5pCKLUQpRT8bp8Ydu2Bstc=
@@ -514,9 +506,7 @@ golang.org/x/sys v0.0.0-20210630005230-0f9fa26af87c/go.mod h1:oPkhp1MJrh7nUepCBc
 golang.org/x/sys v0.0.0-20210927094055-39ccf1dd6fa6/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/sys v0.0.0-20220503163025-988cb79eb6c6/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/sys v0.1.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
-golang.org/x/sys v0.2.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
-golang.org/x/sys v0.10.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
 golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.49.0 h1:oW3KVlANijdXEC55bgoaNdUeP5RwPj3Wlfc+I41q3+U=

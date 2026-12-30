@@ -89,11 +89,12 @@ func Host(path, dir, version string, stderr io.Writer) (*host.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The default plugins first, then the backends files' plugins:, then
-	// kind-compose.yml's requires.providers: a later one replaces an
-	// earlier one for the same plugin, however its address is spelled.
+	// The default plugins first, with the aliases the project names, then
+	// the backends files' plugins:, then kind-compose.yml's
+	// requires.providers: a later one replaces an earlier one for the same
+	// plugin, however its address is spelled.
 	for _, layer := range []map[string]string{
-		clusters.DefaultPlugins, clusters.FilePlugins(project, user), f.Requires.Providers,
+		clusters.DefaultPlugins, usedAliases(f, project, user), clusters.FilePlugins(project, user), f.Requires.Providers,
 	} {
 		if err := require(h, layer); err != nil {
 			return nil, err
@@ -143,7 +144,8 @@ type Source struct {
 
 // Plugin returns the binary for address, pinning it in kind-compose.lock
 // first unless the lock is frozen. A short address finds a plugin required
-// from another namespace (qualify).
+// from another namespace (qualify), or the alias kind-compose has for it
+// (resolveAlias): cluster/provider/kind-aws is localcloud-io's.
 func (s *Source) Plugin(ctx context.Context, address string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -157,6 +159,11 @@ func (s *Source) Plugin(ctx context.Context, address string) (string, error) {
 	full, err := qualify(s.h, address)
 	if err != nil {
 		return "", err
+	}
+	if full == address {
+		if full, err = resolveAlias(s.h, address); err != nil {
+			return "", err
+		}
 	}
 	return s.h.Plugin(ctx, full)
 }

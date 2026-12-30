@@ -19,26 +19,50 @@ import (
 // TrustDocs is where the trust: entries are documented.
 const TrustDocs = "https://github.com/blairham/kind-compose/blob/main/docs/reference/kind-compose-yml.md#trusted-namespaces"
 
-// BuiltinTrust is the namespace kind-compose always trusts, blairham: its
-// repositories' publish-plugin.yml at a tag for plugins, and its
-// plugin-registry repository's index.yml on main for its index.
-func BuiltinTrust() config.Trust {
+// LocalcloudNamespace is localcloud-io's namespace, which kind-compose
+// trusts by default: the kind-aws provider and the eks add-on are its.
+const LocalcloudNamespace = "localcloud-io"
+
+// BuiltinTrust is the namespaces kind-compose trusts by default, sorted:
+//
+//   - blairham: its repositories' publish-plugin.yml at a tag for plugins,
+//     and its plugin-registry repository's index.yml on main for its index;
+//   - localcloud-io: its repositories' publish-plugin.yml at a tag for
+//     plugins, and localcloud-io/localcloud's index.yml on main for its
+//     index, which no plugin-registry repository builds.
+//
+// An entry for either in the user's config file or kind-compose.yml
+// replaces it.
+func BuiltinTrust() []config.Trust {
 	t := host.DefaultTrust(config.RegistryNamespace)
-	return config.Trust{
-		Namespace:        t.Namespace,
-		Issuer:           t.Issuer,
-		Identity:         t.Identity,
-		FragmentIdentity: t.FragmentIdentity,
-		IndexIdentity:    host.IndexTrust(config.RegistryNamespace).Identity,
+	return []config.Trust{
+		{
+			Namespace:        t.Namespace,
+			Issuer:           t.Issuer,
+			Identity:         t.Identity,
+			FragmentIdentity: t.FragmentIdentity,
+			IndexIdentity:    host.IndexTrust(config.RegistryNamespace).Identity,
+		},
+		{
+			Namespace: LocalcloudNamespace,
+			Issuer:    "https://token.actions.githubusercontent.com",
+			Identity:  `^https://github\.com/localcloud-io/[^/]+/\.github/workflows/publish-plugin\.yml@refs/tags/`,
+			Index:     "ghcr.io/localcloud-io/registry-index:latest",
+			IndexIdentity: `^https://github\.com/localcloud-io/localcloud/\.github/workflows/index\.yml` +
+				`@refs/heads/main$`,
+		},
 	}
 }
 
-// Trusted is the namespaces kind-compose trusts: the built-in one, then the
-// user's config file's entries, then kind-compose.yml's, each replacing a
-// lower layer's entry for the same namespace. It is sorted by namespace,
+// Trusted is the namespaces kind-compose trusts: the built-in ones, then
+// the user's config file's entries, then kind-compose.yml's, each replacing
+// a lower layer's entry for the same namespace. It is sorted by namespace,
 // and every entry's index identity is filled in.
 func Trusted(layers ...[]config.Trust) []config.Trust {
-	byNS := map[string]config.Trust{config.RegistryNamespace: BuiltinTrust()}
+	byNS := map[string]config.Trust{}
+	for _, t := range BuiltinTrust() {
+		byNS[t.Namespace] = t
+	}
 	for _, layer := range layers {
 		for _, t := range layer {
 			if t.IndexIdentity == "" {

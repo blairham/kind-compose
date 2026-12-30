@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package clusters is where kind-compose's clusters come from: the
-// cluster-providers runtime, with kind, existing, docker and kind-aws
-// compiled in and every other provider, add-on and engine a plugin it
+// cluster-providers runtime, with kind, existing and docker compiled in
+// and every other provider, add-on and engine a plugin it
 // launches, registered with stack-spec's backends package beside
 // kind-compose's engine entry and its own block, so backends.yaml, the
 // backend flags and --set are checked against one set of names and option
@@ -27,7 +27,6 @@ import (
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
 	"github.com/blairham/cluster-providers/runtime"
-	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
 )
@@ -98,11 +97,11 @@ type Publish struct {
 }
 
 // Compiled returns the cluster providers compiled into kind-compose: kind,
-// existing, docker and kind-aws. Every other provider (k3s, eks, the
+// existing and docker. Every other provider (k3s, eks, kind-aws, the
 // vcluster layer) is a plugin the runtime launches.
 func Compiled() (*cluster.Registry, error) {
 	r := cluster.NewRegistry()
-	for _, d := range []cluster.Driver{kind.Driver(), existing.Driver(), docker.Driver(), kindaws.Driver()} {
+	for _, d := range []cluster.Driver{kind.Driver(), existing.Driver(), docker.Driver()} {
 		if err := r.Register(d); err != nil {
 			return nil, err
 		}
@@ -147,6 +146,37 @@ var DefaultPlugins = map[string]string{
 
 // zeroDotZero is any 0.0.x release: a 0.x minor may break its options.
 const zeroDotZero = ">= 0.0.0, < 0.1.0"
+
+// Alias is a plugin from another namespace that kind-compose resolves a
+// short address to, as it would a default plugin, but requires only when
+// a project uses it: so a project that never names it never fetches it.
+type Alias struct {
+	// Address is the plugin's full address.
+	Address string
+	// Constraint is the version range kind-compose pins it to.
+	Constraint string
+}
+
+// AliasPlugins are the aliases, by the short address the runtime asks
+// for: provider kind-aws is localcloud-io's kind-aws provider, and add-on
+// eks its eks add-on, which installs a kind-aws file's data services
+// (servicesOnly, which 0.2.0 brings).
+var AliasPlugins = map[string]Alias{
+	providerType + KindAWS: {Address: KindAWSPlugin, Constraint: localcloudAWS},
+	addonType + EKSAddon:   {Address: EKSAddonPlugin, Constraint: localcloudAWS},
+}
+
+// localcloudAWS is the localcloud-aws release the kind-aws provider and
+// the eks add-on come from: both from the same one.
+const localcloudAWS = ">= 0.2.0, < 0.3.0"
+
+// defaultPlugin reports whether short, a short address, is a default
+// plugin or an alias.
+func defaultPlugin(short string) bool {
+	_, isDefault := DefaultPlugins[short]
+	_, isAlias := AliasPlugins[short]
+	return isDefault || isAlias
+}
 
 // Runtime is the cluster-providers runtime kind-compose brings clusters up
 // with, and the registries it opens them from.
@@ -384,7 +414,7 @@ func Resolve(
 func missingPlugins(reg *backends.Registry, res *backends.Resolved, err error) []string {
 	var out []string
 	add := func(a string) {
-		if _, ok := DefaultPlugins[a]; ok && !slices.Contains(out, a) {
+		if defaultPlugin(a) && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

@@ -12,8 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/kind"
-	kindaws "github.com/blairham/kind-aws/provider"
+	cpplugin "github.com/blairham/cluster-providers/plugin"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
 )
@@ -45,9 +46,38 @@ func testRuntime(t *testing.T, src *fakeSource) *Runtime {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = rt.Close() }) //nolint:errcheck // nothing to report in a test's cleanup
-	if got, want := rt.Providers.Names(), []string{"docker", "existing", "kind", "kind-aws"}; !slices.Equal(got, want) {
+	if got, want := rt.Providers.Names(), []string{"docker", "existing", "kind"}; !slices.Equal(got, want) {
 		t.Errorf("compiled-in providers %v, want %v", got, want)
 	}
+	return rt
+}
+
+// fakeKindAWS stands in for the kind-aws provider plugin once launched:
+// its options are the plugin's raw ones.
+type fakeKindAWS struct{}
+
+func (fakeKindAWS) Name() string { return KindAWS }
+func (fakeKindAWS) Options() any { return cpplugin.NewRawOptions(nil) }
+func (fakeKindAWS) Open(context.Context, any, cluster.Settings) (cluster.Provider, error) {
+	return nil, errors.New("not opened in this test")
+}
+
+// kindAWSRuntime is a runtime whose kind-aws provider plugin is already
+// launched (a fake), so a backend on it resolves without a source.
+func kindAWSRuntime(t *testing.T) *Runtime {
+	t.Helper()
+	reg, err := Compiled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = reg.Register(fakeKindAWS{}); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := NewRuntime(RuntimeOptions{StateDir: t.TempDir(), Providers: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rt.Close() }) //nolint:errcheck // nothing to report in a test's cleanup
 	return rt
 }
 
@@ -83,16 +113,15 @@ backends:
 	if !ProjectFile(dir) {
 		t.Fatal("ProjectFile does not see backends.yaml")
 	}
-	src := &fakeSource{}
-	res, _, err := Resolve(t.Context(), testRuntime(t, src), dir, Flags{}, nil, nil)
+	res, _, err := Resolve(t.Context(), kindAWSRuntime(t), dir, Flags{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Provider.Value != "kind-aws" || res.Backend.Value != "aws" {
 		t.Errorf("provider %q backend %q", res.Provider.Value, res.Backend.Value)
 	}
-	if o, ok := res.ProviderOptions.Value.(*kindaws.Options); !ok || o.Config != "kind-aws.yml" {
-		t.Errorf("provider options %#v", res.ProviderOptions.Value)
+	if o, err := KindAWSOptionsOf(res.ProviderOptions.Value); err != nil || o.Config != "kind-aws.yml" {
+		t.Errorf("provider options %#v, %v", res.ProviderOptions.Value, err)
 	}
 	if o, ok := res.EngineOptions.Value.(*EngineOptions); !ok || o.VolumeSize != "5Gi" {
 		t.Errorf("engine options %#v", res.EngineOptions.Value)
@@ -100,8 +129,29 @@ backends:
 	if b, ok := res.Blocks[BlockName].(*Block); !ok || b.Cluster != "shared" || b.Registry != "127.0.0.1:5001" {
 		t.Errorf("block %#v", res.Blocks[BlockName])
 	}
-	if len(src.asked) != 0 {
-		t.Errorf("a backend on a compiled-in provider launched plugins: %v", src.asked)
+}
+
+// kind-aws is not compiled in: a backend on it asks for the plugin by its
+// short address, which kind-compose's plugin source resolves to
+// localcloud-io's (AliasPlugins).
+func TestResolveKindAWSIsAPlugin(t *testing.T) {
+	dir := project(t, "")
+	src := &fakeSource{}
+	if _, _, err := Resolve(
+		t.Context(),
+		testRuntime(t, src),
+		dir,
+		Flags{Cluster: KindAWS},
+		nil,
+		nil,
+	); !errors.Is(
+		err,
+		errNoPlugin,
+	) {
+		t.Errorf("--cluster kind-aws without the plugin: %v, want the source's error", err)
+	}
+	if !slices.Equal(src.asked, []string{"cluster/provider/kind-aws"}) {
+		t.Errorf("asked for %v, want only cluster/provider/kind-aws", src.asked)
 	}
 }
 
@@ -265,6 +315,22 @@ func TestDefaultPlugins(t *testing.T) {
 	for _, want := range []string{"cluster/provider/k3s", "cluster/provider/eks", "cluster/provider/vcluster", "cluster/addon/chaosmesh", "stack/engine/k8s-rigging", "stack/engine/docker-compose"} {
 		if _, ok := DefaultPlugins[want]; !ok {
 			t.Errorf("no default for %s", want)
+		}
+	}
+	// Each alias is localcloud-io's plugin of the same type and name.
+	want := map[string]Alias{
+		"cluster/provider/kind-aws": {Address: "localcloud-io/cluster/provider/kind-aws", Constraint: ">= 0.2.0, < 0.3.0"},
+		"cluster/addon/eks":         {Address: "localcloud-io/cluster/addon/eks", Constraint: ">= 0.2.0, < 0.3.0"},
+	}
+	if len(AliasPlugins) != len(want) {
+		t.Errorf("aliases %v, want %v", AliasPlugins, want)
+	}
+	for short, a := range want {
+		if AliasPlugins[short] != a {
+			t.Errorf("alias %s = %+v, want %+v", short, AliasPlugins[short], a)
+		}
+		if _, isDefault := DefaultPlugins[short]; isDefault {
+			t.Errorf("%s is both a default and an alias", short)
 		}
 	}
 }

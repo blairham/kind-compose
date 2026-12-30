@@ -5,16 +5,12 @@ package clusters
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
-	kindawsconfig "github.com/blairham/kind-aws/addons/config"
-	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 	"k8s.io/client-go/tools/clientcmd"
-	"sigs.k8s.io/yaml"
 
 	"github.com/blairham/kind-compose/internal/config"
 )
@@ -29,21 +25,18 @@ type Translated struct {
 // adopts reports a kind-aws file that adopts an existing cluster rather
 // than describing one to make.
 func adopts(path string) bool {
-	raw, err := os.ReadFile(path) //nolint:gosec // the project's own file
-	if err != nil {
-		return false
-	}
-	var peek kindawsconfig.File
-	return yaml.Unmarshal(raw, &peek) == nil && peek.Adopted()
+	f, _, err := ReadKindAWSFile(path)
+	return err == nil && f.Adopted()
 }
 
 // FromTarget translates a kind-compose.yml target into a backend: a kind
 // target into the kind provider, a context target into the existing
-// provider, and a kind-aws provider target into the kind-aws provider, or,
-// when its file adopts a cluster by its context, into the existing provider
-// with the file's data services. ok is false for a target no provider here
-// can run (another provider plugin's). home is the home
-// directory a shared kind cluster kind-compose makes mounts.
+// provider, and a kind-aws provider target into the kind-aws provider
+// plugin (KindAWSPlugin), or, when its file adopts a cluster by its
+// context, into the existing provider with the file's data services. ok is
+// false for a target no provider here can run (another provider plugin's).
+// home is the home directory a shared kind cluster kind-compose makes
+// mounts.
 func FromTarget(name string, t config.Target, home func() (string, error)) (tr Translated, ok bool, err error) {
 	res := &backends.Resolved{
 		Backend:       backends.Value[string]{Value: name},
@@ -80,8 +73,11 @@ func FromTarget(name string, t config.Target, home func() (string, error)) (tr T
 		}
 		res.Provider.Value = existing.Name()
 		res.ProviderOptions.Value = &existing.Options{Kubeconfig: kc, Context: t.Context}
-	case t.Provider == kindaws.Name():
-		opts := &kindaws.Options{Config: t.ProviderConfig}
+	case t.Provider == KindAWS:
+		opts, oerr := NewKindAWSOptions(KindAWSOptions{Config: t.ProviderConfig})
+		if oerr != nil {
+			return Translated{}, false, fmt.Errorf("target %s: %w", name, oerr)
+		}
 		if adopts(t.ProviderConfig) {
 			if err := adopted(name, t, res, block); err != nil {
 				return Translated{}, false, err
@@ -92,13 +88,18 @@ func FromTarget(name string, t config.Target, home func() (string, error)) (tr T
 			// The plugin named the cluster after the file; the provider
 			// names it by the ref, so the ref keeps that name and the
 			// project finds the cluster it ran on.
-			f, lerr := kindawsconfig.LoadWithEnv(t.ProviderConfig, os.Getenv)
+			// The rest of the file is the provider's to check.
+			f, _, lerr := ReadKindAWSFile(t.ProviderConfig)
 			if lerr != nil {
 				return Translated{}, false, fmt.Errorf("target %s: kind-aws config: %w", name, lerr)
 			}
-			block.Cluster = f.ClusterName()
+			if f.Name == "" {
+				return Translated{}, false, fmt.Errorf("target %s: kind-aws config %s: name is required",
+					name, t.ProviderConfig)
+			}
+			block.Cluster = f.Name
 		}
-		res.Provider.Value, res.ProviderOptions.Value = kindaws.Name(), opts
+		res.Provider.Value, res.ProviderOptions.Value = KindAWS, opts
 		res.VCluster.Value = t.Isolation == config.IsolationVCluster
 	default:
 		return Translated{}, false, nil
@@ -136,12 +137,8 @@ func DefaultKubeconfig(kubeContext string) string {
 // name; the project and its data services run inside it, and the vcluster
 // is never deleted.
 func adopted(name string, t config.Target, res *backends.Resolved, block *Block) error {
-	raw, err := os.ReadFile(t.ProviderConfig) //nolint:gosec // the project's own file
+	f, _, err := ReadKindAWSFile(t.ProviderConfig)
 	if err != nil {
-		return fmt.Errorf("target %s: kind-aws config: %w", name, err)
-	}
-	var f kindawsconfig.File
-	if err = yaml.Unmarshal(raw, &f); err != nil {
 		return fmt.Errorf("target %s: kind-aws config: %w", name, err)
 	}
 	block.ServicesFile = t.ProviderConfig
