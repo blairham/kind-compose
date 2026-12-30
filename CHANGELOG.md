@@ -7,6 +7,18 @@ carries (see CONTRIBUTING.md); edit a title, not this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-stable
 releases (`v0.x.y`) make no API-stability promise.
 
+## [0.22.0](https://github.com/blairham/kind-compose/compare/v0.21.0...v0.22.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* on a cluster or vcluster a kind-aws file adopts, or a kind-aws cluster made before this release without an ALB, TLS data services (RDS for PostgreSQL or with IAM database authentication, ElastiCache with transit encryption, MSK over TLS) now need cert-manager installed on it (or recreate the cluster); kind-compose no longer installs it there. Clusters the kind-aws provider makes from now on are unchanged.
+
+### Added
+
+* **plugins:** trusted namespaces are configurable ([#181](https://github.com/blairham/kind-compose/issues/181)) ([dfd4b7a](https://github.com/blairham/kind-compose/commit/dfd4b7a45f86ef794df40629a3f1cb1f6db24569)), closes [#180](https://github.com/blairham/kind-compose/issues/180)
+* run provider kind-aws through localcloud-io's plugins ([#184](https://github.com/blairham/kind-compose/issues/184)) ([5836be0](https://github.com/blairham/kind-compose/commit/5836be03867e4a8b47d320ef6db4e96832ab4d9d)), closes [#183](https://github.com/blairham/kind-compose/issues/183)
+
 ## [0.21.0](https://github.com/blairham/kind-compose/compare/v0.20.1...v0.21.0) (2026-12-29)
 
 
