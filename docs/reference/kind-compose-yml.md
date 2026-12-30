@@ -159,14 +159,17 @@ namespace by localcloud-io's eks add-on (`localcloud-io/cluster/addon/eks`, with
 after the project is up, and their `KIND_AWS_...` outputs reach the compose file. The add-on touches
 only that namespace's services: the cluster's own add-ons are the provider's, and `down -v` leaves
 them for the other projects on the cluster. kind-compose pins both plugins to the same localcloud-aws
-release range (`>= 0.2.0, < 0.3.0`); `requires.providers` may name another.
+release range (`>= 0.3.0, < 0.4.0`); `requires.providers` may name another.
+
+The eks add-on installs only the data services, never anything cluster-wide. A data service that
+serves TLS (RDS for PostgreSQL, IAM database authentication, ElastiCache transit encryption, an MSK
+TLS listener) needs cert-manager on the cluster. The kind-aws provider installs it on every cluster it
+makes from localcloud-aws 0.3.0 on. A cluster or vcluster a kind-aws file adopts, and a kind-aws cluster
+made before that without an ALB, need it installed by you (or the cluster recreated). Without it `up`
+refuses, naming what is missing, before the add-on changes anything.
 
 A kind-aws file that adopts a cluster by its context runs on the existing provider with the file's
-data services. The eks add-on installs only them, never anything cluster-wide: a data service that
-serves TLS (RDS for PostgreSQL, IAM database authentication, ElastiCache transit encryption, an MSK
-TLS listener) needs cert-manager already installed on the adopted cluster or vcluster, and `up`
-refuses, naming what is missing, before the add-on changes anything. A cluster the kind-aws provider
-makes has what they need. One that adopts a vcluster runs the project and its data services in the project's
+data services. One that adopts a vcluster runs the project and its data services in the project's
 namespace inside that vcluster:
 
 ```yaml

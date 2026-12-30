@@ -160,7 +160,8 @@ type Alias struct {
 // AliasPlugins are the aliases, by the short address the runtime asks
 // for: provider kind-aws is localcloud-io's kind-aws provider, and add-on
 // eks its eks add-on, which installs a kind-aws file's data services
-// (servicesOnly, which 0.2.0 brings).
+// (servicesOnly, which 0.2.0 brings; 0.3.0's provider installs cert-manager
+// on every cluster it makes, for the TLS data services).
 var AliasPlugins = map[string]Alias{
 	providerType + KindAWS: {Address: KindAWSPlugin, Constraint: localcloudAWS},
 	addonType + EKSAddon:   {Address: EKSAddonPlugin, Constraint: localcloudAWS},
@@ -168,7 +169,7 @@ var AliasPlugins = map[string]Alias{
 
 // localcloudAWS is the localcloud-aws release the kind-aws provider and
 // the eks add-on come from: both from the same one.
-const localcloudAWS = ">= 0.2.0, < 0.3.0"
+const localcloudAWS = ">= 0.3.0, < 0.4.0"
 
 // defaultPlugin reports whether short, a short address, is a default
 // plugin or an alias.

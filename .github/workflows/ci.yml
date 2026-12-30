@@ -448,11 +448,25 @@ jobs:
           # left the cluster and its own add-ons, which kind-compose never deletes.
           ! kubectl --kubeconfig aws.kubeconfig -n aws get configmap kind-aws-services
           kubectl --kubeconfig aws.kubeconfig get namespace kind-aws
-          # The cluster, and the load balancer controller and proxies the
-          # provider runs beside it as containers kind does not know.
-          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-aws")
-          docker ps -aq --filter "name=kind-aws-lb-controller-$CLUSTER-aws" | xargs -r docker rm -f
-          docker ps -aq --filter "label=kind-aws.lb/cluster=$CLUSTER-aws" | xargs -r docker rm -f
+          # The cluster goes through the provider's Delete, which also
+          # removes the load balancer controller and proxies it runs beside
+          # it: a project whose backend owns that cluster, then down -v.
+          mkdir "$RUNNER_TEMP/aws-down"
+          cd "$RUNNER_TEMP/aws-down"
+          printf 'name: %s\n' "$CLUSTER-aws" > kind-aws.yml
+          printf 'services:\n  web:\n    image: nginx:alpine\n' > docker-compose.yml
+          cat > backends.yaml <<EOF
+          default: aws
+          backends:
+            aws:
+              cluster: {provider: kind-aws, options: {config: kind-aws.yml}}
+              blocks:
+                kind-compose: {cluster: $CLUSTER-aws, own: true}
+          EOF
+          kc init
+          kc down --volumes 2>&1 | tee down.txt
+          grep "Deleting kind-aws cluster $CLUSTER-aws" down.txt
+          ! docker inspect "$CLUSTER-aws-control-plane" >/dev/null 2>&1
           test -z "$(docker ps -aq --filter "name=$CLUSTER-aws")"
       - name: down -v removes the add-on and deletes the cluster, and nothing is left
         run: |
@@ -468,11 +482,14 @@ jobs:
       - name: Delete the kind clusters
         if: failure()
         run: |
+          # kind-aws's through its provider first, so its containers go too.
+          if [ -d "$RUNNER_TEMP/aws-down" ]; then
+            (cd "$RUNNER_TEMP/aws-down" && env -u CI "$RUNNER_TEMP/kind-compose" down --volumes) || true
+          fi
           go run sigs.k8s.io/kind delete cluster --name "$CLUSTER"
           go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-build"
           go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-aws"
-          docker rm -f "$CLUSTER-build-registry" "kind-aws-lb-controller-$CLUSTER-aws" || true
-          docker ps -aq --filter "label=kind-aws.lb/cluster=$CLUSTER-aws" | xargs -r docker rm -f
+          docker rm -f "$CLUSTER-build-registry" || true
 
   e2e-docker:
     name: E2E (docker)

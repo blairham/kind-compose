@@ -518,7 +518,8 @@ func (b *Backend) servicesError(err error) error {
 	return fmt.Errorf(
 		"the kind-aws data services cannot be installed into %s on %s: %w; "+
 			"kind-compose installs them alone and nothing cluster-wide, so install what is missing "+
-			"(cert-manager, for a data service that serves TLS) on that cluster, then run up again",
+			"(cert-manager, for a data service that serves TLS) on that cluster, then run up again; "+
+			"a kind-aws cluster made before localcloud-aws 0.3.0 can be recreated instead",
 		b.inner.Namespace(), b.Describe(), err,
 	)
 }

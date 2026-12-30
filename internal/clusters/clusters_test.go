@@ -319,8 +319,8 @@ func TestDefaultPlugins(t *testing.T) {
 	}
 	// Each alias is localcloud-io's plugin of the same type and name.
 	want := map[string]Alias{
-		"cluster/provider/kind-aws": {Address: "localcloud-io/cluster/provider/kind-aws", Constraint: ">= 0.2.0, < 0.3.0"},
-		"cluster/addon/eks":         {Address: "localcloud-io/cluster/addon/eks", Constraint: ">= 0.2.0, < 0.3.0"},
+		"cluster/provider/kind-aws": {Address: "localcloud-io/cluster/provider/kind-aws", Constraint: ">= 0.3.0, < 0.4.0"},
+		"cluster/addon/eks":         {Address: "localcloud-io/cluster/addon/eks", Constraint: ">= 0.3.0, < 0.4.0"},
 	}
 	if len(AliasPlugins) != len(want) {
 		t.Errorf("aliases %v, want %v", AliasPlugins, want)

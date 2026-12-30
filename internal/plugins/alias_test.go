@@ -15,7 +15,7 @@ import (
 const (
 	kindAWSPlugin = "localcloud-io/cluster/provider/kind-aws"
 	eksPlugin     = "localcloud-io/cluster/addon/eks"
-	aliasRange    = ">= 0.2.0, < 0.3.0"
+	aliasRange    = ">= 0.3.0, < 0.4.0"
 )
 
 // A project that names provider kind-aws (a kind-compose.yml target, or a
