@@ -129,7 +129,10 @@ judge exactly what `up` would apply. Problems are collected and reported togethe
 
 ### kind-aws
 
-A kind-aws target runs on cluster-providers' kind-aws provider, and needs no plugin:
+A kind-aws target runs on the kind-aws provider, localcloud-io's plugin
+`localcloud-io/cluster/provider/kind-aws` (from localcloud-aws). kind-compose resolves `provider:
+kind-aws` to it, fetches and pins it on first use (or at `kind-compose init`), and trusts the
+`localcloud-io` namespace by default (see [trusted namespaces](#trusted-namespaces)):
 
 ```yaml
 targets:
@@ -150,6 +153,13 @@ Without them it loads images, keeps volumes on its node and publishes through th
 the host, where the provider's storage and load balancer controller serve them. `down` leaves the
 cluster and services alone; `down -v` removes the project's data services and volumes, and never
 deletes the cluster.
+
+The file's data services (`rds`, `elasticache`, `msk`, `s3`) are installed into the project's
+namespace by localcloud-io's eks add-on (`localcloud-io/cluster/addon/eks`, with `servicesOnly`),
+after the project is up, and their `KIND_AWS_...` outputs reach the compose file. The add-on touches
+only that namespace's services: the cluster's own add-ons are the provider's, and `down -v` leaves
+them for the other projects on the cluster. kind-compose pins both plugins to the same localcloud-aws
+release range (`>= 0.2.0, < 0.3.0`); `requires.providers` may name another.
 
 A kind-aws file that adopts a cluster by its context runs on the existing provider with the file's
 data services. One that adopts a vcluster runs the project and its data services in the project's
@@ -224,13 +234,15 @@ backends:
         # namespace, registry, publish: as on a context: target
 ```
 
-Clusters come from the cluster-providers runtime. kind, existing, kind-aws and docker are built in;
-**k3s, eks and the vcluster layer are plugins** (`cluster/provider/k3s`, `/eks`, `/vcluster`), as are
-add-ons other than the built-in `prometheus` and `standins` (`cluster/addon/chaosmesh`). kind-compose
-pins a default range for each of these, so a project that never names them still resolves them: they
-are fetched, signature-checked and pinned in `kind-compose.lock` on first use, like any plugin (see
-[Plugins](#plugins)). Only the plugins the chosen backend needs are launched. **Run `kind-compose init`
-once before working offline**: it pins and downloads every default plugin.
+Clusters come from the cluster-providers runtime. kind, existing and docker are built in; **k3s,
+eks, kind-aws and the vcluster layer are plugins** (`cluster/provider/k3s`, `/eks`, `/vcluster`, and
+`localcloud-io/cluster/provider/kind-aws`), as are add-ons other than the built-in `prometheus` and
+`standins` (`cluster/addon/chaosmesh`). kind-compose pins a default range for each of these, so a
+project that never names them still resolves them: they are fetched, signature-checked and pinned in
+`kind-compose.lock` on first use, like any plugin (see [Plugins](#plugins)). Only the plugins the
+chosen backend needs are launched. **Run `kind-compose init` once before working offline**: it pins
+and downloads every default plugin, and kind-aws's provider and eks add-on when the project names a
+kind-aws cluster.
 
 The vcluster layer is the vcluster plugin with its node-port exposure: kind-compose chooses the API
 Service's node port, fronts it with its own proxy container and points the vcluster's kubeconfig at
@@ -423,9 +435,11 @@ deprecations, a second digest check) and verifies that index against the same en
 namespace with no entry is refused before anything is fetched, and the error names the two places to
 add one.
 
-`blairham` is built in and always trusted. Its plugins must come from a `blairham` repository's
-`publish-plugin.yml` at a tag, and its index from `blairham/plugin-registry`'s `index.yml` on
-`main`. You can trust more namespaces in two places:
+Two namespaces are trusted by default: `blairham` and `localcloud-io`. blairham's plugins must come
+from a `blairham` repository's `publish-plugin.yml` at a tag, and its index from
+`blairham/plugin-registry`'s `index.yml` on `main`. localcloud-io's entry is the one
+[below](#localcloud-io). You can trust more namespaces, or replace either built-in entry, in two
+places:
 
 - **For every project**, in the `trust:` list of `kind-compose/config.yaml` in your config
   directory, beside your own `backends.yaml`: `~/.config/kind-compose/config.yaml` on Linux
@@ -435,8 +449,8 @@ add one.
 
 An entry replaces the entry for the same namespace from a lower layer: kind-compose.yml's beats the
 user file's, which beats the built-in one. Every other namespace stays as it was. So a `blairham`
-entry replaces blairham's built-in identity, and an entry for another namespace leaves blairham
-trusted. A namespace may appear only once in each list.
+entry replaces blairham's built-in identity, and an entry for another namespace leaves both built-in
+namespaces trusted. A namespace may appear only once in each list.
 
 | Key | |
 | --- | --- |
@@ -447,14 +461,18 @@ trusted. A namespace may appear only once in each list.
 | `index` | The namespace's index, an OCI reference. The plugin registry reads it from `ghcr.io/<namespace>/registry-index:latest` and nowhere else, so that is the only value accepted (the registry and the tag may be left out). Empty means that. To read a namespace from another registry, mirror it with `mirrors:`, which moves its plugins and its index together. |
 | `indexIdentity` | A regular expression the index signature's certificate identity must match. Empty means the plugin registry's default: `<namespace>/plugin-registry`'s `.github/workflows/index.yml` on `main`. |
 
-**localcloud-io.** Its plugins are published by each `localcloud-io` repository's
-`.github/workflows/publish-plugin.yml` at a tag, signed keyless with GitHub's OIDC token. Its index,
-`ghcr.io/localcloud-io/registry-index:latest`, is built by `localcloud-io/localcloud`'s
-`.github/workflows/index.yml` on `main`, not by a plugin-registry repository, so the entry needs
-`indexIdentity`:
+#### localcloud-io
+
+localcloud-io publishes the kind-aws provider and the eks add-on that
+[kind-aws targets](#kind-aws) run through, so kind-compose trusts it by default. Its plugins are
+published by each `localcloud-io` repository's `.github/workflows/publish-plugin.yml` at a tag,
+signed keyless with GitHub's OIDC token. Its index, `ghcr.io/localcloud-io/registry-index:latest`,
+is built by `localcloud-io/localcloud`'s `.github/workflows/index.yml` on `main`, not by a
+plugin-registry repository, so the entry has `indexIdentity`. This is the built-in entry; an entry
+of your own for `localcloud-io` replaces it:
 
 ```yaml
-# ~/.config/kind-compose/config.yaml, or kind-compose.yml
+# built in; the same in ~/.config/kind-compose/config.yaml or kind-compose.yml replaces it
 trust:
   - namespace: localcloud-io
     issuer: https://token.actions.githubusercontent.com
@@ -463,7 +481,7 @@ trust:
     indexIdentity: ^https://github\.com/localcloud-io/localcloud/\.github/workflows/index\.yml@refs/heads/main$
 ```
 
-`kind-compose providers search -namespace=localcloud-io <text>` then reads and verifies that index.
+`kind-compose providers search -namespace=localcloud-io <text>` reads and verifies that index.
 A backend uses one of the namespace's add-ons by requiring it with its namespace and naming it under
 `addons:`. The runtime asks for `cluster/addon/<name>`, and kind-compose finds it among the plugins
 required from another namespace:

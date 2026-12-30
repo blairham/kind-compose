@@ -78,9 +78,10 @@ context.
   ranges plugin by plugin (`require`, comparing parsed addresses). So a project that names none of
   them still resolves them, and `init` pins them all: offline use needs one `init` first.
   **Trusted namespaces** (`internal/plugins/trust.go`, #180): `Trusted` layers the built-in
-  `blairham` entry (`BuiltinTrust`: plugin-registry's `DefaultTrust` and `IndexTrust`), the user
-  config file's `trust:` and kind-compose.yml's `trust:`, a later entry replacing an earlier one for
-  its namespace only, so `blairham` is always trusted unless an entry replaces its identity. Every
+  entries (`BuiltinTrust`: `blairham` with plugin-registry's `DefaultTrust` and `IndexTrust`, and
+  `localcloud-io` with the entry the docs give, #183), the user config file's `trust:` and
+  kind-compose.yml's `trust:`, a later entry replacing an earlier one for its namespace only, so both
+  built-in namespaces stay trusted unless an entry replaces their identity. Every
   trusted namespace gets both a plugin policy and an index policy on the host (`applyTrust`; an entry
   without `indexIdentity` gets plugin-registry's default), so a namespace with no entry has nothing
   trusted for either. `checkTrusted` refuses a required plugin from an untrusted namespace before
@@ -90,6 +91,13 @@ context.
   plugin by its short address, which the host completes with `blairham`, so `Source.Plugin`
   `qualify`s it first: a short address that is not itself required or dev-overridden becomes the one
   required address of the same type and name in another namespace (two are an error).
+  **Aliases** (`clusters.AliasPlugins`, `internal/plugins/alias.go`, #183): `cluster/provider/kind-aws`
+  and `cluster/addon/eks` are localcloud-io's plugins, pinned to one localcloud-aws release range.
+  Unlike `DefaultPlugins` they are required only by a project that uses them: `Host` requires both
+  when kind-compose.yml has a `provider: kind-aws` target or a backends file a kind-aws cluster
+  (`usedAliases`, so `init` pins them), and `Source.Plugin` requires one on first use otherwise
+  (`resolveAlias`: flags, a record), refusing it with `UntrustedError` before anything is fetched if
+  an entry has made `localcloud-io` untrusted. A project that never names kind-aws never fetches them.
   `plugins.Source` is the runtime's `Source`, building the host on first use. stack-fragments'
   resolver is launched by `internal/plugins/stack.go`; `internal/interrupt`'s test binary serves a
   fake one to prove Ctrl-C stops it (#104). The runtime's plugins are go-plugin managed clients too,
@@ -105,10 +113,16 @@ context.
   `engine.targetFor` refuses one an earlier release recorded in `provider-<target>/provider.json`
   (`ProviderRecordError`), since only that release can tear it down.
 - `internal/clusters/` and `internal/target/backend.go`: backends. Clusters come from the
-  **cluster-providers runtime** (`clusters.Runtime`, `NewRuntime`): kind, existing, docker and
-  kind-aws compiled in; k3s, eks and the vcluster layer are plugins (`cluster/provider/<name>`), as is
-  every add-on but prometheus and standins, so neither those providers' libraries nor the AWS SDK are
-  in go.mod. kind-compose's own engine is compiled in (`Options.Engines`, `kindcompose.compiledEngines`
+  **cluster-providers runtime** (`clusters.Runtime`, `NewRuntime`): kind, existing and docker
+  compiled in; k3s, eks, kind-aws (localcloud-io's, an alias) and the vcluster layer are plugins
+  (`cluster/provider/<name>`), as is every add-on but prometheus and standins, so none of those
+  providers' libraries are in go.mod (the AWS SDK appears there only as an indirect test dependency
+  of sigstore's, never built in). A plugin provider's options are `*plugin.RawOptions`: kind-aws's
+  are read and set through `clusters.KindAWSOptionsOf`/`WithKindAWSOptions` (`config`,
+  `clusterOnly`, `mounts`), and a kind-compose.yml target makes them unchecked
+  (`NewKindAWSOptions`), since the plugin is not launched yet; it checks them when opened.
+  kind-compose reads a kind-aws.yml itself only for `name`, what it adopts and whether it has data
+  services (`clusters.KindAWSFile`); everything else is the plugin's. kind-compose's own engine is compiled in (`Options.Engines`, `kindcompose.compiledEngines`
   registers `Driver()`); every other engine is a plugin (`stack/engine/<name>`).
   `Runtime.Registry` registers the runtime's providers, add-ons and engines (`rt.AddTo`, each engine
   with the session kinds it runs on) and kind-compose's `kind-compose` block in stack-spec's
@@ -138,9 +152,11 @@ context.
   (Settings owner `kind-compose`; never stopped, and deleted only by `down -v` under a block with `own`) and runs the project with
   the target it already has for that shape: a kind or kind-aws cluster as a shared `Kind` (or
   `VCluster`), anything else as `Remote` on the session's kubeconfig. A kind-aws file's data
-  services are kind-aws's `addons.Services` in the project's namespace, whose outputs the backend
-  offers as a target's; the cluster itself is made with `clusterOnly`, so
-  they never also run in its own instance. A backend's `addons:` (`Resolved.Addons`) are installed
+  services are installed in the project's namespace by localcloud-io's eks add-on with
+  `servicesOnly: true` (`Backend.servicesAddon`), which never installs or removes the cluster's own
+  add-ons (the provider's, or an adopted cluster's), and whose outputs the backend offers as a
+  target's; the cluster itself is made with `clusterOnly`, so they never also run in its own
+  instance. A backend's `addons:` (`Resolved.Addons`) are installed
   after the project is up, through the runtime's add-on drivers (compiled in or plugins), on the
   environment's session (the provider's, or the vcluster's: `Backend.session`), and uninstalled by
   `down -v`, last first. `rt.Up` is not used: it ensures the cluster itself, which would skip

@@ -30,7 +30,7 @@ The command tests also fail when an option is missing from its command's help, a
 | `internal/render` | A compose project to Kubernetes objects. Pure: everything target-specific comes in through `render.Options`, and it is tested without a cluster |
 | `internal/engine` | The compose commands against a target: `up` (build, load, apply, converge in `depends_on` order), `down`, `ps`, `logs`, `exec`, `run`, ... |
 | `internal/target` | Where a project runs: `Target` is the seam; `Kind` and `Remote` implement it, and `Backend` runs every target |
-| `internal/clusters` | The cluster-providers runtime (kind, existing, docker and kind-aws built in; k3s, eks, vcluster, add-ons and engines other than kind-compose's as plugins, with their default ranges), `backends.yaml` and `-set` |
+| `internal/clusters` | The cluster-providers runtime (kind, existing and docker built in; k3s, eks, vcluster, kind-aws (localcloud-io's, with its eks add-on for data services), add-ons and engines other than kind-compose's as plugins, with their default ranges), `backends.yaml` and `-set` |
 | `internal/stackrun` | A project's `stack.yaml` run by a backend's engine plugin (k8s-rigging, docker-compose) when that engine is not kind-compose: `up`, `down` and `ps` |
 | `internal/manifests` | Reads `manifests:` (files, directories, kustomizations) into the project's namespaced objects |
 | `internal/plugins` | kind-compose as a plugin registry host: the lock, the shared plugin store, the registry's commands, the plugin source the runtime launches providers, add-ons and engines from, the trusted namespaces (built-in `blairham`, the user's config file, kind-compose.yml), and the stack fragment resolver |
