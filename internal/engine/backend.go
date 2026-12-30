@@ -212,7 +212,9 @@ func targetFor(
 		return "", nil, &target.PluginTargetError{Target: tname, Provider: tcfg.Provider}
 	}
 	if len(o.SetEnv) > 0 || len(o.Backend.Sets) > 0 {
-		reg, rerr := rt.Registry(ctx)
+		// The provider's options are checked against its schema: a plugin
+		// (kind-aws's) is launched for them.
+		reg, rerr := rt.Registry(ctx, tr.Resolved.Provider.Value)
 		if rerr != nil {
 			return "", nil, rerr
 		}

@@ -92,15 +92,44 @@ func TestTrustKeepsTheDefault(t *testing.T) {
 	if got := trustFor(t, h.IndexTrust, "localcloud-io"); got.Identity != localcloudIndexIdentity {
 		t.Errorf("localcloud-io's index trust = %+v", got)
 	}
-	// With no config at all, blairham alone.
+	// With no config at all, the built-in ones: blairham, and localcloud-io
+	// with the entry its docs give.
 	dir, _ = trustProject(t, "")
 	if h, err = Host("", dir, "dev", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.Trust) != 1 || h.Trust[0] != host.DefaultTrust("blairham") ||
-		len(h.IndexTrust) != 1 || h.IndexTrust[0] != host.IndexTrust("blairham") {
+	if len(h.Trust) != 2 || len(h.IndexTrust) != 2 ||
+		trustFor(t, h.Trust, "blairham") != host.DefaultTrust("blairham") ||
+		trustFor(t, h.IndexTrust, "blairham") != host.IndexTrust("blairham") {
 		t.Errorf("trust = %+v, index trust = %+v", h.Trust, h.IndexTrust)
 	}
+	want := host.Trust{Namespace: "localcloud-io", Issuer: host.GitHubActionsIssuer, Identity: localcloudIdentity}
+	if got := trustFor(t, h.Trust, "localcloud-io"); got != want {
+		t.Errorf("localcloud-io's built-in plugin trust = %+v, want %+v", got, want)
+	}
+	want.Identity = localcloudIndexIdentity
+	if got := trustFor(t, h.IndexTrust, "localcloud-io"); got != want {
+		t.Errorf("localcloud-io's built-in index trust = %+v, want %+v", got, want)
+	}
+}
+
+// The built-in localcloud-io entry is the one the docs give a user to
+// write.
+func TestBuiltinLocalcloudEntryIsTheDocumented(t *testing.T) {
+	trustProject(t, "trust:\n"+localcloudEntry)
+	uc, err := config.LoadUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range BuiltinTrust() {
+		if b.Namespace == LocalcloudNamespace {
+			if len(uc.Trust) != 1 || uc.Trust[0] != b {
+				t.Errorf("built-in %+v, documented %+v", b, uc.Trust)
+			}
+			return
+		}
+	}
+	t.Error("no built-in localcloud-io entry")
 }
 
 // kind-compose.yml's entry replaces the user's for its namespace, and a
@@ -139,28 +168,35 @@ func TestTrustLayers(t *testing.T) {
 // fetched, naming both places to trust it; trusting it admits it.
 func TestUntrustedNamespaceRefused(t *testing.T) {
 	dir, userFile := trustProject(t, "")
-	writeFile(t, filepath.Join(dir, "backends.yaml"), "plugins:\n  localcloud-io/cluster/addon/localaws: \"0.x\"\n")
+	writeFile(t, filepath.Join(dir, "backends.yaml"), "plugins:\n  acme/cluster/addon/faults: \"0.x\"\n")
 	_, err := Host("", dir, "dev", nil)
 	var ue *UntrustedError
 	if !errors.As(err, &ue) {
 		t.Fatalf("Host error = %v, want an UntrustedError", err)
 	}
 	for _, want := range []string{
-		"ghcr.io/localcloud-io/cluster/addon/localaws", `namespace "localcloud-io" is not trusted`,
+		"ghcr.io/acme/cluster/addon/faults", `namespace "acme" is not trusted`,
 		"kind-compose.yml's trust:", "trust: in " + userFile, "indexIdentity", "#trusted-namespaces",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}
 	}
-	// The same project once the user trusts localcloud-io.
-	writeFile(t, userFile, "trust:\n"+localcloudEntry)
+	// The same project once the user trusts acme.
+	writeFile(t, userFile, "trust:\n  - namespace: acme\n    issuer: https://token.actions.githubusercontent.com\n"+
+		"    identity: ^https://github\\.com/acme/\n")
 	h, err := Host("", dir, "dev", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.Requires["localcloud-io/cluster/addon/localaws"]; got != "0.x" {
+	if got := h.Requires["acme/cluster/addon/faults"]; got != "0.x" {
 		t.Errorf("requires = %v", h.Requires)
+	}
+	// localcloud-io is trusted with no config at all.
+	dir, _ = trustProject(t, "")
+	writeFile(t, filepath.Join(dir, "backends.yaml"), "plugins:\n  localcloud-io/cluster/addon/localaws: \"0.x\"\n")
+	if _, err = Host("", dir, "dev", nil); err != nil {
+		t.Errorf("a localcloud-io plugin with the built-in trust: %v", err)
 	}
 }
 

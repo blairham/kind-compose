@@ -19,7 +19,6 @@ import (
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
-	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
 
@@ -237,7 +236,8 @@ func TestBackendOnAKindClusterIsASharedKindTarget(t *testing.T) {
 	if !ok || !k.shared || k.name != "kind-compose-shop" || k.createPolicy != "never" {
 		t.Fatalf("inner %T %+v, want a shared kind target on kind-compose-shop that is never created", b.inner, b.inner)
 	}
-	b, err = NewBackend("shop", resolvedFor(kindaws.Name(), &kindaws.Options{}, true), drivers, BackendOptions{})
+	b, err = NewBackend("shop", resolvedFor(clusters.KindAWS, kindAWSOptions(t, clusters.KindAWSOptions{}), true),
+		drivers, BackendOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,53 +274,98 @@ func TestBackendPathsAreTheProjects(t *testing.T) {
 }
 
 // A kind-aws cluster's data services are the project's: their outputs come
-// from kind-aws's services add-on, named for the project's namespace,
-// before any cluster exists.
+// from the eks add-on plugin, opened with the file, the project's
+// namespace and servicesOnly, before any cluster exists. The file's path
+// is the project's.
 func TestBackendOffersKindAWSOutputs(t *testing.T) {
 	t.Setenv("KIND_COMPOSE_STATE_DIR", t.TempDir())
 	dir := t.TempDir()
-	file := "rds:\n- endpoint: orders-db.abc123.us-east-1.rds.amazonaws.com\n  engine: postgres\n  version: \"16\"\n  masterUsername: app\n  masterPassword: hunter2\n"
+	file := "name: dev\nrds:\n- endpoint: orders-db.abc123.us-east-1.rds.amazonaws.com\n  engine: postgres\n" +
+		"  version: \"16\"\n  masterUsername: app\n  masterPassword: hunter2\n"
 	if err := os.WriteFile(filepath.Join(dir, "kind-aws.yml"), []byte(file), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	drivers := testRuntime(t, nil)
-	b, err := NewBackend("shop", resolvedFor(kindaws.Name(), &kindaws.Options{Config: "kind-aws.yml"}, false), drivers,
-		BackendOptions{Dir: dir})
+	eks := withEKS(t, drivers)
+	opts := kindAWSOptions(t, clusters.KindAWSOptions{Config: "kind-aws.yml"})
+	b, err := NewBackend("shop", resolvedFor(clusters.KindAWS, opts, false), drivers, BackendOptions{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if o, _ := clusters.KindAWSOptionsOf(b.res.ProviderOptions.Value); o.Config != filepath.Join(dir, "kind-aws.yml") {
+		t.Errorf("config %q, want it under the project", o.Config)
 	}
 	prefix, out, err := b.Outputs(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefix != "KIND_AWS_" || out["KIND_AWS_RDS_ORDERS_DB_ENDPOINT"] != "orders-db.abc123.us-east-1.rds.amazonaws.com" {
+	if prefix != "KIND_AWS_" || out["KIND_AWS_NAMESPACE"] != "shop" {
 		t.Errorf("outputs %q %v", prefix, out)
+	}
+	if len(eks.opened) != 1 || eks.opened[0] != (eksOptions{Config: file, Namespace: "shop", ServicesOnly: true}) {
+		t.Errorf("eks add-on opened with %+v", eks.opened)
+	}
+
+	// A file without data services installs nothing and offers nothing.
+	if err = os.WriteFile(filepath.Join(dir, "kind-aws.yml"), []byte("name: dev\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts = kindAWSOptions(t, clusters.KindAWSOptions{Config: "kind-aws.yml"})
+	if b, err = NewBackend(
+		"shop",
+		resolvedFor(clusters.KindAWS, opts, false),
+		drivers,
+		BackendOptions{Dir: dir},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if prefix, out, err = b.Outputs(t.Context()); err != nil || prefix != "" || out != nil || len(eks.opened) != 1 {
+		t.Errorf("no data services: %q %v %v, opened %d", prefix, out, err, len(eks.opened))
 	}
 }
 
 // kind-compose adds the bind mounts' roots to a kind or kind-aws cluster's
 // mounts, and makes a kind-aws cluster without its data services, which
 // the backend installs into the project's namespace. The backend's own
-// options are left as they were.
+// options are left as they were, and so are the plugin's other options.
 func TestProviderOptionsAddMountsAndClusterOnly(t *testing.T) {
-	ka := &kindaws.Options{Config: "kind-aws.yml", Mounts: []string{"/data"}}
-	got, ok := providerOptions(ka, []string{"/work"}).(*kindaws.Options)
-	if !ok || !got.ClusterOnly || !slices.Equal(got.Mounts, []string{"/data", "/work"}) || got.Config != "kind-aws.yml" {
-		t.Errorf("kind-aws options %+v", got)
+	ka := kindAWSOptions(t, clusters.KindAWSOptions{Config: "kind-aws.yml", Mounts: []string{"/data"}})
+	if err := ka.Set([]byte("image: mine:dev\n")); err != nil {
+		t.Fatal(err)
 	}
-	if ka.ClusterOnly || len(ka.Mounts) != 1 {
-		t.Errorf("the backend's own options changed: %+v", ka)
+	v, err := providerOptions(clusters.KindAWS, ka, []string{"/work"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, isKA := providerOptions((*kindaws.Options)(nil), nil).(*kindaws.Options); !isKA || !got.ClusterOnly {
-		t.Errorf("nil kind-aws options gave %+v", got)
+	got, err := clusters.KindAWSOptionsOf(v)
+	if err != nil || !got.ClusterOnly || !slices.Equal(got.Mounts, []string{"/data", "/work"}) ||
+		got.Config != "kind-aws.yml" {
+		t.Errorf("kind-aws options %+v, %v", got, err)
+	}
+	yv, ok := v.(interface{ YAML() ([]byte, error) })
+	if !ok {
+		t.Fatalf("kind-aws options are %T, want the plugin's", v)
+	}
+	if raw, _ := yv.YAML(); !strings.Contains(string(raw), "image: mine:dev") {
+		t.Errorf("the plugin's other options were dropped: %s", raw)
+	}
+	if own, _ := clusters.KindAWSOptionsOf(ka); own.ClusterOnly || len(own.Mounts) != 1 {
+		t.Errorf("the backend's own options changed: %+v", own)
+	}
+	if v, err = providerOptions(clusters.KindAWS, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := clusters.KindAWSOptionsOf(v); !got.ClusterOnly {
+		t.Errorf("no kind-aws options gave %+v", got)
 	}
 	k := &kind.Options{NodeImage: "kindest/node:v1.33.0"}
-	kg, ok := providerOptions(k, []string{"/work"}).(*kind.Options)
+	kv, _ := providerOptions("kind", k, []string{"/work"})
+	kg, ok := kv.(*kind.Options)
 	if !ok || len(kg.Mounts) != 1 || kg.Mounts[0].HostPath != "/work" || len(k.Mounts) != 0 {
 		t.Errorf("kind options %+v from %+v", kg, k)
 	}
 	e := &existing.Options{Context: "x"}
-	if providerOptions(e, []string{"/work"}) != any(e) {
+	if ev, _ := providerOptions("existing", e, []string{"/work"}); ev != any(e) {
 		t.Error("another provider's options were changed")
 	}
 }
@@ -415,6 +460,7 @@ func TestBackendOffersAnAdoptedFilesServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	drivers := testRuntime(t, nil)
+	eks := withEKS(t, drivers)
 	res := resolvedFor("existing", &existing.Options{Kubeconfig: filepath.Join(dir, "config"), Context: "prod"}, false)
 	res.Blocks = map[string]any{clusters.BlockName: &clusters.Block{Namespace: "shop", ServicesFile: file}}
 	b, err := NewBackend("shop", res, drivers, BackendOptions{Dir: dir})
@@ -425,7 +471,40 @@ func TestBackendOffersAnAdoptedFilesServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefix != "KIND_AWS_" || out["KIND_AWS_RDS_ORDERS_DB_ENDPOINT"] == "" {
+	if prefix != "KIND_AWS_" || out["KIND_AWS_NAMESPACE"] != "shop" {
 		t.Errorf("outputs %q %v", prefix, out)
+	}
+	if len(eks.opened) != 1 || eks.opened[0] != (eksOptions{Config: body, Namespace: "shop", ServicesOnly: true}) {
+		t.Errorf("eks add-on opened with %+v", eks.opened)
+	}
+}
+
+// up installs the data services into the project's namespace after the
+// project, servicesOnly, and down -v uninstalls them; down alone keeps
+// them.
+func TestBackendInstallsTheDataServicesOnly(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "kind-aws.yml")
+	if err := os.WriteFile(file, []byte("context: c\ns3: {buckets: [b]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := backendFixture(t, clusters.Block{Cluster: "c", Namespace: "shop", ServicesFile: file})
+	eks := withEKS(t, b.rt)
+	if _, err := b.Up(t.Context(), io.Discard, Requirements{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Down(t.Context(), io.Discard, DownRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Down(t.Context(), io.Discard, DownRequest{Volumes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"install shop", "uninstall shop"}; !slices.Equal(eks.calls, want) {
+		t.Errorf("eks add-on calls %v, want %v", eks.calls, want)
+	}
+	for _, o := range eks.opened {
+		if !o.ServicesOnly || o.Namespace != "shop" {
+			t.Errorf("eks add-on opened with %+v", o)
+		}
 	}
 }

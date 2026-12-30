@@ -19,10 +19,8 @@ import (
 	"github.com/blairham/cluster-providers/cluster"
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
+	cpplugin "github.com/blairham/cluster-providers/plugin"
 	"github.com/blairham/cluster-providers/runtime"
-	kindawsaddons "github.com/blairham/kind-aws/addons"
-	kindawsconfig "github.com/blairham/kind-aws/addons/config"
-	kindaws "github.com/blairham/kind-aws/provider"
 	"github.com/blairham/stack-spec/backends"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -56,11 +54,13 @@ const backendContext = "kind-compose"
 // kind-compose never stops or deletes a provider's cluster: down keeps it,
 // and down -v removes only the project's volumes and what it installed.
 type Backend struct {
-	block    clusters.Block
-	inner    Target
-	rt       *clusters.Runtime
-	res      *backends.Resolved
-	services *kindawsconfig.File
+	block clusters.Block
+	inner Target
+	rt    *clusters.Runtime
+	res   *backends.Resolved
+	// services is a kind-aws file with data services, which the eks
+	// add-on installs into the project's namespace: its contents.
+	services []byte
 	project  string
 	dir      string
 	provider string
@@ -83,7 +83,7 @@ type BackendOptions struct {
 
 // nodeProviders are the providers whose clusters are kind clusters named
 // for their ref.
-var nodeProviders = []string{kind.Name(), kindaws.Name()}
+var nodeProviders = []string{kind.Name(), clusters.KindAWS}
 
 // NewBackend returns the target for a resolved backend, on clusters from
 // rt.
@@ -104,7 +104,9 @@ func NewBackend(project string, res *backends.Resolved, rt *clusters.Runtime, o 
 		return nil, fmt.Errorf("blocks.%s.create is %q, want %s or %s",
 			clusters.BlockName, b.block.Create, config.CreateIfMissing, config.CreateNever)
 	}
-	b.absolutePaths(o.Dir)
+	if perr := b.absolutePaths(o.Dir); perr != nil {
+		return nil, perr
+	}
 	b.ref = cluster.Ref{Name: b.block.Cluster}
 	b.nodes = slices.Contains(nodeProviders, b.provider)
 	if b.ref.Name == "" && (b.nodes || b.provider == "k3s") {
@@ -166,15 +168,27 @@ func (b *Backend) innerTarget(t config.Target) (Target, error) {
 
 // absolutePaths makes the provider options' file paths absolute against
 // the project's directory, as kind-compose.yml's are.
-func (b *Backend) absolutePaths(dir string) {
+func (b *Backend) absolutePaths(dir string) error {
 	abs := func(p *string) {
 		if *p != "" && !filepath.IsAbs(*p) && dir != "" {
 			*p = filepath.Join(dir, *p)
 		}
 	}
+	if b.provider == clusters.KindAWS {
+		o, err := clusters.KindAWSOptionsOf(b.res.ProviderOptions.Value)
+		if err != nil || o.Config == "" || filepath.IsAbs(o.Config) || dir == "" {
+			return err
+		}
+		v, err := clusters.WithKindAWSOptions(b.res.ProviderOptions.Value, clusters.KindAWSOptions{
+			Config: filepath.Join(dir, o.Config),
+		})
+		if err != nil {
+			return err
+		}
+		b.res.ProviderOptions.Value = v
+		return nil
+	}
 	switch o := b.res.ProviderOptions.Value.(type) {
-	case *kindaws.Options:
-		abs(&o.Config)
 	case *existing.Options:
 		abs(&o.Kubeconfig)
 	case *kind.Options:
@@ -182,36 +196,34 @@ func (b *Backend) absolutePaths(dir string) {
 			abs(&o.Mounts[i].HostPath)
 		}
 	}
+	return nil
 }
 
 // servicesFile is the kind-aws file whose data services the project gets,
 // when it holds any: a kind-aws cluster's own file, or the block's
 // ServicesFile on any other cluster. They run in the project's namespace,
-// as kind-aws's target provider plugin installed them, not in a kind-aws
-// cluster's own instance.
-func (b *Backend) servicesFile() (*kindawsconfig.File, error) {
+// installed by the eks add-on (servicesOnly), not in a kind-aws cluster's
+// own instance. The file is the provider's and the add-on's to check.
+func (b *Backend) servicesFile() ([]byte, error) {
 	path := b.block.ServicesFile
-	if o, ok := b.res.ProviderOptions.Value.(*kindaws.Options); ok && o != nil && path == "" {
+	if b.provider == clusters.KindAWS && path == "" {
+		o, err := clusters.KindAWSOptionsOf(b.res.ProviderOptions.Value)
+		if err != nil {
+			return nil, err
+		}
 		path = o.Config
 	}
 	if path == "" {
-		return nil, nil //nolint:nilnil // none is not an error
+		return nil, nil
 	}
-	raw, err := os.ReadFile(path) //nolint:gosec // the project's own file
-	if err != nil {
-		return nil, fmt.Errorf("kind-aws config: %w", err)
-	}
-	// The cluster sections are the provider's to check; only the data
-	// services are read here, and a file without any installs nothing.
-	var probe kindawsconfig.File
-	if err = yaml.Unmarshal(raw, &probe); err != nil || !probe.HasServices() {
-		return nil, nil //nolint:nilerr,nilnil // the provider reports a file it cannot read
-	}
-	f, err := kindawsconfig.ParseServices(raw, os.Getenv)
+	f, raw, err := clusters.ReadKindAWSFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("kind-aws config %s: %w", path, err)
 	}
-	return f, nil
+	if !f.HasServices() {
+		return nil, nil
+	}
+	return raw, nil
 }
 
 const backendRecord = "backend.json"
@@ -251,7 +263,11 @@ func ReadBackendRecord(project string) (*backends.Record, error) {
 // open opens the provider. Up passes the bind mounts' roots, which a kind
 // or kind-aws cluster mounts when it is made.
 func (b *Backend) open(ctx context.Context, roots []string) (cluster.Provider, error) {
-	return b.rt.Open(ctx, b.provider, providerOptions(b.res.ProviderOptions.Value, roots))
+	opts, err := providerOptions(b.provider, b.res.ProviderOptions.Value, roots)
+	if err != nil {
+		return nil, err
+	}
+	return b.rt.Open(ctx, b.provider, opts)
 }
 
 // RuntimeStateDir is where the providers kind-compose opens keep their
@@ -269,7 +285,17 @@ func RuntimeStateDir() (string, error) {
 // kind-aws cluster made without its data services, which the backend
 // installs into the project's namespace instead. The backend's own options
 // are never changed.
-func providerOptions(opts any, roots []string) any {
+func providerOptions(provider string, opts any, roots []string) (any, error) {
+	if provider == clusters.KindAWS {
+		o, err := clusters.KindAWSOptionsOf(opts)
+		if err != nil {
+			return nil, err
+		}
+		return clusters.WithKindAWSOptions(opts, clusters.KindAWSOptions{
+			ClusterOnly: true,
+			Mounts:      append(slices.Clone(o.Mounts), uncovered(o.Mounts, roots)...),
+		})
+	}
 	switch o := opts.(type) {
 	case *kind.Options:
 		var c kind.Options
@@ -284,19 +310,9 @@ func providerOptions(opts any, roots []string) any {
 		for _, r := range uncovered(have, roots) {
 			c.Mounts = append(c.Mounts, kind.Mount{HostPath: r})
 		}
-		return &c
-	case *kindaws.Options:
-		var c kindaws.Options
-		if o != nil {
-			c = *o
-		}
-		c.ClusterOnly = true
-		c.Mounts = append(slices.Clone(c.Mounts), uncovered(c.Mounts, roots)...)
-		return &c
-	case nil:
-		return nil
+		return &c, nil
 	}
-	return opts
+	return opts, nil
 }
 
 // uncovered are the roots no path in have covers: mounting one twice would
@@ -473,14 +489,39 @@ func (b *Backend) install(ctx context.Context, w io.Writer, p cluster.Provider, 
 		return err
 	}
 	defer s.Close() //nolint:errcheck // a session holds nothing to flush
-	a := kindawsaddons.Services(kindawsaddons.ServicesOptions{File: b.services, Namespace: b.inner.Namespace()})
+	a, err := b.servicesAddon(ctx)
+	if err != nil {
+		return err
+	}
 	if !up {
 		output.Progress(w, "Uninstalling kind-aws data services from %s", b.inner.Namespace())
 		return a.Uninstall(ctx, s)
 	}
 	output.Progress(w, "Installing kind-aws data services into %s", b.inner.Namespace())
-	_, err = a.Install(ctx, s)
-	return err
+	if _, err = a.Install(ctx, s); err != nil {
+		return b.servicesError(err)
+	}
+	return nil
+}
+
+// servicesError is err from installing the data services, with what to do
+// when the eks add-on refused the cluster (*cluster.UnsupportedError,
+// before it changed anything): it installs nothing cluster-wide, so on a
+// cluster or vcluster a kind-aws file adopts, what it names missing (such
+// as cert-manager, for a data service that serves TLS) is the user's to
+// install there. The add-on's error is kept whole and still matches.
+func (b *Backend) servicesError(err error) error {
+	var ue *cluster.UnsupportedError
+	if !errors.As(err, &ue) {
+		return fmt.Errorf("installing the kind-aws data services into %s: %w", b.inner.Namespace(), err)
+	}
+	return fmt.Errorf(
+		"the kind-aws data services cannot be installed into %s on %s: %w; "+
+			"kind-compose installs them alone and nothing cluster-wide, so install what is missing "+
+			"(cert-manager, for a data service that serves TLS) on that cluster, then run up again; "+
+			"a kind-aws cluster made before localcloud-aws 0.3.0 can be recreated instead",
+		b.inner.Namespace(), b.Describe(), err,
+	)
 }
 
 // session is the session the add-on installs on: the cluster's, or the
@@ -654,12 +695,46 @@ func (b *Backend) addonOutputs(ctx context.Context) (*addon.Outputs, error) {
 	if b.services == nil {
 		return nil, nil //nolint:nilnil // none is not an error
 	}
-	a := kindawsaddons.Services(kindawsaddons.ServicesOptions{File: b.services, Namespace: b.inner.Namespace()})
+	a, err := b.servicesAddon(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out, ok := a.(addon.Outputter)
 	if !ok {
 		return nil, nil //nolint:nilnil // none is not an error
 	}
 	return out.Outputs(ctx)
+}
+
+// servicesAddon is the eks add-on (the localcloud-io plugin, through the
+// runtime) for the kind-aws file's data services in the project's
+// namespace: servicesOnly, so it never installs or removes the cluster's
+// own add-ons, which are the provider's (or the adopted cluster's).
+func (b *Backend) servicesAddon(ctx context.Context) (addon.Addon, error) {
+	d, err := b.rt.Addon(ctx, clusters.EKSAddon)
+	if err != nil {
+		return nil, err
+	}
+	opts, ok := d.Options().(*cpplugin.RawOptions)
+	if !ok {
+		return nil, fmt.Errorf("add-on %s: options are %T, want the plugin's", clusters.EKSAddon, d.Options())
+	}
+	body, err := yaml.Marshal(map[string]any{
+		"config":       string(b.services),
+		"namespace":    b.inner.Namespace(),
+		"servicesOnly": true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = opts.Set(body); err != nil {
+		return nil, fmt.Errorf("add-on %s: %w", clusters.EKSAddon, err)
+	}
+	a, err := b.rt.Addons.Open(ctx, clusters.EKSAddon, opts, b.rt.Settings())
+	if err != nil {
+		return nil, fmt.Errorf("opening add-on %s: %w", clusters.EKSAddon, err)
+	}
+	return a, nil
 }
 
 // kindTarget is the kind target the project runs on, under a vcluster or

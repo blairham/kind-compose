@@ -11,7 +11,6 @@ import (
 
 	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/cluster-providers/kind"
-	kindaws "github.com/blairham/kind-aws/provider"
 
 	"github.com/blairham/kind-compose/internal/config"
 )
@@ -96,11 +95,23 @@ func TestFromTargetProviders(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok %v, %v", ok, err)
 	}
-	if o, isKA := tr.Resolved.ProviderOptions.Value.(*kindaws.Options); !isKA || o.Config != cfg {
-		t.Errorf("options %+v", tr.Resolved.ProviderOptions.Value)
+	if tr.Resolved.Provider.Value != KindAWS {
+		t.Errorf("provider %q", tr.Resolved.Provider.Value)
+	}
+	if o, oerr := KindAWSOptionsOf(tr.Resolved.ProviderOptions.Value); oerr != nil || o.Config != cfg {
+		t.Errorf("options %+v, %v", tr.Resolved.ProviderOptions.Value, oerr)
 	}
 	if b := block(t, tr); b.Own || b.Cluster != "dev" || !tr.Resolved.VCluster.Value {
 		t.Errorf("block %+v", b)
+	}
+	// The cluster is named by the file: one without a name is refused.
+	noName := filepath.Join(dir, "noname.yml")
+	if err = os.WriteFile(noName, []byte("region: us-west-2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = FromTarget("aws", config.Target{Provider: "kind-aws", ProviderConfig: noName}, home); err == nil ||
+		!strings.Contains(err.Error(), "name is required") {
+		t.Errorf("a kind-aws file without a name gave %v", err)
 	}
 
 	// A file that adopts a cluster by its context is the existing provider

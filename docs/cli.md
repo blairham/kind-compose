@@ -98,10 +98,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -228,10 +228,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -326,10 +326,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -422,10 +422,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -524,10 +524,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -628,10 +628,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -736,10 +736,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -847,10 +847,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -941,10 +941,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1032,10 +1032,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1191,10 +1191,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1290,10 +1290,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1379,10 +1379,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1456,10 +1456,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1571,10 +1571,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1733,10 +1733,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1815,10 +1815,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1891,10 +1891,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -1972,10 +1972,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -2062,10 +2062,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws
@@ -2140,10 +2140,10 @@ General Options:
 
   -cluster=<provider>
     The cluster provider: kind, k3s, eks, existing, kind-aws or docker.
-    kind, existing, kind-aws and docker are built in; k3s and eks (and
-    the vcluster layer) are plugins, fetched and signature-checked on
-    first use and pinned in kind-compose.lock. Its options come from
-    backends.yaml and -set.
+    kind, existing and docker are built in; k3s, eks, kind-aws
+    (localcloud-io's) and the vcluster layer are plugins, fetched and
+    signature-checked on first use and pinned in kind-compose.lock. Its
+    options come from backends.yaml and -set.
 
   -vcluster, -no-vcluster
     Layer a vcluster on the cluster, or not. Needs a kind or kind-aws

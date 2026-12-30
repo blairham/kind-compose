@@ -269,25 +269,28 @@ jobs:
           ! env -u CI "$RUNNER_TEMP/kind-compose" init 2> err.txt
           cat err.txt
           grep 'no trusted signature' err.txt
-      - name: A namespace the user trusts is honored beside blairham, with its own index identity
+      - name: localcloud-io is trusted by default beside blairham, with its own index identity, and an untrusted namespace is refused
         run: |
           set -eux
           mkdir -p "$RUNNER_TEMP/trust/config/kind-compose" "$RUNNER_TEMP/trust/project"
           cd "$RUNNER_TEMP/trust/project"
           kc() { env -u CI XDG_CONFIG_HOME="$RUNNER_TEMP/trust/config" "$RUNNER_TEMP/kind-compose" "$@"; }
           user="$RUNNER_TEMP/trust/config/kind-compose/config.yaml"
-          # Not trusted: localcloud-io's index is refused, and so is a plugin
-          # from it, naming the config to add.
-          ! kc providers search -namespace=localcloud-io pack 2> err.txt
-          cat err.txt
-          grep 'nothing is trusted for namespace "localcloud-io"' err.txt
-          printf 'requires:\n  providers:\n    localcloud-io/cluster/addon/x: "0.x"\n' > kind-compose.yml
+          # Not trusted: a plugin from a namespace with no entry is refused
+          # before anything is fetched, naming the config to add.
+          printf 'requires:\n  providers:\n    acme/cluster/addon/x: "0.x"\n' > kind-compose.yml
           ! kc init 2> err.txt
           cat err.txt
-          grep "namespace \"localcloud-io\" is not trusted.*trust: in $user" err.txt
+          grep "namespace \"acme\" is not trusted.*trust: in $user" err.txt
           rm kind-compose.yml
-          # The documented entry: localcloud-io's index, signed by localcloud's
-          # index workflow, is read and verified. blairham stays trusted.
+          # With no config at all, localcloud-io's index, signed by
+          # localcloud's index workflow, is read and verified, and lists the
+          # kind-aws provider; blairham stays trusted.
+          kc providers search -namespace=localcloud-io kind-aws | tee out.txt
+          grep '^localcloud-io/cluster/provider/kind-aws ' out.txt
+          kc providers search chaosmesh | tee out.txt
+          grep '^blairham/cluster/addon/chaosmesh ' out.txt
+          # The documented entry, written by the user, is the built-in one.
           cat > "$user" <<'EOF'
           trust:
             - namespace: localcloud-io
@@ -298,10 +301,9 @@ jobs:
           EOF
           kc providers search -namespace=localcloud-io pack | tee out.txt
           grep '^localcloud-io/cloud/aws/pack ' out.txt
-          kc providers search chaosmesh | tee out.txt
-          grep '^blairham/cluster/addon/chaosmesh ' out.txt
-          # Without indexIdentity the index is held to the plugin registry's
-          # default identity, which did not sign it.
+          # A user entry without indexIdentity replaces the built-in one, and
+          # holds the index to the plugin registry's default identity, which
+          # did not sign it.
           head -4 "$user" > "$user.new" && mv "$user.new" "$user"
           ! kc providers search -namespace=localcloud-io pack 2> err.txt
           cat err.txt
@@ -404,6 +406,68 @@ jobs:
           kc down --volumes
           ! docker inspect "$CLUSTER-build-control-plane" >/dev/null 2>&1
           ! docker inspect "$CLUSTER-build-registry" >/dev/null 2>&1
+      - name: provider kind-aws runs through localcloud-io's published plugins, its data service from the eks add-on
+        run: |
+          set -eux
+          mkdir "$RUNNER_TEMP/aws"
+          cd "$RUNNER_TEMP/aws"
+          kc() { env -u CI "$RUNNER_TEMP/kind-compose" "$@"; }
+          cat > kind-aws.yml <<EOF
+          name: $CLUSTER-aws
+          elasticache:
+            - replicationGroupId: cache
+              primaryEndpoint: master.cache.abc123.use1.cache.amazonaws.com
+              engine: valkey
+              engineVersion: "8.0"
+              port: 6379
+          EOF
+          cat > docker-compose.yml <<'EOF'
+          services:
+            web:
+              image: nginx:alpine
+              environment:
+                CACHE: ${KIND_AWS_ELASTICACHE_CACHE_PRIMARY_ENDPOINT}
+          EOF
+          printf 'compose: docker-compose.yml\ntargets:\n  aws:\n    provider: kind-aws\n    config: kind-aws.yml\n' > kind-compose.yml
+          # No trust: entry anywhere: localcloud-io is trusted by default.
+          kc init
+          for p in cluster/provider/kind-aws cluster/addon/eks; do
+            grep -A8 "ghcr.io/localcloud-io/$p:" kind-compose.lock | grep -E 'identity: https://github.com/localcloud-io/localcloud-aws/.github/workflows/publish-plugin.yml@refs/tags/'
+          done
+          kc up --detach --wait
+          kc ps | grep -E '^web-1'
+          # The data service's output reached the compose file.
+          kc config | grep 'CACHE: master.cache.abc123.use1.cache.amazonaws.com'
+          (cd "$GITHUB_WORKSPACE" && go run sigs.k8s.io/kind get kubeconfig --name "$CLUSTER-aws") > aws.kubeconfig
+          # The eks add-on installed the data services into the project's
+          # namespace; the cluster's own add-ons are the provider's.
+          kubectl --kubeconfig aws.kubeconfig -n aws get configmap kind-aws-services
+          kubectl --kubeconfig aws.kubeconfig get namespace kind-aws
+          kc down --volumes
+          # servicesOnly: down -v removed the project's data services and
+          # left the cluster and its own add-ons, which kind-compose never deletes.
+          ! kubectl --kubeconfig aws.kubeconfig -n aws get configmap kind-aws-services
+          kubectl --kubeconfig aws.kubeconfig get namespace kind-aws
+          # The cluster goes through the provider's Delete, which also
+          # removes the load balancer controller and proxies it runs beside
+          # it: a project whose backend owns that cluster, then down -v.
+          mkdir "$RUNNER_TEMP/aws-down"
+          cd "$RUNNER_TEMP/aws-down"
+          printf 'name: %s\n' "$CLUSTER-aws" > kind-aws.yml
+          printf 'services:\n  web:\n    image: nginx:alpine\n' > docker-compose.yml
+          cat > backends.yaml <<EOF
+          default: aws
+          backends:
+            aws:
+              cluster: {provider: kind-aws, options: {config: kind-aws.yml}}
+              blocks:
+                kind-compose: {cluster: $CLUSTER-aws, own: true}
+          EOF
+          kc init
+          kc down --volumes 2>&1 | tee down.txt
+          grep "Deleting kind-aws cluster $CLUSTER-aws" down.txt
+          ! docker inspect "$CLUSTER-aws-control-plane" >/dev/null 2>&1
+          test -z "$(docker ps -aq --filter "name=$CLUSTER-aws")"
       - name: down -v removes the add-on and deletes the cluster, and nothing is left
         run: |
           set -eux
@@ -418,8 +482,13 @@ jobs:
       - name: Delete the kind clusters
         if: failure()
         run: |
+          # kind-aws's through its provider first, so its containers go too.
+          if [ -d "$RUNNER_TEMP/aws-down" ]; then
+            (cd "$RUNNER_TEMP/aws-down" && env -u CI "$RUNNER_TEMP/kind-compose" down --volumes) || true
+          fi
           go run sigs.k8s.io/kind delete cluster --name "$CLUSTER"
           go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-build"
+          go run sigs.k8s.io/kind delete cluster --name "$CLUSTER-aws"
           docker rm -f "$CLUSTER-build-registry" || true
 
   e2e-docker:
